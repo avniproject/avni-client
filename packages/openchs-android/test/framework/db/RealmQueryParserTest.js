@@ -1097,14 +1097,23 @@ describe("RealmQueryParser", () => {
             const r = parse("(observations.concept.uuid == 'c1' AND  observations.valueJSON CONTAINS[c] 'a1') OR (observations.concept.uuid == 'c1' AND  observations.valueJSON CONTAINS[c] 'a2')");
             expect(r.unsupported).toBe(false);
             expect(r.where).toBe(
-                `((${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND LOWER(t0."observations") LIKE ?) OR ` +
-                `(${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND LOWER(t0."observations") LIKE ?))`);
-            expect(r.params).toEqual(["c1", "%a1%", "c1", "%a2%"]);
+                `((${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})) OR ` +
+                `(${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})))`);
+            expect(r.params).toEqual(["c1", "%a1%", "%a1%", "c1", "%a2%", "%a2%"]);
         });
 
-        it("leaves a text search on the list as a search of the whole column", () => {
-            const r = parse("observations.valueJSON CONTAINS[c] 'a1'");
-            expect(r.where).toBe('LOWER(t0."observations") LIKE ?');
+        it("searches the text of each element's field, unescaped, as Realm does", () => {
+            const r = parse("observations.valueJSON CONTAINS[c] '\"A1\"'");
+            expect(r.where).toBe(anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?"));
+            expect(r.params).toEqual(['%"a1"%']);
+        });
+
+        it("narrows rows with a whole-column LIKE first when the text has no quote or backslash", () => {
+            const r = parse("observations.valueJSON CONTAINS[c] 'A1'");
+            expect(r.where).toBe(`(LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})`);
+            expect(r.params).toEqual(["%a1%", "%a1%"]);
+            expect(parse("observations.valueJSON BEGINSWITH $0", ["a1"]).params).toEqual(["%a1%", "a1%"]);
+            expect(parse("observations.valueJSON LIKE 'a*'").where).toBe(anyElement("json_extract(jobs.value, '$.valueJSON') LIKE ? ESCAPE '\\'"));
         });
 
         it("leaves a comparison into an embedded object as before", () => {
@@ -1148,7 +1157,7 @@ describe("RealmQueryParser", () => {
 
         it("still compares a linked object's uuid and an element's own field in SQL", () => {
             expect(parse("observations.concept.uuid = 'c1'").unsupported).toBe(false);
-            expect(parse("observations.valueJSON CONTAINS 'a1'").where).toBe('t0."observations" LIKE ?');
+            expect(parse("observations.valueJSON CONTAINS 'a1'").where).toBe(`(t0."observations" LIKE ? AND EXISTS (SELECT 1 FROM json_each(t0."observations") AS jobs WHERE json_extract(jobs.value, '$.valueJSON') LIKE ?))`);
         });
     });
 });

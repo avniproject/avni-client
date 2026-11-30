@@ -489,9 +489,7 @@ class SqlGenerator {
             const targetSchema = propSchema.objectType;
 
             // Embedded list/object (Observation, Point, etc.) stored as JSON column on parent table.
-            // e.g., "observations.valueJSON" → search within the parent's "observations" JSON text column.
-            // Remaining path parts (e.g., "valueJSON") are ignored since the JSON is searched as text.
-            // A comparison needs them to test each list element, as Realm does (see visitComparison).
+            // A path into a list tests each element's field, as Realm does (see visitComparison / visitStringOp).
             if (targetSchema && EMBEDDED_SCHEMA_NAMES.has(targetSchema)) {
                 const column = `${currentAlias}."${camelToSnake(propName)}"`;
                 if (propSchema.type !== "list") return {column, needsJoin: false};
@@ -647,7 +645,26 @@ class SqlGenerator {
     }
 
     visitStringOp(node) {
-        const {column} = this.resolveField(node.field);
+        const {column, embeddedList} = this.resolveField(node.field);
+        if (embeddedList) {
+            const preFilter = this._embeddedListTextPreFilter(embeddedList.column, node);
+            const condition = this._visitStringOpOn(`json_extract(jobs.value, '${embeddedList.jsonPath}')`, node);
+            const exists = `EXISTS (SELECT 1 FROM json_each(${embeddedList.column}) AS jobs WHERE ${condition})`;
+            return preFilter ? `(${preFilter} AND ${exists})` : exists;
+        }
+        return this._visitStringOpOn(column, node);
+    }
+
+    // Cheap whole-column LIKE so json_each runs only on candidate rows; valid only for text the stored JSON keeps unescaped.
+    _embeddedListTextPreFilter(column, node) {
+        if (node.op === "LIKE") return null;
+        const value = node.value.type === TOKEN_TYPES.PARAMETER ? this.args[node.value.value] : node.value.value;
+        if (typeof value !== "string" || /["\\\u0000-\u001f]/.test(value)) return null;
+        this.params.push(`%${node.caseInsensitive ? value.toLowerCase() : value}%`);
+        return node.caseInsensitive ? `LOWER(${column}) LIKE ?` : `${column} LIKE ?`;
+    }
+
+    _visitStringOpOn(column, node) {
         const valuePlaceholder = this.resolveValue(node.value);
         const ci = node.caseInsensitive;
 
@@ -1425,7 +1442,7 @@ class RealmQueryParser {
      *
      * Supported condition patterns within the SUBQUERY:
      *   $obs.concept.uuid = "uuid"       → json_extract(jobs.value, '$.concept.uuid') = ?
-     *   $obs.valueJSON contains "text"    → jobs.value LIKE '%text%'
+     *   $obs.valueJSON contains "text"    → json_extract(jobs.value, '$.valueJSON') LIKE '%text%'
      *   $obs.concept.name = "name"        → json_extract(jobs.value, '$.concept.uuid') IN (SELECT "uuid" FROM concept WHERE "name" = ?)
      *   Combined with AND/OR
      *
@@ -1565,8 +1582,8 @@ class RealmQueryParser {
      * Patterns:
      *   concept.uuid = "uuid"          → json_extract(jobs.value, '$.concept.uuid') = ?
      *   concept.name = "name"          → json_extract(jobs.value, '$.concept.uuid') IN (SELECT "uuid" FROM concept WHERE "name" = ?)
-     *   valueJSON contains "text"      → jobs.value LIKE ?
-     *   valueJSON CONTAINS[c] "text"   → jobs.value LIKE ?
+     *   valueJSON contains "text"      → json_extract(jobs.value, '$.valueJSON') LIKE ?
+     *   valueJSON CONTAINS[c] "text"   → json_extract(jobs.value, '$.valueJSON') LIKE ?
      */
     static _translateSingleObsCondition(condition, params) {
         const trimmed = condition.trim();
@@ -1587,21 +1604,14 @@ class RealmQueryParser {
         // Pattern: field CONTAINS[c] value or field contains value
         const containsMatch = trimmed.match(/^([\w.]+)\s+contains(?:\[c\])?\s+(['"])(.*?)\2$/i);
         if (containsMatch) {
-            const [, fieldPath, , value] = containsMatch;
+            const [, fieldPath, , escapedValue] = containsMatch;
+            const value = escapedValue.replace(/\\(.)/g, '$1');
+            params.push(`%${value}%`);
             if (fieldPath === 'concept.name') {
-                params.push(`%${value}%`);
                 return this._observationConceptNameCondition('IN', '"name" LIKE ?');
             }
-            if (fieldPath.toLowerCase() === 'valuejson') {
-                // valueJSON contains "text" → search in the raw JSON value
-                params.push(`%${value}%`);
-                return `jobs.value LIKE ?`;
-            } else {
-                // Other field contains → json_extract + LIKE
-                const jsonPath = '$.' + fieldPath;
-                params.push(`%${value}%`);
-                return `json_extract(jobs.value, '${jsonPath}') LIKE ?`;
-            }
+            // json_extract gives the unescaped string Realm matches; the element's raw text escapes valueJSON's quotes.
+            return `json_extract(jobs.value, '$.${fieldPath}') LIKE ?`;
         }
 
         // Pattern: field = null / field = nil
