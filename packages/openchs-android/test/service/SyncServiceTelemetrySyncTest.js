@@ -59,3 +59,32 @@ describe("SyncService.telemetrySync", () => {
         assert.deepEqual(popped, [], "a row popped before its post lands is telemetry lost for good");
     });
 });
+
+describe("SyncService.getAppInfoForSyncCompletion", () => {
+    it("refreshes app info when SQLite is active at sync completion", async () => {
+        const appInfo = {dbSize: 7680656, observationCount: null, pointCount: null};
+        const metricsService = {getAppInfo: jest.fn().mockResolvedValue(appInfo)};
+        const syncService = {
+            entityService: {db: {isSqlite: true}},
+            metricsService
+        };
+
+        const refreshedAppInfo = await SyncService.prototype.getAppInfoForSyncCompletion.call(syncService);
+
+        assert.deepEqual(refreshedAppInfo, appInfo);
+        assert.equal(metricsService.getAppInfo.mock.calls.length, 1);
+    });
+
+    it("does not refresh app info while Realm remains active", async () => {
+        const metricsService = {getAppInfo: jest.fn()};
+        const syncService = {
+            entityService: {db: {isSqlite: false}},
+            metricsService
+        };
+
+        const refreshedAppInfo = await SyncService.prototype.getAppInfoForSyncCompletion.call(syncService);
+
+        assert.isUndefined(refreshedAppInfo);
+        assert.equal(metricsService.getAppInfo.mock.calls.length, 0);
+    });
+});

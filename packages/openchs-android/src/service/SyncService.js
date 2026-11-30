@@ -156,18 +156,21 @@ class SyncService extends BaseService {
         // block a healthy phone from an hour after each full sync until the next.
         if (!isOnlyUploadRequired) await LastSyncCompleted.clear();
         this.dispatchAction(SyncTelemetryActions.START_SYNC, {connectionInfo, syncSource: updatedSyncSource, appInfo});
-        const syncCompleted = () => Promise.resolve(this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED))
-            .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
-            .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
-            .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
-            .then(() => Promise.resolve(this.logSyncCompleteEvent(syncStartTime)))
-            .then(() => this.clearDataIn([RuleFailureTelemetry]))
-            .then(() => this.downloadNewsImages())
-            .then(() => pruneConceptMedia(this.db, FileSystem.getMetadataDir()))
-            .then(() => this.db.isSqlite && this.db.optimize())
-            .then(() => {
-                return updatedSyncSource;
-            });
+        const syncCompleted = () => {
+            return this.getAppInfoForSyncCompletion()
+                .then(appInfo => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, {appInfo}))
+                .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
+                .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
+                .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
+                .then(() => Promise.resolve(this.logSyncCompleteEvent(syncStartTime)))
+                .then(() => this.clearDataIn([RuleFailureTelemetry]))
+                .then(() => this.downloadNewsImages())
+                .then(() => pruneConceptMedia(this.db, FileSystem.getMetadataDir()))
+                .then(() => this.db.isSqlite && this.db.optimize())
+                .then(() => {
+                    return updatedSyncSource;
+                });
+        };
 
         // Even blank dataServerSync with no data in or out takes quite a while.
         // Don't do it twice if no image sync required
@@ -180,6 +183,15 @@ class SyncService extends BaseService {
             promise = Promise.resolve();
         }
         return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompleted);
+    }
+
+    getAppInfoForSyncCompletion() {
+        // A mid-sync migration can switch to SQLite after the initial appInfo snapshot.
+        if (!(this.entityService.db && this.entityService.db.isSqlite)) return Promise.resolve(undefined);
+        return this.metricsService.getAppInfo().catch(e => {
+            General.logWarn("SyncService", `Could not refresh app info after SQLite sync: ${e.message}`);
+            return undefined;
+        });
     }
 
     /*
