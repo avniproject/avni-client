@@ -74,6 +74,29 @@ class UnsupportedRealmQueryError extends Error {
 
 // ──────────────── Tokenizer ────────────────
 
+function escapeLike(value) {
+    return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function escapeGlob(value) {
+    return value.replace(/[*?[]/g, "[$&]");
+}
+
+function hasStringOp(node) {
+    return node.type === "STRING_OP" || ((node.type === "AND" || node.type === "OR") && (hasStringOp(node.left) || hasStringOp(node.right)));
+}
+
+// Realm 12 folds case only for ASCII and Latin-1 letters (À-Þ to à-þ, not × or ß).
+function realmLowerCase(text) {
+    return text.replace(/[A-Z\u00C0-\u00D6\u00D8-\u00DE]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 32));
+}
+
+// SQLite's LOWER folds only ASCII, so a [c] match also folds each Latin-1 letter of the text it looks for.
+function foldCaseFor(lowerText, sqlExpr) {
+    const letters = _.uniq([...lowerText].filter((ch) => /[\u00E0-\u00F6\u00F8-\u00FE]/.test(ch)));
+    return letters.reduce((expr, ch) => `REPLACE(${expr}, '${String.fromCharCode(ch.charCodeAt(0) - 32)}', '${ch}')`, sqlExpr);
+}
+
 /**
  * Coerce a JS value from the query's args into something SQLite can bind. Realm accepts
  * Dates, entity instances and booleans as parameters; the driver accepts only numbers,
@@ -434,7 +457,8 @@ class SqlGenerator {
             case "OR":
                 return `(${this.visitNode(node.left)} OR ${this.visitNode(node.right)})`;
             case "NOT":
-                return `NOT (${this.visitNode(node.expr)})`;
+                // A text match on a null column is NULL in SQL, but Realm counts it as not matching.
+                return hasStringOp(node.expr) ? `NOT COALESCE((${this.visitNode(node.expr)}), 0)` : `NOT (${this.visitNode(node.expr)})`;
             case "COMPARISON":
                 return this.visitComparison(node);
             case "STRING_OP":
@@ -646,71 +670,57 @@ class SqlGenerator {
 
     visitStringOp(node) {
         const {column, embeddedList} = this.resolveField(node.field);
+        const needle = this._stringOpNeedle(node.value);
         if (embeddedList) {
-            const preFilter = this._embeddedListTextPreFilter(embeddedList.column, node);
-            const condition = this._visitStringOpOn(`json_extract(jobs.value, '${embeddedList.jsonPath}')`, node);
+            const preFilter = this._embeddedListTextPreFilter(embeddedList.column, node, needle);
+            const condition = this._visitStringOpOn(`json_extract(jobs.value, '${embeddedList.jsonPath}')`, node, needle);
             const exists = `EXISTS (SELECT 1 FROM json_each(${embeddedList.column}) AS jobs WHERE ${condition})`;
             return preFilter ? `(${preFilter} AND ${exists})` : exists;
         }
-        return this._visitStringOpOn(column, node);
+        return this._visitStringOpOn(column, node, needle);
     }
 
     // Cheap whole-column LIKE so json_each runs only on candidate rows; valid only for text the stored JSON keeps unescaped.
-    _embeddedListTextPreFilter(column, node) {
-        if (node.op === "LIKE") return null;
-        const value = node.value.type === TOKEN_TYPES.PARAMETER ? this.args[node.value.value] : node.value.value;
-        if (typeof value !== "string" || /["\\\u0000-\u001f]/.test(value)) return null;
-        this.params.push(`%${node.caseInsensitive ? value.toLowerCase() : value}%`);
-        return node.caseInsensitive ? `LOWER(${column}) LIKE ?` : `${column} LIKE ?`;
+    _embeddedListTextPreFilter(column, node, needle) {
+        const raw = node.value.type === TOKEN_TYPES.PARAMETER ? this.args[node.value.value] : node.value.value;
+        // The stored JSON spells a boolean or date differently from its bound value, so only text can be pre-filtered.
+        if (node.op === "LIKE" || typeof raw !== "string" || /["\\\u0000-\u001f]/.test(needle)) return null;
+        const text = node.caseInsensitive ? realmLowerCase(needle) : needle;
+        this.params.push(`%${text}%`);
+        return node.caseInsensitive ? `${foldCaseFor(text, `LOWER(${column})`)} LIKE ?` : `${column} LIKE ?`;
     }
 
-    _visitStringOpOn(column, node) {
-        const valuePlaceholder = this.resolveValue(node.value);
-        const ci = node.caseInsensitive;
-
-        // For case-insensitive, we wrap in LOWER()
-        const col = ci ? `LOWER(${column})` : column;
-        // If case-insensitive, we also need to lowercase the parameter
-        if (ci && this.params.length > 0) {
-            const lastIdx = this.params.length - 1;
-            if (typeof this.params[lastIdx] === "string") {
-                this.params[lastIdx] = this.params[lastIdx].toLowerCase();
-            }
+    _stringOpNeedle(valueToken) {
+        let value = valueToken.value;
+        if (valueToken.type === TOKEN_TYPES.PARAMETER) {
+            if (value >= this.args.length) throw new Error(`Parameter $${value} referenced but only ${this.args.length} args provided`);
+            value = toBindValue(this.args[value]);
         }
+        return _.isNil(value) || valueToken.type === TOKEN_TYPES.NULL ? null : String(value);
+    }
 
+    _visitStringOpOn(column, node, needle) {
+        const ci = node.caseInsensitive;
+        // Realm 12: a null text is contained in, begins and ends every value, null included; LIKE null matches only null.
+        if (needle === null) return node.op === "LIKE" ? `${column} IS NULL` : "1";
+        const value = ci ? realmLowerCase(needle) : needle;
+        const col = ci ? foldCaseFor(value, `LOWER(${column})`) : column;
+        const bind = (sql, param) => {
+            this.params.push(param);
+            return sql;
+        };
+        // SQLite LIKE ignores ASCII case and GLOB does not, so only [c] matches go through LIKE.
+        const like = (pattern) => bind(`${col} LIKE ? ESCAPE '\\'`, pattern);
         switch (node.op) {
             case "CONTAINS":
-                // Replace the last param with a LIKE pattern
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `%${this.params[lastIdx]}%`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`%${escapeLike(value)}%`) : bind(`instr(${col}, ?) > 0`, value);
             case "BEGINSWITH":
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `${this.params[lastIdx]}%`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`${escapeLike(value)}%`) : bind(`${col} GLOB ?`, `${escapeGlob(value)}*`);
             case "ENDSWITH":
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `%${this.params[lastIdx]}`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`%${escapeLike(value)}`) : bind(`${col} GLOB ?`, `*${escapeGlob(value)}`);
             case "LIKE":
-                // Realm LIKE uses * and ? as wildcards; SQL uses % and _
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    if (typeof this.params[lastIdx] === "string") {
-                        this.params[lastIdx] = this.params[lastIdx]
-                            .replace(/%/g, "\\%")
-                            .replace(/_/g, "\\_")
-                            .replace(/\*/g, "%")
-                            .replace(/\?/g, "_");
-                    }
-                }
-                return `${col} LIKE ? ESCAPE '\\'`;
+                // Realm LIKE's * and ? are GLOB's own wildcards; a [c] match spells them % and _.
+                return ci ? like(escapeLike(value).replace(/\*/g, "%").replace(/\?/g, "_")) : bind(`${col} GLOB ?`, value.replace(/\[/g, "[[]"));
             default:
                 throw new Error(`Unknown string operator: ${node.op}`);
         }
@@ -1582,8 +1592,8 @@ class RealmQueryParser {
      * Patterns:
      *   concept.uuid = "uuid"          → json_extract(jobs.value, '$.concept.uuid') = ?
      *   concept.name = "name"          → json_extract(jobs.value, '$.concept.uuid') IN (SELECT "uuid" FROM concept WHERE "name" = ?)
-     *   valueJSON contains "text"      → json_extract(jobs.value, '$.valueJSON') LIKE ?
-     *   valueJSON CONTAINS[c] "text"   → json_extract(jobs.value, '$.valueJSON') LIKE ?
+     *   valueJSON contains "text"      → instr(json_extract(jobs.value, '$.valueJSON'), ?) > 0
+     *   valueJSON CONTAINS[c] "text"   → json_extract(jobs.value, '$.valueJSON') LIKE ? ESCAPE '\\'
      */
     static _translateSingleObsCondition(condition, params) {
         const trimmed = condition.trim();
@@ -1602,16 +1612,19 @@ class RealmQueryParser {
         }
 
         // Pattern: field CONTAINS[c] value or field contains value
-        const containsMatch = trimmed.match(/^([\w.]+)\s+contains(?:\[c\])?\s+(['"])(.*?)\2$/i);
+        const containsMatch = trimmed.match(/^([\w.]+)\s+contains(\[c\])?\s+(['"])(.*?)\3$/i);
         if (containsMatch) {
-            const [, fieldPath, , escapedValue] = containsMatch;
+            const [, matchedPath, caseInsensitive, , escapedValue] = containsMatch;
+            const fieldPath = matchedPath.toLowerCase() === 'valuejson' ? 'valueJSON' : matchedPath;
             const value = escapedValue.replace(/\\(.)/g, '$1');
-            params.push(`%${value}%`);
+            const lowerValue = realmLowerCase(value);
+            params.push(caseInsensitive ? `%${escapeLike(lowerValue)}%` : value);
+            const matches = (expr) => caseInsensitive ? `${foldCaseFor(lowerValue, expr)} LIKE ? ESCAPE '\\'` : `instr(${expr}, ?) > 0`;
             if (fieldPath === 'concept.name') {
-                return this._observationConceptNameCondition('IN', '"name" LIKE ?');
+                return this._observationConceptNameCondition('IN', matches('"name"'));
             }
             // json_extract gives the unescaped string Realm matches; the element's raw text escapes valueJSON's quotes.
-            return `json_extract(jobs.value, '$.${fieldPath}') LIKE ?`;
+            return matches(`json_extract(jobs.value, '$.${fieldPath}')`);
         }
 
         // Pattern: field = null / field = nil

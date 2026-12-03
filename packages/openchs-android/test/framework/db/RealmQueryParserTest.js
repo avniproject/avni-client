@@ -182,32 +182,65 @@ describe("RealmQueryParser", () => {
     describe("string operators", () => {
         it("should parse CONTAINS", () => {
             const result = RealmQueryParser.parse('name CONTAINS "john"');
-            expect(result.where).toBe('t0."name" LIKE ?');
-            expect(result.params).toEqual(["%john%"]);
+            expect(result.where).toBe('instr(t0."name", ?) > 0');
+            expect(result.params).toEqual(["john"]);
         });
 
         it("should parse BEGINSWITH", () => {
             const result = RealmQueryParser.parse('name BEGINSWITH "Jo"');
-            expect(result.where).toBe('t0."name" LIKE ?');
-            expect(result.params).toEqual(["Jo%"]);
+            expect(result.where).toBe('t0."name" GLOB ?');
+            expect(result.params).toEqual(["Jo*"]);
         });
 
         it("should parse ENDSWITH", () => {
             const result = RealmQueryParser.parse('name ENDSWITH "hn"');
-            expect(result.where).toBe('t0."name" LIKE ?');
-            expect(result.params).toEqual(["%hn"]);
+            expect(result.where).toBe('t0."name" GLOB ?');
+            expect(result.params).toEqual(["*hn"]);
         });
 
         it("should parse case-insensitive CONTAINS[c]", () => {
             const result = RealmQueryParser.parse('name CONTAINS[c] "john"');
-            expect(result.where).toBe('LOWER(t0."name") LIKE ?');
+            expect(result.where).toBe("LOWER(t0.\"name\") LIKE ? ESCAPE '\\'");
             expect(result.params).toEqual(["%john%"]);
         });
 
+        it("escapes wildcards so CONTAINS[c], BEGINSWITH and ENDSWITH match them literally", () => {
+            expect(RealmQueryParser.parse('name CONTAINS[c] "50%_a"').params).toEqual(["%50\\%\\_a%"]);
+            expect(RealmQueryParser.parse('name BEGINSWITH[c] $0', ["A\\b"]).params).toEqual(["a\\\\b%"]);
+            expect(RealmQueryParser.parse('name BEGINSWITH $0', ["a*b?[c"]).params).toEqual(["a[*]b[?][[]c*"]);
+            expect(RealmQueryParser.parse('name ENDSWITH "_x"').params).toEqual(["*_x"]);
+        });
+
+        it("matches BEGINSWITH and ENDSWITH case-sensitively unless [c], as Realm does", () => {
+            expect(RealmQueryParser.parse('name BEGINSWITH "Jo"').where).toBe('t0."name" GLOB ?');
+            expect(RealmQueryParser.parse('name ENDSWITH[c] "HN"').where).toBe("LOWER(t0.\"name\") LIKE ? ESCAPE '\\'");
+            expect(RealmQueryParser.parse('name ENDSWITH[c] "HN"').params).toEqual(["%hn"]);
+        });
+
+        it("matches a null text the way Realm does and keeps the other values in place", () => {
+            const literal = RealmQueryParser.parse('uuid = $0 AND name BEGINSWITH null', ["u1"]);
+            expect(literal.where).toBe('(t0."uuid" = ? AND 1)');
+            expect(literal.params).toEqual(["u1"]);
+            const parameter = RealmQueryParser.parse('uuid = $0 AND name LIKE $1', ["u1", null]);
+            expect(parameter.where).toBe('(t0."uuid" = ? AND t0."name" IS NULL)');
+            expect(parameter.params).toEqual(["u1"]);
+        });
+
+        it("folds the non-ASCII letters of a [c] text, which SQLite's LOWER leaves alone", () => {
+            const result = RealmQueryParser.parse('name CONTAINS[c] "ÉlÉa ß"');
+            expect(result.where).toBe("REPLACE(LOWER(t0.\"name\"), 'É', 'é') LIKE ? ESCAPE '\\'");
+            expect(result.params).toEqual(["%éléa ß%"]);
+            expect(RealmQueryParser.parse('name CONTAINS[c] "e"').where).toBe("LOWER(t0.\"name\") LIKE ? ESCAPE '\\'");
+            expect(RealmQueryParser.parse('name CONTAINS "É"').where).toBe('instr(t0."name", ?) > 0');
+        });
+
         it("should parse LIKE with Realm wildcards", () => {
-            const result = RealmQueryParser.parse('name LIKE "*test*"');
-            expect(result.where).toContain('LIKE ?');
-            expect(result.params[0]).toBe('%test%');
+            const result = RealmQueryParser.parse('name LIKE "*test[1]?"');
+            expect(result.where).toBe('t0."name" GLOB ?');
+            expect(result.params[0]).toBe('*test[[]1]?');
+            const ci = RealmQueryParser.parse('name LIKE[c] "*Te_st?"');
+            expect(ci.where).toContain("LIKE ? ESCAPE");
+            expect(ci.params[0]).toBe('%te\\_st_');
         });
     });
 
@@ -857,7 +890,7 @@ describe("RealmQueryParser", () => {
                 "SUBQUERY(observations, $o, $o.valueJSON contains 'Fever, cough').@count > 0",
                 [], "Individual", obsSchemaMap());
             expect(r.unsupported).toBe(false);
-            expect(r.params).toEqual(["%Fever, cough%"]);
+            expect(r.params).toEqual(["Fever, cough"]);
         });
 
         it("an ' and ' inside a quoted value does not split the condition", () => {
@@ -865,7 +898,7 @@ describe("RealmQueryParser", () => {
                 "SUBQUERY(observations, $o, $o.valueJSON contains 'Diarrhoea and Vomiting' and $o.concept.uuid = 'c1').@count > 0",
                 [], "Individual", obsSchemaMap());
             expect(r.unsupported).toBe(false);
-            expect(r.params).toEqual(["%Diarrhoea and Vomiting%", "c1"]);
+            expect(r.params).toEqual(["Diarrhoea and Vomiting", "c1"]);
         });
 
         it("binds a boolean $N on an FK dot-ref as 1/0", () => {
@@ -884,7 +917,18 @@ describe("RealmQueryParser", () => {
                 "SUBQUERY(observations, $o, $o.valueJSON contains 'Fever or Chills').@count > 0",
                 [], "Individual", obsSchemaMap());
             expect(r.unsupported).toBe(false);
-            expect(r.params).toEqual(["%Fever or Chills%"]);
+            expect(r.params).toEqual(["Fever or Chills"]);
+        });
+
+        it("matches a SUBQUERY contains case-sensitively unless [c], and reads valueJSON whatever its case", () => {
+            const plain = RealmQueryParser.parse(
+                "SUBQUERY(observations, $o, $o.valuejson contains 'Ab').@count > 0", [], "Individual", obsSchemaMap());
+            expect(plain.where).toContain("instr(json_extract(jobs.value, '$.valueJSON'), ?) > 0");
+            expect(plain.params).toEqual(["Ab"]);
+            const ci = RealmQueryParser.parse(
+                "SUBQUERY(observations, $o, $o.valueJSON CONTAINS[c] '5%_').@count > 0", [], "Individual", obsSchemaMap());
+            expect(ci.where).toContain("json_extract(jobs.value, '$.valueJSON') LIKE ? ESCAPE '\\'");
+            expect(ci.params).toEqual(["%5\\%\\_%"]);
         });
 
         it("B: nested SUBQUERY on an embedded list → json_each EXISTS inside the IN-subquery", () => {
@@ -1097,23 +1141,23 @@ describe("RealmQueryParser", () => {
             const r = parse("(observations.concept.uuid == 'c1' AND  observations.valueJSON CONTAINS[c] 'a1') OR (observations.concept.uuid == 'c1' AND  observations.valueJSON CONTAINS[c] 'a2')");
             expect(r.unsupported).toBe(false);
             expect(r.where).toBe(
-                `((${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})) OR ` +
-                `(${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})))`);
+                `((${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ? ESCAPE '\\'")})) OR ` +
+                `(${anyElement("json_extract(jobs.value, '$.concept.uuid') = ?")} AND (LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ? ESCAPE '\\'")})))`);
             expect(r.params).toEqual(["c1", "%a1%", "%a1%", "c1", "%a2%", "%a2%"]);
         });
 
         it("searches the text of each element's field, unescaped, as Realm does", () => {
             const r = parse("observations.valueJSON CONTAINS[c] '\"A1\"'");
-            expect(r.where).toBe(anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?"));
+            expect(r.where).toBe(anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ? ESCAPE '\\'"));
             expect(r.params).toEqual(['%"a1"%']);
         });
 
         it("narrows rows with a whole-column LIKE first when the text has no quote or backslash", () => {
             const r = parse("observations.valueJSON CONTAINS[c] 'A1'");
-            expect(r.where).toBe(`(LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ?")})`);
+            expect(r.where).toBe(`(LOWER(t0."observations") LIKE ? AND ${anyElement("LOWER(json_extract(jobs.value, '$.valueJSON')) LIKE ? ESCAPE '\\'")})`);
             expect(r.params).toEqual(["%a1%", "%a1%"]);
-            expect(parse("observations.valueJSON BEGINSWITH $0", ["a1"]).params).toEqual(["%a1%", "a1%"]);
-            expect(parse("observations.valueJSON LIKE 'a*'").where).toBe(anyElement("json_extract(jobs.value, '$.valueJSON') LIKE ? ESCAPE '\\'"));
+            expect(parse("observations.valueJSON BEGINSWITH $0", ["a1"]).params).toEqual(["%a1%", "a1*"]);
+            expect(parse("observations.valueJSON LIKE 'a*'").where).toBe(anyElement("json_extract(jobs.value, '$.valueJSON') GLOB ?"));
         });
 
         it("leaves a comparison into an embedded object as before", () => {
@@ -1157,7 +1201,7 @@ describe("RealmQueryParser", () => {
 
         it("still compares a linked object's uuid and an element's own field in SQL", () => {
             expect(parse("observations.concept.uuid = 'c1'").unsupported).toBe(false);
-            expect(parse("observations.valueJSON CONTAINS 'a1'").where).toBe(`(t0."observations" LIKE ? AND EXISTS (SELECT 1 FROM json_each(t0."observations") AS jobs WHERE json_extract(jobs.value, '$.valueJSON') LIKE ?))`);
+            expect(parse("observations.valueJSON CONTAINS 'a1'").where).toBe(`(t0."observations" LIKE ? AND EXISTS (SELECT 1 FROM json_each(t0."observations") AS jobs WHERE instr(json_extract(jobs.value, '$.valueJSON'), ?) > 0))`);
         });
     });
 });

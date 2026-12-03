@@ -240,23 +240,23 @@ describe("SqliteResultsProxy — supported query types", () => {
     // ──── String operators ────
 
     describe("string operators (CONTAINS, BEGINSWITH, ENDSWITH)", () => {
-        it("should generate LIKE for CONTAINS", () => {
+        it("should generate a case-sensitive instr for CONTAINS", () => {
             const {proxy, executeQuery} = createProxy();
             proxy.filtered('firstName CONTAINS "ali"').length;
-            expect(getExecutedSql(executeQuery)).toContain("LIKE ?");
-            expect(getExecutedParams(executeQuery)).toEqual(["%ali%"]);
+            expect(getExecutedSql(executeQuery)).toContain("instr(");
+            expect(getExecutedParams(executeQuery)).toEqual(["ali"]);
         });
 
         it("should generate LIKE for BEGINSWITH", () => {
             const {proxy, executeQuery} = createProxy();
             proxy.filtered('firstName BEGINSWITH "Al"').length;
-            expect(getExecutedParams(executeQuery)).toEqual(["Al%"]);
+            expect(getExecutedParams(executeQuery)).toEqual(["Al*"]);
         });
 
         it("should generate LIKE for ENDSWITH", () => {
             const {proxy, executeQuery} = createProxy();
             proxy.filtered('firstName ENDSWITH "ce"').length;
-            expect(getExecutedParams(executeQuery)).toEqual(["%ce"]);
+            expect(getExecutedParams(executeQuery)).toEqual(["*ce"]);
         });
 
         it("should generate LOWER() for case-insensitive CONTAINS[c]", () => {
@@ -267,10 +267,10 @@ describe("SqliteResultsProxy — supported query types", () => {
             expect(getExecutedParams(executeQuery)).toEqual(["%alice%"]);
         });
 
-        it("should generate LIKE with escaped wildcards for LIKE operator", () => {
+        it("should generate a case-sensitive GLOB for the LIKE operator", () => {
             const {proxy, executeQuery} = createProxy();
             proxy.filtered('firstName LIKE "*test*"').length;
-            expect(getExecutedParams(executeQuery)).toEqual(["%test%"]);
+            expect(getExecutedParams(executeQuery)).toEqual(["*test*"]);
         });
     });
 

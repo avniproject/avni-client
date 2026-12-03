@@ -51,6 +51,7 @@ describe("valueJSON CONTAINS a text with double quotes, on SQLite", () => {
                 obs(DOB, {answer: "2026-03-14T00:00:00.000Z"}),
                 obs(RESULT, {answer: [NEGATIVE]}),
             ], [obs(RESULT, {answer: NEGATIVE})]);
+            person("élodie", [obs(NAME, {value: "Élodie Kerr"})]);
         });
     });
 
@@ -94,6 +95,33 @@ describe("valueJSON CONTAINS a text with double quotes, on SQLite", () => {
         assert.deepEqual(subjects(`observations.valueJSON CONTAINS '"${POSITIVE}"'`), ["asha"]);
         assert.deepEqual(subjects(`observations.valueJSON CONTAINS[c] '"PHONENUMBER":"9876543210"'`), ["asha"]);
         assert.deepEqual(subjects(`observations.concept.uuid == '${RESULT}' AND observations.valueJSON CONTAINS[c] '${NEGATIVE}'`), ["bina"]);
+    });
+
+    it("matches case only with [c] and takes % and _ literally, as Realm does", () => {
+        assert.deepEqual(subjects(subquery(NAME, `$o.valueJSON CONTAINS 'asha devi'`)), []);
+        assert.deepEqual(subjects(subquery(NAME, `$o.valuejson CONTAINS 'Devi Rao'`)), ["bina"]);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS 'asha devi'`), []);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS[c] 'Asha_Devi'`), []);
+        assert.deepEqual(subjects(subquery(NAME, `$o.valueJSON CONTAINS[c] 'Asha%Rao'`)), []);
+        assert.deepEqual(subjects(`firstName BEGINSWITH '_sha'`), []);
+    });
+
+    it("matches BEGINSWITH and ENDSWITH case only with [c], takes * ? [ literally and a null text as empty", () => {
+        assert.deepEqual(subjects(`firstName BEGINSWITH 'as'`), ["asha"]);
+        assert.deepEqual(subjects(`firstName BEGINSWITH 'AS'`), []);
+        assert.deepEqual(subjects(`firstName BEGINSWITH[c] 'AS'`), ["asha"]);
+        assert.deepEqual(subjects(`firstName ENDSWITH 'NA'`), []);
+        assert.deepEqual(subjects(`firstName ENDSWITH[c] 'NA'`), ["bina"]);
+        assert.deepEqual(subjects(`firstName BEGINSWITH 'a*'`), []);
+        assert.deepEqual(subjects(`firstName ENDSWITH '?a'`), []);
+        assert.deepEqual(subjects(`firstName BEGINSWITH $0`, null), ["asha", "bina", "élodie"]);
+        assert.deepEqual(subjects(`firstName CONTAINS null AND firstName ENDSWITH $0`, "na"), ["bina"]);
+    });
+
+    it("folds accented letters for [c] the way Realm does", () => {
+        assert.deepEqual(subjects(subquery(NAME, `$o.valueJSON CONTAINS[c] 'ÉLODIE'`)), ["élodie"]);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS[c] 'ÉLODIE'`), ["élodie"]);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS 'ÉLODIE'`), []);
     });
 
     it("does not match the question's uuid or other keys of the stored answer", () => {
