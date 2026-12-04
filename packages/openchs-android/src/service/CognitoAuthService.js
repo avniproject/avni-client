@@ -2,7 +2,7 @@ import {AuthenticationDetails, CognitoUser, CognitoUserPool} from 'amazon-cognit
 import Service from "../framework/bean/Service";
 import SettingsService from "./SettingsService";
 import _ from "lodash";
-import AuthenticationError, {authErrCodeFromCognitoError, NO_USER} from "./AuthenticationError";
+import AuthenticationError, {authErrCodeFromCognitoError, isUserDisabledCognitoError, NO_USER, USER_DISABLED} from "./AuthenticationError";
 import General from "../utility/General";
 import UserInfoService from "./UserInfoService";
 import BaseAuthProviderService from "./BaseAuthProviderService";
@@ -247,7 +247,7 @@ class CognitoAuthService extends BaseAuthProviderService {
                 },
 
                 onFailure: function (err) {
-                    reject(new AuthenticationError('Authentication failure', err));
+                    reject(new AuthenticationError(isUserDisabledCognitoError(err) ? USER_DISABLED : 'Authentication failure', err));
                 },
 
                 newPasswordRequired: function () {
