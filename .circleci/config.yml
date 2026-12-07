@@ -397,6 +397,9 @@ jobs:
       - store_artifacts:
           path: packages/openchs-android/android/app/build/generated/sourcemaps/react/<< pipeline.parameters.flavor >>Release/index.android.bundle.map
           destination: sourcemap-<< pipeline.parameters.flavor >>-prerelease-<< pipeline.git.revision >>.map
+      - store_artifacts:
+          path: packages/openchs-android/android/app/build/outputs/native-debug-symbols/<< pipeline.parameters.flavor >>Release/native-debug-symbols.zip
+          destination: native-debug-symbols-<< pipeline.parameters.flavor >>-prerelease-<< pipeline.git.revision >>.zip
 
   release_android_perf:
     docker:
@@ -514,6 +517,9 @@ jobs:
       - store_artifacts:
           path: packages/openchs-android/android/app/build/generated/sourcemaps/react/<< pipeline.parameters.flavor >>Release/index.android.bundle.map
           destination: sourcemap-<< pipeline.parameters.flavor >>-live-<< pipeline.parameters.versionName >>-<< pipeline.git.revision >>.map
+      - store_artifacts:
+          path: packages/openchs-android/android/app/build/outputs/native-debug-symbols/<< pipeline.parameters.flavor >>Release/native-debug-symbols.zip
+          destination: native-debug-symbols-<< pipeline.parameters.flavor >>-live-<< pipeline.parameters.versionName >>-<< pipeline.git.revision >>.zip
       - run: curl -L https://github.com/google/bundletool/releases/download/1.17.1/bundletool-all-1.17.1.jar > ./bundletool.jar
       - run: java -jar ./bundletool.jar build-apks --bundle=packages/openchs-android/android/app/build/outputs/bundle/<< pipeline.parameters.flavor >>Release/app-<< pipeline.parameters.flavor >>-release.aab --output=avniuniversal.apks --mode=universal --ks=packages/openchs-android/android/app/<< pipeline.parameters.flavor >>-release-key.keystore --ks-pass=pass:$<< parameters.keystore_password >> --ks-key-alias=$<< parameters.key_alias >> --key-pass=pass:$<< parameters.key_password >>
       - store_artifacts:
