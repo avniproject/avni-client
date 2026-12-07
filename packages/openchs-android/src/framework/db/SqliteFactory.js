@@ -62,6 +62,22 @@ class SqliteFactory {
         return db;
     }
 
+    // Its own lock and worker thread; under WAL a reader here does not block the app's connection. The caller closes it.
+    static async openReadOnlyConnection() {
+        const {open} = require("@op-engineering/op-sqlite");
+        const options = {name: DB_NAME, location: DB_LOCATION};
+        const encryptionKey = await EncryptionService.getEncryptionKey();
+        if (!_.isNil(encryptionKey)) options.encryptionKey = encryptionKeyToHex(encryptionKey);
+        const connection = open(options);
+        try {
+            await connection.execute("PRAGMA query_only = 1");
+        } catch (e) {
+            connection.close();
+            throw e;
+        }
+        return connection;
+    }
+
     // Column names must match Settings schema in openchs-models.
     // If Settings schema changes, update this INSERT accordingly.
     static _seedSettings(db) {

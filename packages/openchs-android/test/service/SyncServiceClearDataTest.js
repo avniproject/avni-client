@@ -213,6 +213,17 @@ describe('clearData wipes both backends (#2083)', () => {
         expect(await LastSyncCompleted.didComplete()).toBe(false);
     });
 
+    // The next user, or this one on an empty phone, must not be sent the old database's counts.
+    it('drops the kept SQLite observation and point counts', async () => {
+        const {SQLITE_COUNTS_KEY} = require('../../src/service/SqliteCounts');
+        await AsyncStorage.setItem(SQLITE_COUNTS_KEY, JSON.stringify({username: 'u', observations: 9, points: 1}));
+        const svc = buildSyncService();
+
+        await svc.clearData();
+
+        expect(AsyncStorage.__store.has(SQLITE_COUNTS_KEY)).toBe(false);
+    });
+
     // A wipe through a handle a failed reopen left closed clears nothing, and the reopen at
     // the end would then hand the unwiped database to the next user.
     it('reopens both databases before the first wipe', async () => {

@@ -28,7 +28,7 @@ function buildSyncService(db, {serverSyncFails = false} = {}) {
     svc.db = db;
     svc.mediaQueueService = {isMediaUploadRequired: () => false};
     svc.entityQueueService = {getPresentEntities: () => []};
-    svc.metricsService = {getAppInfo: async () => ({})};
+    svc.metricsService = {getAppInfo: async () => ({}), refreshSqliteCounts: jest.fn()};
     svc.dispatchAction = jest.fn();
     svc.getService = jest.fn((name) => name === 'syncTelemetryService'
         ? {getLatestCompletedFullSync: () => ({syncEndTime: moment().subtract(1, 'hours').toDate()})}

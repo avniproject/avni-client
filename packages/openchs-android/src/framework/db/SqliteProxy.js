@@ -235,6 +235,31 @@ class SqliteProxy {
         return (rows && rows.length > 0) ? Number(rows[0].cnt) || 0 : 0;
     }
 
+    // Reads every record, so it must run on a separate connection: even async, it would hold this connection's lock for the whole scan.
+    // existingColumns (table name -> Set of column names) leaves out what the database lacks; null when it has none of them.
+    countObservationsAndPointsSql(existingColumns) {
+        const valid = (col, expr) => `CASE WHEN json_valid(${col}) THEN ${expr} ELSE 0 END`;
+        const objectsIn = (col) => valid(col, `CASE json_type(${col}) WHEN 'array' THEN json_array_length(${col}) WHEN 'object' THEN 1 ELSE 0 END`);
+        const pointIn = (col, path) => valid(col, `CASE WHEN json_type(${col}, '${path}') = 'object' THEN 1 ELSE 0 END`);
+        const tableReads = [];
+        this.tableMetaMap.forEach(tableMeta => {
+            const observationTerms = [], pointTerms = [];
+            const columns = existingColumns && existingColumns.get(tableMeta.tableName.toLowerCase());
+            _.forEach(tableMeta.embeddedProperties, (type, propName) => {
+                const col = camelToSnake(propName);
+                if (existingColumns && !(columns && columns.has(col.toLowerCase()))) return;
+                if (type === "Observation") observationTerms.push(objectsIn(col));
+                else if (type === "Point") pointTerms.push(objectsIn(col));
+                else if (type === "SubjectLocation") pointTerms.push(pointIn(col, "$.coordinates"));
+            });
+            if (observationTerms.length === 0 && pointTerms.length === 0) return;
+            const sum = (terms) => terms.length ? `COALESCE(SUM(${terms.join(" + ")}), 0)` : "0";
+            tableReads.push(`SELECT ${sum(observationTerms)} AS observations, ${sum(pointTerms)} AS points FROM ${tableMeta.tableName}`);
+        });
+        if (tableReads.length === 0) return existingColumns ? null : "SELECT 0 AS observations, 0 AS points";
+        return `SELECT COALESCE(SUM(observations), 0) AS observations, COALESCE(SUM(points), 0) AS points FROM (${tableReads.join(" UNION ALL ")})`;
+    }
+
     /**
      * Look up an observation value from a JSON observations column.
      * Uses json_each() to search by concept UUID or name without hydration.

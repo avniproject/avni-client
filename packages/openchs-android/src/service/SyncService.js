@@ -54,6 +54,7 @@ import {pruneConceptMedia} from "../task/PruneMedia";
 import FileSystem from "../model/FileSystem";
 import {jsonArrayListPropFor} from "../framework/db/SchemaGenerator";
 import LastSyncCompleted from "./LastSyncCompleted";
+import SqliteCounts from "./SqliteCounts";
 import OrganisationConfigService from "./OrganisationConfigService";
 import {SHAREABLE_ENTITIES} from "../framework/clinicsharing/ClinicSharingConstants";
 
@@ -168,6 +169,16 @@ class SyncService extends BaseService {
             .then(() => {
                 return updatedSyncSource;
             });
+        // Once the data is in, even if a step after it fails; after optimize when that runs. Not awaited.
+        const countAfterSync = () => {
+            try {
+                if (!isOnlyUploadRequired) this.metricsService.refreshSqliteCounts();
+            } catch (e) {
+                General.logWarn("SyncService", `Could not start the observation count: ${e.message}`);
+            }
+        };
+        const syncCompletedThenCount = () => syncCompleted()
+            .then((result) => { countAfterSync(); return result; }, (e) => { countAfterSync(); throw e; });
 
         // Even blank dataServerSync with no data in or out takes quite a while.
         // Don't do it twice if no image sync required
@@ -179,7 +190,7 @@ class SyncService extends BaseService {
         } else {
             promise = Promise.resolve();
         }
-        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompleted);
+        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompletedThenCount);
     }
 
     /*
@@ -891,6 +902,7 @@ class SyncService extends BaseService {
         // Kept outside both databases too, so the wipe alone leaves it standing and the next
         // user could publish a never-synced database as the catchment dump (#2141).
         await LastSyncCompleted.clear();
+        await SqliteCounts.forget();
         // Clinic sharing keeps its own files: a hub cursor, parked records and holds from the previous data.
         await this.getService('clinicSpokeService').clearState();
         await this.getService('clinicHubService').clearLedger();
