@@ -215,6 +215,7 @@ describe('backend switch is deferred while local data is unsynced (#2006)', () =
         recordDesiredBackend: jest.fn(async (desired) => ({activeBackend: 'realm', desiredBackend: desired})),
         _captureAuthState: jest.fn(() => ({idpType: 'keycloak'})),
         beginLeg: jest.fn(async (target) => ({username: 'test-user', source: 'realm', target})),
+        spaceShortForSqlite: jest.fn(async () => null),
         prepareTarget: jest.fn(async () => {}),
         _bootstrapTargetSettings: jest.fn(async () => {}),
     };

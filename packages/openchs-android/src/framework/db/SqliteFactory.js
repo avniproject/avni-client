@@ -49,6 +49,8 @@ class SqliteFactory {
 
         // Set PRAGMAs before migrations
         db.executeSync("PRAGMA journal_mode = WAL");
+        // Without a limit the write-ahead log stays at the size of the heaviest write ever made.
+        db.executeSync("PRAGMA journal_size_limit = 8388608");
         db.executeSync("PRAGMA foreign_keys = OFF");
 
         const runner = new MigrationRunner(db);

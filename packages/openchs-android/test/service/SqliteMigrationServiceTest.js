@@ -81,6 +81,7 @@ jest.mock('openchs-models', () => ({
         model: () => [],
         entitiesLoadedFromServer: () => [{schema: {name: 'Individual'}}, {schema: {name: 'EntitySyncStatus'}}],
     },
+    IdentifierAssignment: {schema: {name: 'IdentifierAssignment'}},
 }));
 
 const AsyncStorage = require('@react-native-async-storage/async-storage');
@@ -134,6 +135,7 @@ describe('SqliteMigrationService', () => {
         mockEntitySyncStatusService = {
             getTotalEntitiesPending: jest.fn(() => 0),
             setup: jest.fn(),
+            deleteEntries: jest.fn(),
         };
         mockUserInfoService = {
             getUserInfo: jest.fn(() => ({username: 'test-user'})),
@@ -525,6 +527,162 @@ describe('SqliteMigrationService', () => {
         });
     });
 
+    describe('moving back onto the data this user left', () => {
+        it('a committed move keeps the source as the data the user left', async () => {
+            const leg = await service.beginLeg(BACKENDS.SQLITE);
+            mockGlobalContext.getActiveBackend.mockReturnValue(BACKENDS.SQLITE);
+
+            await service.commitLeg(leg);
+
+            expect((await service.getState()).retainedBackend).toBe(BACKENDS.REALM);
+        });
+
+        it('carries on from the target the user left, dropping only its identifier pool', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+
+            expect(await service.prepareTarget(leg)).toBe(true);
+
+            expect(mockEntityService.clearDataIn).toHaveBeenCalledTimes(1);
+            expect(mockEntityService.clearDataIn).toHaveBeenCalledWith([{schema: {name: 'IdentifierAssignment'}}]);
+            expect(mockEntitySyncStatusService.deleteEntries).toHaveBeenCalledWith("entityName = 'IdentifierAssignment'");
+            expect(mockEntitySyncStatusService.setup).toHaveBeenCalled();
+            expect(mockEntitySyncStatusService.deleteEntries.mock.invocationCallOrder[0])
+                .toBeLessThan(mockEntitySyncStatusService.setup.mock.invocationCallOrder[0]);
+        });
+
+        it('wipes a target that holds another user\'s data', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+            mockUserInfoService.getUserInfo.mockReturnValue({username: 'someone-else'});
+
+            expect(await service.prepareTarget(leg)).toBe(false);
+
+            expect(mockEntityService.clearDataIn).toHaveBeenCalledWith(expect.arrayContaining([{schema: {name: 'Individual'}}]));
+            expect((await service.getState()).retainedBackend).toBeNull();
+        });
+
+        it('takes the user\'s data whatever the case of the name typed at login', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+            mockUserInfoService.getUserInfo.mockReturnValue({username: 'Test-User'});
+
+            expect(await service.prepareTarget(leg)).toBe(true);
+        });
+
+        it('wipes a target that holds no user', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+            mockUserInfoService.getUserInfo.mockReturnValue({username: undefined});
+
+            expect(await service.prepareTarget(leg)).toBe(false);
+        });
+
+        it('wipes a target the user did not leave complete', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: null});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+
+            expect(await service.prepareTarget(leg)).toBe(false);
+        });
+
+        it('forgets the kept data before wiping it, so a wipe cut short is never reused', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+            mockEntityService.clearDataIn.mockImplementationOnce(() => { throw new Error('wipe failed'); });
+
+            await expect(service.restartTarget(leg)).rejects.toThrow('wipe failed');
+
+            expect((await service.getState()).retainedBackend).toBeNull();
+        });
+
+        it('does not wipe when the kept data cannot be forgotten first', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            const leg = await service.beginLeg(BACKENDS.REALM);
+            AsyncStorage.setItem.mockImplementationOnce(async () => { throw new Error('disk full'); });
+
+            await expect(service.restartTarget(leg)).rejects.toThrow('disk full');
+
+            expect(mockEntityService.clearDataIn).not.toHaveBeenCalled();
+        });
+
+        it('a restore is not stopped by a record that cannot be read', async () => {
+            AsyncStorage.__store.set('avni.sqliteMigration.broken', '{"activeBack');
+            await persisted({activeBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+
+            await SqliteMigrationService.forgetRetainedBackend(BACKENDS.REALM);
+
+            expect((await service.getState()).retainedBackend).toBeNull();
+        });
+
+        it('a restore fails when the kept backend cannot be forgotten', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+            AsyncStorage.setItem.mockImplementationOnce(async () => { throw new Error('disk full'); });
+
+            await expect(SqliteMigrationService.forgetRetainedBackend(BACKENDS.REALM)).rejects.toThrow('disk full');
+        });
+
+        it('a restore of the kept backend forgets it, and leaves the other alone', async () => {
+            await persisted({activeBackend: BACKENDS.SQLITE, retainedBackend: BACKENDS.REALM});
+
+            await SqliteMigrationService.forgetRetainedBackend(BACKENDS.SQLITE);
+            expect((await service.getState()).retainedBackend).toBe(BACKENDS.REALM);
+
+            await SqliteMigrationService.forgetRetainedBackend(BACKENDS.REALM);
+            expect((await service.getState()).retainedBackend).toBeNull();
+            expect((await service.getState()).activeBackend).toBe(BACKENDS.SQLITE);
+        });
+    });
+
+    describe('room for SQLite beside Realm', () => {
+        const MB = 1024 * 1024;
+        const realmOf = (bytes) => async () => bytes;
+
+        const sqliteOf = (bytes) => async () => bytes;
+
+        it('needs 1.1 times Realm plus 100 MB', async () => {
+            const needed = Math.ceil(1.1 * 200 * MB + 100 * MB);
+
+            expect(await service.spaceShortForSqlite(async () => needed, realmOf(200 * MB), sqliteOf(0))).toBeNull();
+            expect(await service.spaceShortForSqlite(async () => needed - 1, realmOf(200 * MB), sqliteOf(0)))
+                .toEqual({freeSpace: needed - 1, needed});
+        });
+
+        // An attempt cut short already holds part of the space it needs; requiring it all again would block that phone for good.
+        it('counts the space the SQLite file already holds', async () => {
+            const needed = Math.ceil(1.1 * 200 * MB + 100 * MB) - 150 * MB;
+
+            expect(await service.spaceShortForSqlite(async () => needed, realmOf(200 * MB), sqliteOf(150 * MB))).toBeNull();
+            expect(await service.spaceShortForSqlite(async () => needed - 1, realmOf(200 * MB), sqliteOf(150 * MB)))
+                .toEqual({freeSpace: needed - 1, needed});
+        });
+
+        it('takes a missing SQLite file as empty', async () => {
+            const needed = Math.ceil(1.1 * 200 * MB + 100 * MB);
+
+            expect(await service.spaceShortForSqlite(async () => needed - 1, realmOf(200 * MB),
+                async () => { throw new Error('ENOENT'); })).toEqual({freeSpace: needed - 1, needed});
+        });
+
+        // getFSInfo counts the blocks the system keeps, and getFreeDiskStorage adds the read-only system partition.
+        it('reads the free space apps can use on the data partition', async () => {
+            const DeviceInfo = require('react-native-device-info');
+            const spy = jest.spyOn(DeviceInfo, 'getFreeDiskStorageOld').mockResolvedValue(500 * MB);
+
+            expect(await service.spaceShortForSqlite(undefined, realmOf(200 * MB), sqliteOf(0))).toBeNull();
+            expect(spy).toHaveBeenCalled();
+            spy.mockRestore();
+        });
+
+        it('treats the -1 a failed reading returns as a failure', async () => {
+            await expect(service.spaceShortForSqlite(async () => -1, realmOf(1), sqliteOf(0))).rejects.toThrow('reads as -1');
+        });
+
+        it('passes a measuring failure on', async () => {
+            await expect(service.spaceShortForSqlite(async () => { throw new Error('statfs failed'); }, realmOf(1), sqliteOf(0)))
+                .rejects.toThrow('statfs failed');
+        });
+    });
+
     describe('launch', () => {
         it('opens the committed backend without wiping', async () => {
             await persisted({activeBackend: BACKENDS.SQLITE, desiredBackend: BACKENDS.SQLITE});
@@ -670,6 +828,7 @@ describe('SqliteMigrationService', () => {
                 activeBackend: BACKENDS.SQLITE,
                 desiredBackend: BACKENDS.SQLITE,
                 preparedTarget: null,
+                retainedBackend: BACKENDS.REALM,
                 startedAt: 12345,
                 attemptCount: 3,
                 lastError: 'something',

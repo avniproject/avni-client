@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import _ from 'lodash';
+import DeviceInfo from 'react-native-device-info';
+import FileSystem from "../model/FileSystem";
 import Service from "../framework/bean/Service";
 import BaseService from "./BaseService";
 import General from "../utility/General";
@@ -38,6 +40,11 @@ export {BACKENDS};
 
 const ASYNC_STORAGE_KEY_PREFIX = 'avni.sqliteMigration.';
 
+// Free space a move to SQLite needs while Realm is kept: 1.1× Realm for the SQLite file, 50 MB for its write-ahead log, 50 MB so the phone is not left nearly full.
+const MB = 1024 * 1024;
+export const SQLITE_SPACE_FACTOR = 1.1;
+export const SQLITE_SPACE_HEADROOM_BYTES = 100 * MB;
+
 function asyncStorageKey(username) {
     return `${ASYNC_STORAGE_KEY_PREFIX}${username || 'unknown'}`;
 }
@@ -47,6 +54,8 @@ function defaultState() {
         activeBackend: BACKENDS.REALM,
         desiredBackend: BACKENDS.REALM,
         preparedTarget: null,
+        // The backend this user left complete at their last committed move, so moving back can carry on from it.
+        retainedBackend: null,
         startedAt: null,
         attemptCount: 0,
         lastError: null,
@@ -100,6 +109,25 @@ class SqliteMigrationService extends BaseService {
             }
         } catch (e) {
             General.logError("SqliteMigrationService", `Failed to clear migration state: ${e.message}`);
+        }
+    }
+
+    // A restore replaces the backend's file with someone else's data, so it no longer holds what this user left.
+    static async forgetRetainedBackend(backend) {
+        const keys = _.filter(await AsyncStorage.getAllKeys(), k => _.startsWith(k, ASYNC_STORAGE_KEY_PREFIX));
+        for (const key of keys) {
+            let state = null;
+            try {
+                const raw = await AsyncStorage.getItem(key);
+                state = raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                // A record that cannot be read cannot name a backend to reuse either; a failed write below still fails the caller.
+                General.logWarn("SqliteMigrationService", `Could not read ${key}: ${e.message}`);
+            }
+            if (state && state.retainedBackend === backend) {
+                await AsyncStorage.setItem(key, JSON.stringify({...state, retainedBackend: null}));
+                General.logInfo("SqliteMigrationService", `Forgot the ${backend} data kept for ${key}`);
+            }
         }
     }
 
@@ -199,6 +227,16 @@ class SqliteMigrationService extends BaseService {
         };
         await SqliteMigrationService.persistStateForUser(username, updated);
         return updated;
+    }
+
+    // Free space on the shared storage, which sits on the data partition, as apps can use it: getFSInfo also counts blocks the system keeps, getFreeDiskStorage adds the system partition. Less what the SQLite file already holds, since the rebuild reuses it.
+    async spaceShortForSqlite(getFreeSpace = () => DeviceInfo.getFreeDiskStorageOld(), getRealmSize = () => FileSystem.getRealmDBSize(),
+                              getSqliteSize = () => FileSystem.getSqliteDBSize(require('../framework/db/SqliteFactory').default.getDbFullPath())) {
+        const freeSpace = await getFreeSpace();
+        if (!(freeSpace >= 0)) throw new Error(`Free space reads as ${freeSpace}`);
+        const sqliteSize = await getSqliteSize().catch(() => 0);
+        const needed = Math.max(0, Math.ceil(SQLITE_SPACE_FACTOR * (await getRealmSize()) + SQLITE_SPACE_HEADROOM_BYTES - sqliteSize));
+        return freeSpace >= needed ? null : {freeSpace, needed};
     }
 
     // A migration that cannot even start records why. Without it a device that defers on
@@ -388,8 +426,38 @@ class SqliteMigrationService extends BaseService {
             this.getService('entitySyncStatusService').setup();
             return true;
         }
+        if (this._holdsDataLeftByThisUser(leg, state)) {
+            General.logInfo("SqliteMigrationService",
+                `Reusing the data this user left on ${leg.target}: carrying on from its checkpoints`);
+            this._dropIdentifierPool();
+            this.getService('entitySyncStatusService').setup();
+            return true;
+        }
         await this.restartTarget(leg);
         return false;
+    }
+
+    // Runs with the runtime on the target, so UserInfo is the target's own row.
+    _holdsDataLeftByThisUser(leg, state) {
+        if (state.retainedBackend !== leg.target) return false;
+        try {
+            const userInfo = this.getService('userInfoService').getUserInfo();
+            // The session username is the login as typed; the server's spelling may differ in case.
+            if (userInfo && userInfo.username && _.toLower(userInfo.username) === _.toLower(leg.username)) return true;
+            General.logInfo("SqliteMigrationService",
+                `Not reusing ${leg.target}: it holds ${userInfo && userInfo.username ? userInfo.username : 'no user'}'s data`);
+            return false;
+        } catch (e) {
+            General.logWarn("SqliteMigrationService", `Not reusing ${leg.target}: could not read its user: ${e.message}`);
+            return false;
+        }
+    }
+
+    // The server sends only unused identifiers, so some of the target's pool were spent on the other backend; fetch the pool again.
+    _dropIdentifierPool() {
+        const {IdentifierAssignment} = require('openchs-models');
+        this.getService('entityService').clearDataIn([IdentifierAssignment]);
+        this.getService('entitySyncStatusService').deleteEntries(`entityName = '${IdentifierAssignment.schema.name}'`);
     }
 
     // Empties the target, seeds every checkpoint at REALLY_OLD_DATE, and marks it prepared. A
@@ -398,6 +466,10 @@ class SqliteMigrationService extends BaseService {
     async restartTarget(leg) {
         // Read before anything is wiped, so a record that cannot be read fails the leg first.
         const state = await SqliteMigrationService._readStateForWrite(leg.username);
+        // Forgotten before the wipe, so a wipe cut short is never taken for this user's complete data.
+        if (state.retainedBackend === leg.target) {
+            await SqliteMigrationService.commitStateForUser(leg.username, {...state, retainedBackend: null});
+        }
         // Nothing unsent can be sitting here: a backend is only left once its outbox is
         // empty (SyncService defers the switch otherwise), and the sync pushes before it
         // switches.
@@ -405,7 +477,8 @@ class SqliteMigrationService extends BaseService {
         General.logInfo("SqliteMigrationService", `Clearing and seeding ${leg.target} for a full pull`);
         this.getService('entityService').clearDataIn(EntityMetaData.entitiesLoadedFromServer());
         this.getService('entitySyncStatusService').setup();
-        await SqliteMigrationService.persistStateForUser(leg.username, {...state, preparedTarget: leg.target});
+        const retainedBackend = state.retainedBackend === leg.target ? null : state.retainedBackend;
+        await SqliteMigrationService.persistStateForUser(leg.username, {...state, retainedBackend, preparedTarget: leg.target});
     }
 
     // The single writer of activeBackend. Throws when the write fails: a leg that cannot
@@ -423,6 +496,8 @@ class SqliteMigrationService extends BaseService {
             activeBackend: leg.target,
             desiredBackend: leg.target,
             preparedTarget: null,
+            // The outbox was empty when the leg began, so the source is complete up to its own checkpoints.
+            retainedBackend: leg.source,
             startedAt: null,
             attemptCount: 0,
             lastError: null,

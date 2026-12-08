@@ -1095,6 +1095,11 @@ class SyncService extends BaseService {
             return null;
         }
 
+        // Realm is kept as the fallback, so the phone needs room for both. SQLite data the user left counts towards it.
+        if (desired === BACKENDS.SQLITE && !(await this._roomForSqlite(migrationService))) {
+            return null;
+        }
+
         General.logInfo("SyncService",
             `Mid-sync migration: switching ${state.activeBackend} → ${desired} before transactional data sync`);
         statusMessageCallBack('switchingBackendMessage');
@@ -1112,6 +1117,23 @@ class SyncService extends BaseService {
 
         General.logInfo("SyncService", `Mid-sync migration switch complete — continuing sync on ${desired}`);
         return leg;
+    }
+
+    // A phone whose space cannot be measured is not moved either.
+    async _roomForSqlite(migrationService) {
+        let short;
+        try {
+            short = await migrationService.spaceShortForSqlite();
+        } catch (e) {
+            General.logWarn("SyncService", `Backend migration is due but free space could not be measured: ${e.message}`);
+            await migrationService.recordBlocked("Free space could not be measured; migration deferred");
+            return false;
+        }
+        if (!short) return true;
+        General.logWarn("SyncService",
+            `Backend migration is due but the phone has ${short.freeSpace} bytes free and needs ${short.needed}; syncing on the current backend`);
+        await migrationService.recordBlocked("Not enough free space to keep both databases; migration deferred");
+        return false;
     }
 
     // Nothing else reopens the committed backend after launch fails to, so the user's own sync
