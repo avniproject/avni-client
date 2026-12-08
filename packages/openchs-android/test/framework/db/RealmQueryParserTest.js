@@ -1267,3 +1267,29 @@ describe("limit(N) inside a quoted value is not a result limit (#2273)", () => {
     });
 });
 
+describe("an OR branch whose quoted value holds != (#2273)", () => {
+    const schemaMap = new Map();
+    schemaMap.set("Individual", {name: "Individual", primaryKey: "uuid", properties: {
+        uuid: "string", voided: "bool", name: "string",
+        enrolments: {type: "list", objectType: "ProgramEnrolment"},
+    }});
+    schemaMap.set("ProgramEnrolment", {name: "ProgramEnrolment", primaryKey: "uuid", properties: {
+        uuid: "string", voided: "bool",
+        individual: {type: "object", objectType: "Individual"},
+    }});
+    const subquery = "SUBQUERY(enrolments, $e, $e.voided = false).@count > 0";
+
+    it("translates the branch to SQL instead of sending it to the JS fallback", () => {
+        const r = RealmQueryParser.parse(`${subquery} OR name = "a != b"`, [], "Individual", schemaMap);
+        expect(r.unsupported).toBe(false);
+        expect(r.partialParse).toBeFalsy();
+        expect(r.where).toContain('t0."name" = ?');
+        expect(r.params).toContain("a != b");
+    });
+
+    it("still declines a real != so NULL compares as Realm does", () => {
+        const r = RealmQueryParser.parse(`${subquery} OR name != "x"`, [], "Individual", schemaMap);
+        expect(r.where || "").not.toContain('t0."name" != ?');
+    });
+});
+

@@ -1736,7 +1736,7 @@ class RealmQueryParser {
         }
         if (requiresJsFallback(clause)) return null;
         // SQL's "col != ?" is false for NULL where Realm and the fallback count it as not equal.
-        if (/(!=|<>)(?!\s*null\b)/i.test(clause)) return null;
+        if (/(!=|<>)(?!\s*null\b)/i.test(maskQuotedLiterals(clause))) return null; // a quoted "a != b" is data (#2273)
         try {
             const generator = new SqlGenerator(schemaMap, rootSchemaName, args);
             generator.aliasCounter = aliasOffset;
