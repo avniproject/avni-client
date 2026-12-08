@@ -149,7 +149,13 @@ class SyncTelemetryActions {
         // initial appInfo was recorded at START_SYNC.
         try {
             const appInfo = JSON.parse(syncTelemetry.appInfo || '{}');
-            appInfo.activeBackend = entityService.db && entityService.db.isSqlite ? 'sqlite' : 'realm';
+            const isSqlite = entityService.db && entityService.db.isSqlite;
+            appInfo.activeBackend = isSqlite ? 'sqlite' : 'realm';
+            if (isSqlite) {
+                appInfo.dbSize = _.isFinite(action.appInfo && action.appInfo.dbSize) ? action.appInfo.dbSize : null;
+                appInfo.observationCount = null;
+                appInfo.pointCount = null;
+            }
             syncTelemetry.appInfo = JSON.stringify(appInfo);
         } catch (e) { /* ignore — telemetry is best-effort */ }
 
