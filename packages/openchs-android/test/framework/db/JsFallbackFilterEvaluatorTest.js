@@ -1616,4 +1616,52 @@ describe("JsFallbackFilterEvaluator", () => {
             expect(run).toThrow(/could not parse SUBQUERY for TestSchema/);
         });
     });
+
+    describe("text search matches Realm, as the SQL translation does", () => {
+        const people = [
+            makeEntity({name: "p1", observations: [makeObservation({conceptUuid: "c", valueJSON: '{"answer":"a-pos"}'})]}),
+            makeEntity({name: "p2", observations: [makeObservation({conceptUuid: "c", valueJSON: '{"answer":"b-neg"}'})]}),
+        ];
+        const names = (result) => result.map(e => e.name);
+
+        it("removes backslash escapes from a quoted search value", () => {
+            const query = 'SUBQUERY(observations, $o, $o.concept.uuid = \'c\' AND $o.valueJSON CONTAINS "\\"a-pos\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
+            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual(["p1"]);
+        });
+
+        it("reads \\\\ in a quoted value as one backslash", () => {
+            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\slash");
+            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it's");
+        });
+
+        it("[c] folds only ASCII and Latin-1 letters, like Realm", () => {
+            const item = (name) => ({name});
+            const match = (cond, arg, name) => JsFallbackFilterEvaluator._evaluateAtomicCondition(item(name), cond, "$x", [arg], "T");
+            expect(match("$x.name CONTAINS[c] $0", "élo", "ÉLODIE")).toBe(true);
+            expect(match("$x.name CONTAINS[c] $0", "аня", "АНЯ")).toBe(false);
+            expect(match("$x.name CONTAINS[c] $0", "asha", "Asha")).toBe(true);
+            expect(match("$x.name CONTAINS $0", "asha", "Asha")).toBe(false);
+        });
+
+        it("a null search value is contained in, begins and ends every value, null included", () => {
+            const match = (cond, name) => JsFallbackFilterEvaluator._evaluateAtomicCondition({name}, cond, "$x", [null], "T");
+            for (const op of ["CONTAINS", "BEGINSWITH", "ENDSWITH[c]"]) {
+                expect(match(`$x.name ${op} $0`, "Asha")).toBe(true);
+                expect(match(`$x.name ${op} $0`, "null")).toBe(true);
+                expect(match(`$x.name ${op} $0`, null)).toBe(true);
+                expect(match(`$x.name ${op} null`, "Asha")).toBe(true);
+            }
+        });
+
+        it("a $N past the end of args matches nothing rather than everything", () => {
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toBe(false);
+        });
+
+        it("ANY list CONTAINS uses the same rules", () => {
+            const rows = [makeEntity({name: "e1", media: [{url: "ÉTÉ.jpg"}]}), makeEntity({name: "e2", media: [{url: "x.jpg"}]})];
+            const run = (query, args) => names(JsFallbackFilterEvaluator.apply(rows, [{query, args}], "T"));
+            expect(run("ANY media.url CONTAINS[c] $0", ["été"])).toEqual(["e1"]);
+            expect(run("ANY media.url CONTAINS $0", [null])).toEqual(["e1", "e2"]);
+        });
+    });
 });

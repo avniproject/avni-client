@@ -66,11 +66,24 @@ function getDoVisitFilteredCount(reportCard, result, countResult) {
 }
 
 // A card with the Open dashboard action opens its dashboard whatever its query returns, so its number is tappable
-// unless the result is an error. `clickable` is transient, outside the ReportCardResult and NestedReportCardResult
+// unless the result is an error. An error is made untappable here, because the tile built for a query that failed
+// arrives marked tappable. `clickable` is transient, outside the ReportCardResult and NestedReportCardResult
 // schemas, so setting it on a result that is later saved to the cache stores nothing.
 function makeOpenDashboardResultTappable(reportCard, result) {
-    if (reportCard.isActionOpenDashboard() && !_.isNil(result) && !result.hasErrorMsg) result.clickable = true;
+    if (reportCard.isActionOpenDashboard() && !_.isNil(result)) result.clickable = !result.hasErrorMsg;
 }
+
+// A saved count comes back from the cache tappable and not an error, so a failed Open dashboard count saved by an
+// earlier build would open the dashboard. It is known by the two lines a failed query's tile carries
+// (RuleEvaluationService.executeDashboardCardRule), in the language they were saved in.
+function isSavedOpenDashboardFailure(reportCard, savedResult, I18n) {
+    return reportCard.isActionOpenDashboard() && !_.isNil(savedResult)
+        && savedResult.primaryValue === I18n.t("Error") && savedResult.secondaryValue === I18n.t("queryExecutionError");
+}
+
+// A failed Open dashboard count is not saved: read back from the cache it would show as tappable. Any error flag counts,
+// as it does for the arrow.
+const isFailedOpenDashboardCount = (reportCard, result) => reportCard.isActionOpenDashboard() && !!_.get(result, "hasErrorMsg");
 
 function getReportsCards(dashboardUUID, context) {
     return context.get(DashboardSectionCardMappingService).getAllCardsForDashboard(dashboardUUID);
@@ -234,6 +247,10 @@ class CustomDashboardActions {
             const countResult = state.cardToCountResultMap[itemKey];
             const displayName = (countResult && countResult.cardName) || reportCard.name;
             setTimeout(() => action.onFullyCustomCardPress(reportCard, ruleInputArray, displayName), 0);
+        } else if (reportCard.isActionOpenDashboard() && !!_.get(state.cardToCountResultMap, [itemKey, "hasErrorMsg"])) {
+            // A tile whose count failed opens nothing, even if a tap reaches here.
+            General.logDebug('CustomDashboardActions', `onCardPress - Open dashboard card "${reportCard.name}": its count failed, so nothing opens`);
+            setTimeout(() => action.onDismissLoading(), 0);
         } else if (reportCard.isActionOpenDashboard()) {
             // Opens another dashboard, so no card result is computed and nothing here reaches the subject dashboard.
             const targetDashboardUUID = reportCard.actionDetailDashboardUUID;
@@ -398,8 +415,13 @@ class CustomDashboardActions {
                         newState.cardToCountResultMap[rcm.card.getCardId(index)] = result;
                     });
                 }
+            } else if (_.has(newState.cardToCountResultMap, rcm.card.getCardId())) {
+                // The same card in another section, already counted or read in this refresh. Its saved copy is not
+                // read again: once this refresh has saved the card, that copy is the one the batch save below
+                // replaces, and on the older database a tile holding a replaced copy fails to draw.
             } else {
-                let reportCardResult = dashboardCache.getReportCardResult(rcm.card);
+                const savedResult = dashboardCache.getReportCardResult(rcm.card);
+                let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) ? null : savedResult;
 
                 if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
                     reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
@@ -407,8 +429,13 @@ class CustomDashboardActions {
                         const {result} = reportCardService.getReportCardResult(rcm.card, ruleInputArray);
                         reportCardResult = getDoVisitFilteredCount(rcm.card, result, reportCardResult);
                     }
-                    customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
-                    pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                    if (isFailedOpenDashboardCount(rcm.card, reportCardResult)) {
+                        // Only a count that is saved needs dropping; with none, nothing is written.
+                        if (!_.isNil(savedResult)) pendingSingleResults.push({card: rcm.card, result: null});
+                    } else {
+                        customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
+                        pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                    }
                 }
                 makeOpenDashboardResultTappable(rcm.card, reportCardResult);
                 newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;

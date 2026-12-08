@@ -1,5 +1,6 @@
 import React from 'react';
-import {Dimensions, Modal, StyleSheet, Text, TextInput, View} from "react-native";
+import {KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
+import {keyboardAvoidingBehavior} from "../primitives/ModalKeyboard";
 import Styles from "../primitives/Styles";
 import _ from "lodash";
 import {ApprovalButton} from "./ApprovalButton";
@@ -15,8 +16,6 @@ export const ApprovalDialog = ({onClose, onInputChange, state, I18n, primaryButt
             onPrimaryPress();
         }
     };
-    const {height} = Dimensions.get('window');
-
     return (
         <Modal
             animationType="none"
@@ -24,54 +23,68 @@ export const ApprovalDialog = ({onClose, onInputChange, state, I18n, primaryButt
             visible={openDialog}
             onRequestClose={onClose}
         >
-            <View style={[styles.centeredView, {height: height}]}>
-                <View style={[styles.modalView, {maxHeight: height * 0.8}]}>
-                    <Text style={styles.titleTextStyle}>{title}</Text>
-                    <Text style={styles.messageStyle}>{message}</Text>
-                    {showInputBox &&
-                    <TextInput style={{borderWidth: 1, height: 80, borderColor: '#c8c8c8'}}
-                               value={_.isNil(rejectionComment) ? "" : rejectionComment}
-                               onChangeText={(text) => onInputChange(text)}
-                               multiline={true}/>
-                    }
-                    <Text style={styles.errorTextStyle}>{error}</Text>
-                    <View style={styles.buttonContainer}>
-                        <ApprovalButton
-                            name={secondaryButton}
-                            textColor={Colors.DarkPrimaryColor}
-                            buttonColor={Colors.cardBackgroundColor}
-                            onPress={onSecondaryPress}
-                            extraStyle={styles.approvalDialogButtonContainer}
-                        />
-                        <View style={{width: 20}}/>
-                        <ApprovalButton
-                            name={primaryButton}
-                            textColor={Colors.TextOnPrimaryColor}
-                            buttonColor={Colors.DarkPrimaryColor}
-                            onPress={primaryButtonHandler}
-                            extraStyle={styles.approvalDialogButtonContainer}
-                        />
+            <KeyboardAvoidingView behavior={keyboardAvoidingBehavior} style={styles.keyboardAvoidingView}>
+                <View style={styles.centeredView}>
+                    <View style={styles.modalView}>
+                        <Text style={styles.titleTextStyle}>{title}</Text>
+                        <ScrollView style={styles.messageScroll}>
+                            <Text style={styles.messageStyle}>{message}</Text>
+                        </ScrollView>
+                        {showInputBox &&
+                        <TextInput style={{borderWidth: 1, height: 80, borderColor: '#c8c8c8'}}
+                                   value={_.isNil(rejectionComment) ? "" : rejectionComment}
+                                   onChangeText={(text) => onInputChange(text)}
+                                   multiline={true}/>
+                        }
+                        <Text style={styles.errorTextStyle}>{error}</Text>
+                        <View style={styles.buttonContainer}>
+                            <ApprovalButton
+                                name={secondaryButton}
+                                textColor={Colors.DarkPrimaryColor}
+                                buttonColor={Colors.cardBackgroundColor}
+                                onPress={onSecondaryPress}
+                                extraStyle={styles.approvalDialogButtonContainer}
+                            />
+                            <View style={{width: 20}}/>
+                            <ApprovalButton
+                                name={primaryButton}
+                                textColor={Colors.TextOnPrimaryColor}
+                                buttonColor={Colors.DarkPrimaryColor}
+                                onPress={primaryButtonHandler}
+                                extraStyle={styles.approvalDialogButtonContainer}
+                            />
+                        </View>
                     </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     )
 };
 
 const styles = StyleSheet.create({
+    keyboardAvoidingView: {
+        flex: 1,
+        backgroundColor: "rgba(0, 0, 0, 0.5)",
+    },
     centeredView: {
+        flex: 1,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
         padding: 20,
     },
     modalView: {
         flexDirection: 'column',
+        maxHeight: '80%',
+        flexShrink: 1,
         backgroundColor: "white",
         borderRadius: 5,
         padding: 15,
         shadowColor: "#000",
         elevation: 2
+    },
+    messageScroll: {
+        flexGrow: 0,
+        flexShrink: 1,
     },
     titleTextStyle: {
         marginTop: 5,

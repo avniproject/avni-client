@@ -18,6 +18,7 @@ import {Names as Actions} from "../../action/program/SubjectDashboardViewActions
 import MCIcon from "react-native-vector-icons/MaterialCommunityIcons";
 import OIcon from "react-native-vector-icons/Octicons";
 import _ from "lodash";
+import HiddenWhileKeyboardOpen from "../common/HiddenWhileKeyboardOpen";
 
 class SubjectDashboardView extends AbstractComponent {
     static propTypes = {
@@ -134,9 +135,11 @@ class SubjectDashboardView extends AbstractComponent {
                     </ScrollView>
                 </CHSContent>
                 {this.state.displayProgramTab &&
-                <View style={styles.tabContainer}>
-                    {this.renderOptions(options)}
-                </View>}
+                <HiddenWhileKeyboardOpen>
+                    <View style={styles.tabContainer}>
+                        {this.renderOptions(options)}
+                    </View>
+                </HiddenWhileKeyboardOpen>}
             </CHSContainer>
         );
     }

@@ -6,6 +6,7 @@ import _ from 'lodash';
 import SubjectMigrationService from "./SubjectMigrationService";
 import IndividualService from "./IndividualService";
 import General from "../utility/General";
+import SqliteCounts from "./SqliteCounts";
 import BackupRestoreRealmService from "./BackupRestoreRealmService";
 
 @Service('ResetSyncService')
@@ -54,6 +55,8 @@ class ResetSyncService extends BaseService {
             // Not on Realm: its repositories open their own writes, and Realm refuses a write inside a write.
             if (isSqlite) this.runInTransaction(() => this._deleteDataAndMarkMigrated());
             else this._deleteDataAndMarkMigrated();
+            // Drops a count still running on the old data too. Not awaited: resetSync is synchronous.
+            SqliteCounts.forget();
         } finally {
             if (isSqlite) repositoryFactory.setForeignKeysEnabled(true);
         }
