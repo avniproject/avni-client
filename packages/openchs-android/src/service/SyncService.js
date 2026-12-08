@@ -148,6 +148,7 @@ class SyncService extends BaseService {
         const updatedSyncSource = this.getUpdatedSyncSource(syncSource);
         const isOnlyUploadRequired = updatedSyncSource === SyncService.syncSources.ONLY_UPLOAD_BACKGROUND_JOB;
         const appInfo = await this.metricsService.getAppInfo();
+        const sqliteAtStart = !!this.db.isSqlite;
         // Down for the duration of this sync. A sync the app never finishes writes no telemetry
         // row at all, so without this the previous sync's "complete" would stand as the newest
         // answer and the catchment upload would read a dead device as healthy (#2141).
@@ -157,7 +158,8 @@ class SyncService extends BaseService {
         // block a healthy phone from an hour after each full sync until the next.
         if (!isOnlyUploadRequired) await LastSyncCompleted.clear();
         this.dispatchAction(SyncTelemetryActions.START_SYNC, {connectionInfo, syncSource: updatedSyncSource, appInfo});
-        const syncCompleted = () => Promise.resolve(this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED))
+        const syncCompleted = () => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, appInfoAtEnd ? {appInfo: appInfoAtEnd} : undefined))
             .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
             .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
             .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
@@ -190,7 +192,24 @@ class SyncService extends BaseService {
         } else {
             promise = Promise.resolve();
         }
-        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompletedThenCount);
+        // The caller records a failed sync. A failure during the move goes back to the old database; one after its commit stays on the new one.
+        const handAppInfoToFailure = (e) => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => appInfoAtEnd && this.dispatchAction(SyncTelemetryActions.APP_INFO_REFRESHED, {appInfo: appInfoAtEnd}))
+            .catch((x) => General.logWarn("SyncService", `Could not hand the app info to the failed sync: ${x.message}`))
+            .then(() => { throw e; });
+        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired))
+            .then(syncCompletedThenCount, handAppInfoToFailure);
+    }
+
+    // A first sync can move the phone from Realm to SQLite; the app info read at its start then describes the old database.
+    async appInfoIfBackendChanged(sqliteAtStart) {
+        try {
+            if (!!this.db.isSqlite === sqliteAtStart) return null;
+            return await this.metricsService.getAppInfo();
+        } catch (e) {
+            General.logWarn("SyncService", `Could not check or re-read the app info at the end of the sync: ${e.message}`);
+            return null;
+        }
     }
 
     /*
