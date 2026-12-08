@@ -508,6 +508,17 @@ jobs:
           command: "versionName=<< pipeline.parameters.versionName >> versionCode=<< pipeline.parameters.versionCode >> make bundle_release_prod_without_clean"
           max_retries: 3
           delay_seconds: 10
+      - run: |
+          for f in packages/openchs-android/node_modules/realm/binding/android/src/main/jniLibs/arm64-v8a/librealm.so \
+                   packages/openchs-android/android/app/build/intermediates/merged_native_libs/<< pipeline.parameters.flavor >>Release/*/out/lib/arm64-v8a/librealm.so; do
+            ls -la $f && readelf -n $f | grep -i 'build id' || true
+          done
+      - store_artifacts:
+          path: packages/openchs-android/node_modules/realm/binding/android/src/main/jniLibs/arm64-v8a/librealm.so
+          destination: librealm-arm64-unstripped.so
+      - store_artifacts:
+          path: packages/openchs-android/android/app/build/intermediates/merged_native_libs/<< pipeline.parameters.flavor >>Release/mergeGenericReleaseNativeLibs/out/lib/arm64-v8a/librealm.so
+          destination: librealm-arm64-merged.so
       - store_artifacts:
           path: packages/openchs-android/android/app/build/outputs/bundle/<< pipeline.parameters.flavor >>Release/app-<< pipeline.parameters.flavor >>-release.aab
           destination: << pipeline.parameters.flavor >>-live-<< pipeline.parameters.versionName >>-<< pipeline.git.revision >>.aab
