@@ -778,8 +778,10 @@ const JS_FALLBACK_PATTERNS = [
     // limit(N) is NOT here — it's stripped and handled by parse() directly
 ];
 
+// Tested on the masked text: a value such as "Any congenital malformations" is data, not ANY (#2273).
 function requiresJsFallback(query) {
-    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(query));
+    const masked = maskQuotedLiterals(query);
+    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(masked));
 }
 
 /**

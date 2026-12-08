@@ -1196,3 +1196,49 @@ describe("maskQuotedLiterals (#2273)", () => {
             .forEach(q => expect(maskQuotedLiterals(q).length).toBe(q.length));
     });
 });
+
+describe("a quoted value holding a query keyword is still a plain comparison (#2273)", () => {
+    const parse = q => RealmQueryParser.parse(q, [], "Concept", new Map());
+
+    [
+        'name="Any congenital malformations"',
+        'name="Referred to any medical facility?"',
+        'name="None"',
+        "name='All villages'",
+        'name="Visit SUBQUERY(x"',
+        'name="see @links"',
+        'name="Count @count"',
+        'name="TRUEPREDICATE"',
+    ].forEach(q => {
+        it(`translates ${q} to SQL`, () => {
+            const result = parse(q);
+            const value = q.slice(q.indexOf("=") + 2, -1);
+            expect(result.unsupported).toBe(false);
+            expect(result.where).toBe('t0."name" = ?');
+            expect(result.params).toEqual([value]);
+        });
+    });
+
+    it("translates a compound query whose name holds 'Any'", () => {
+        const result = parse('voided = false AND name = "Any congenital malformations"');
+        expect(result.unsupported).toBe(false);
+        expect(result.partialParse).toBeFalsy();
+        expect(result.where).toBe('(t0."voided" = ? AND t0."name" = ?)');
+        expect(result.params).toEqual([0, "Any congenital malformations"]);
+    });
+
+    it("still sends a real ANY, @links, @count and bare TRUEPREDICATE to the fallback", () => {
+        ["ANY enrolments.voided = false", "@links.Individual.lowestAddressLevel.@count > 0",
+         "enrolments.@count > 0", "TRUEPREDICATE"].forEach(q => {
+            const result = parse(q);
+            expect(result.unsupported || result.partialParse).toBeTruthy();
+        });
+    });
+
+    it("routes an observation SUBQUERY the same whatever words the concept name holds", () => {
+        const q = name => `SUBQUERY(observations, $o, $o.concept.name = "${name}").@count > 0`;
+        const withKeyword = parse(q("Any congenital malformations"));
+        const without = parse(q("Xny congenital malformations"));
+        expect(JSON.stringify(withKeyword).replace(/Any/g, "Xny")).toBe(JSON.stringify(without));
+    });
+});

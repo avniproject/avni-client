@@ -473,4 +473,19 @@ describe("SqliteResultsProxy fallback filter integration", () => {
             expect(approvalProxy().map(e => e.firstName)).toEqual(["A", "B", "C", "D"]);
         });
     });
+
+    describe("a name lookup whose value holds a query keyword (#2273)", () => {
+        it("runs as SQL with the name as a parameter and does not throw", () => {
+            const rows = [{uuid: "c1", name: "Any congenital malformations"}];
+            const executeQuery = jest.fn(() => rows);
+            const proxy = SqliteResultsProxy.create({
+                schemaName: "Concept", tableName: "concept",
+                entityClass: MockEntity, executeQuery, hydrator: createMockHydrator(),
+            });
+            expect(proxy.filtered('name="Any congenital malformations"').getLength()).toBe(1);
+            const [sql, params] = executeQuery.mock.calls[0];
+            expect(sql).toContain('t0."name" = ?');
+            expect(params).toContain("Any congenital malformations");
+        });
+    });
 });
