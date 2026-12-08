@@ -587,11 +587,10 @@ class JsFallbackFilterEvaluator {
         return this._resolveFieldValue(item, path);
     }
 
-    // As in Realm and the SQL translation, a null search text matches every value (null too) and [c] folds case only for ASCII and Latin-1.
-    // undefined (a $N past the end of args) is not null: it matches nothing, as before.
+    // As in Realm: a null or undefined search text matches every value (null too); [c] folds only ASCII and Latin-1.
     static _matchText(fieldValue, op, rawValue, caseInsensitive) {
-        if (rawValue === null) return true;
-        if (rawValue === undefined || fieldValue == null) return false;
+        if (rawValue == null) return true;
+        if (fieldValue == null) return false;
         const fv = caseInsensitive ? realmLowerCase(String(fieldValue)) : String(fieldValue);
         const rv = caseInsensitive ? realmLowerCase(String(rawValue)) : String(rawValue);
         switch (op) {
@@ -612,15 +611,16 @@ class JsFallbackFilterEvaluator {
         // Quoted string (single or double)
         if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
             (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-            // A backslash keeps the next character as it is, as in the SQL tokenizer.
-            return trimmed.substring(1, trimmed.length - 1).replace(/\\([\s\S])/g, "$1");
+            // Realm keeps a backslash as part of the value.
+            return trimmed.substring(1, trimmed.length - 1);
         }
 
         // Parameter $N
         const paramMatch = trimmed.match(/^\$(\d+)$/);
         if (paramMatch && args) {
             const idx = parseInt(paramMatch[1], 10);
-            return idx < args.length ? args[idx] : undefined;
+            if (idx >= args.length) throw new UnsupportedRealmQueryError(rawValue, `parameter ${trimmed} has no argument for ${schemaName}`);
+            return args[idx];
         }
 
         // Boolean

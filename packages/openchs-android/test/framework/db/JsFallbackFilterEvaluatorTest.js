@@ -1624,14 +1624,17 @@ describe("JsFallbackFilterEvaluator", () => {
         ];
         const names = (result) => result.map(e => e.name);
 
-        it("removes backslash escapes from a quoted search value", () => {
+        it("keeps a backslash in a quoted search value as part of the text, as Realm does", () => {
             const query = 'SUBQUERY(observations, $o, $o.concept.uuid = \'c\' AND $o.valueJSON CONTAINS "\\"a-pos\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
-            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual(["p1"]);
+            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual([]);
+            const quoted = [makeEntity({name: "q", observations: [makeObservation({conceptUuid: "c", valueJSON: JSON.stringify({answer: 'say "hi"'})})]})];
+            const hi = 'SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"hi\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
+            expect(names(JsFallbackFilterEvaluator.apply(quoted, [{query: hi, args: []}], "Individual"))).toEqual(["q"]);
         });
 
-        it("reads \\\\ in a quoted value as one backslash", () => {
-            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\slash");
-            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it's");
+        it("reads a quoted value with its backslashes kept", () => {
+            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\\\slash");
+            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it\\'s");
         });
 
         it("[c] folds only ASCII and Latin-1 letters, like Realm", () => {
@@ -1653,8 +1656,13 @@ describe("JsFallbackFilterEvaluator", () => {
             }
         });
 
-        it("a $N past the end of args matches nothing rather than everything", () => {
-            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toBe(false);
+        it("an undefined search value matches every value, as Realm does", () => {
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $0", "$x", [undefined], "T")).toBe(true);
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: null}, "$x.name BEGINSWITH[c] $0", "$x", [undefined], "T")).toBe(true);
+        });
+
+        it("throws for a $N with no argument, as Realm and the SQL translation do", () => {
+            expect(() => JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toThrow(UnsupportedRealmQueryError);
         });
 
         it("ANY list CONTAINS uses the same rules", () => {

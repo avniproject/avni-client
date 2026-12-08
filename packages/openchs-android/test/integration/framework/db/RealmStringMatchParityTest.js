@@ -35,3 +35,30 @@ describe("string matching on SQLite gives what Realm gives", () => {
         expect(ids.map((id) => NAMES[id])).toEqual(realmMatches.map((id) => NAMES[id]));
     });
 });
+
+// Realm keeps a backslash in a quoted value as part of the text; an escaped quote only keeps the value from ending there.
+const ESCAPE_NAMES = ["it's", "it\\'s", 'say "hi"', 'say \\"hi\\"', "back\\slash", "a\\nb"];
+const ESCAPE_QUERIES = [
+    ["name == 'it\\'s'", [1]], ["name == \"it's\"", [0]], ["name CONTAINS 'it\\'s'", [1]], ["name CONTAINS[c] 'IT\\'S'", [1]],
+    ["name == \"say \\\"hi\\\"\"", [3]], ["name CONTAINS \"\\\"hi\\\"\"", [3]], ["name CONTAINS '\"hi\"'", [2]],
+    ["name CONTAINS 'k\\\\s'", []], ["name CONTAINS 'a\\nb'", [5]],
+    ["name BEGINSWITH 'it\\''", [1]], ["name ENDSWITH '\\'s'", [1]], ["name LIKE 'it\\'*'", [1]],
+];
+
+describe("quoted values with a backslash match on SQLite what they match on Realm", () => {
+    let db;
+    beforeAll(() => {
+        db = open({});
+        db.executeSync('CREATE TABLE p ("id" INTEGER PRIMARY KEY, "name" TEXT)');
+        ESCAPE_NAMES.forEach((name, id) => db.executeSync('INSERT INTO p ("id", "name") VALUES (?, ?)', [id, name]));
+    });
+    afterAll(() => db.close());
+
+    const schemaMap = new Map([["P", {name: "P", primaryKey: "id", properties: {id: "int", name: "string?"}}]]);
+    test.each(ESCAPE_QUERIES)("%s", (query, realmMatches) => {
+        const parsed = RealmQueryParser.parse(query, [], "P", schemaMap);
+        expect(parsed.unsupported).toBe(false);
+        const ids = db.executeSync(`SELECT "id" FROM p AS t0 WHERE ${parsed.where} ORDER BY "id"`, parsed.params).rows.map((row) => row.id);
+        expect(ids.map((id) => ESCAPE_NAMES[id])).toEqual(realmMatches.map((id) => ESCAPE_NAMES[id]));
+    });
+});

@@ -173,8 +173,9 @@ function tokenize(query) {
             let str = "";
             i++; // skip opening quote
             while (i < len && query[i] !== quote) {
+                // Realm keeps the backslash: an escaped quote only stops the value ending there.
                 if (query[i] === "\\" && i + 1 < len) {
-                    str += query[i + 1];
+                    str += query[i] + query[i + 1];
                     i += 2;
                 } else {
                     str += query[i];
@@ -1614,9 +1615,8 @@ class RealmQueryParser {
         // Pattern: field CONTAINS[c] value or field contains value
         const containsMatch = trimmed.match(/^([\w.]+)\s+contains(\[c\])?\s+(['"])(.*?)\3$/i);
         if (containsMatch) {
-            const [, matchedPath, caseInsensitive, , escapedValue] = containsMatch;
+            const [, matchedPath, caseInsensitive, , value] = containsMatch;
             const fieldPath = matchedPath.toLowerCase() === 'valuejson' ? 'valueJSON' : matchedPath;
-            const value = escapedValue.replace(/\\(.)/g, '$1');
             const lowerValue = realmLowerCase(value);
             params.push(caseInsensitive ? `%${escapeLike(lowerValue)}%` : value);
             const matches = (expr) => caseInsensitive ? `${foldCaseFor(lowerValue, expr)} LIKE ? ESCAPE '\\'` : `instr(${expr}, ?) > 0`;

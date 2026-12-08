@@ -79,11 +79,16 @@ describe("valueJSON CONTAINS a text with double quotes, on SQLite", () => {
         assert.deepEqual(subjects(`SUBQUERY(encounters, $e, SUBQUERY($e.observations, $o, $o.valueJSON CONTAINS '"${NEGATIVE}"').@count > 0).@count > 0`), ["bina"]);
     });
 
-    it("finds a quoted text written with backslash-escaped quotes", () => {
-        assert.deepEqual(subjects(`SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"${POSITIVE}\\"").@count > 0`), ["asha"]);
-        assert.deepEqual(subjects(`observations.valueJSON CONTAINS "\\"${POSITIVE}\\""`), ["asha"]);
-        // BEGINSWITH inside a SUBQUERY is not translated to SQL, so this one is filtered in JS.
-        assert.deepEqual(subjects(subquery(RESULT, `$o.valueJSON CONTAINS "\\"${POSITIVE}\\"" AND $o.valueJSON BEGINSWITH '{'`)), ["asha"]);
+    it("keeps a backslash in the search text as Realm does, so \\\" matches only a quote the stored JSON escapes", () => {
+        proxy.write(() => proxy.create("Individual", {uuid: "hi", firstName: "hi", registrationDate: new Date(2026, 0, 1), voided: false, subjectType: {uuid: "st"}, observations: [obs(NAME, {value: 'say "hi"'})]}, true, {skipHydration: true}));
+        // Realm 12.14.2: "\"a-pos\"" finds nobody (the stored JSON has "a-pos" unescaped); "\"hi\"" finds the escaped quotes of 'say "hi"'.
+        assert.deepEqual(subjects(`SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"${POSITIVE}\\"").@count > 0`), []);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS "\\"${POSITIVE}\\""`), []);
+        assert.deepEqual(subjects(`SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"hi\\"").@count > 0`), ["hi"]);
+        assert.deepEqual(subjects(`observations.valueJSON CONTAINS "\\"hi\\""`), ["hi"]);
+        // BEGINSWITH inside a SUBQUERY is not translated to SQL, so these are filtered in JS.
+        assert.deepEqual(subjects(subquery(RESULT, `$o.valueJSON CONTAINS "\\"${POSITIVE}\\"" AND $o.valueJSON BEGINSWITH '{'`)), []);
+        assert.deepEqual(subjects(`SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"hi\\"" AND $o.valueJSON BEGINSWITH '{').@count > 0`), ["hi"]);
     });
 
     it("gives the same answer whether or not the whole-column pre-check applies", () => {
