@@ -30,6 +30,7 @@
   "uploadMedia": "Uploading saved media files",
   "mediaUploadBlockedSync": "Sync stopped because a saved media file could not be uploaded.",
   "serverRefusedRequest": "The server would not allow this request. You are still signed in. Please contact your Avni administrator.",
+  "userDisabledContactAdministrator": "User disabled, contact administrator",
   "internetConnectionError": "No internet connection. Please connect to internet.",
   "uploadLocallySavedData": "Uploading saved data",
   "downloadForms": "Downloading new forms",
