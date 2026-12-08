@@ -7,6 +7,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.module.annotations.ReactModule;
 import com.bugsnag.android.Bugsnag;
 import com.bugsnag.android.Configuration;
+import com.bugsnag.android.ErrorTypes;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.util.Log;
@@ -19,6 +20,7 @@ public class BugsnagInitializer extends ReactContextBaseJavaModule {
 
     private final ReactApplicationContext reactContext;
     private static boolean isInitialized = false;
+    private static volatile boolean appCrashed = false;
 
     public BugsnagInitializer(ReactApplicationContext reactContext) {
         super(reactContext);
@@ -59,14 +61,22 @@ public class BugsnagInitializer extends ReactContextBaseJavaModule {
 
             // Configure Bugsnag with proper settings
             Configuration bugsnagConfig = new Configuration(apiKey);
-            bugsnagConfig.setAutoDetectErrors(false);
+            // Unhandled promise rejections stay off: most are network failures, and they do not close the app.
+            bugsnagConfig.setEnabledErrorTypes(new ErrorTypes(true, true, true, false));
             bugsnagConfig.setReleaseStage(environment);
+            // A crashed app frozen behind Android's crash dialog is not a real freeze, so drop that ANR.
+            bugsnagConfig.addOnError(event -> !(appCrashed && "ANR".equals(event.getErrors().get(0).getErrorClass())));
             
             // Set enabled release stages
             Set<String> enabledStages = new HashSet<>(Arrays.asList("staging", "prod", "uat", "prerelease", "perf", "development"));
             bugsnagConfig.setEnabledReleaseStages(enabledStages);
             
             Bugsnag.start(reactContext.getApplicationContext(), bugsnagConfig);
+            Thread.UncaughtExceptionHandler crashHandler = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                appCrashed = true;
+                if (crashHandler != null) crashHandler.uncaughtException(thread, throwable);
+            });
 
             // Mark as initialized
             isInitialized = true;

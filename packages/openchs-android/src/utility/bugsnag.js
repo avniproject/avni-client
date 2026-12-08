@@ -8,6 +8,16 @@ import Config from '../framework/Config';
 import General from "./General";
 import { NativeModules } from 'react-native';
 
+// Bugsnag.start installs its own JS error handler; ErrorHandler sends JS crashes to Bugsnag as handled events (other JS errors are only logged), so keep the handler already in place.
+export const startJsClient = () => {
+  const jsErrorHandler = global.ErrorUtils && global.ErrorUtils.getGlobalHandler();
+  try {
+    Bugsnag.start({});
+  } finally {
+    if (jsErrorHandler) global.ErrorUtils.setGlobalHandler(jsErrorHandler);
+  }
+};
+
 // Initialize Bugsnag with the correct environment from JavaScript
 // and then start the JS client after native is ready
 try {
@@ -20,9 +30,7 @@ try {
         
         // Now initialize the JS Bugsnag client after native is ready
         try {
-          Bugsnag.start({
-            // Native configuration is handled by BugsnagInitializer
-          });
+          startJsClient();
           General.logDebug("Bugsnag", "Bugsnag JS configured successfully");
         } catch (error) {
           console.warn("Bugsnag JS initialization failed:", error.message);
@@ -34,7 +42,7 @@ try {
         
         // Still try to initialize JS Bugsnag even if native failed
         try {
-          Bugsnag.start({});
+          startJsClient();
           General.logDebug("Bugsnag", "Bugsnag JS configured with fallback");
         } catch (jsError) {
           console.warn("Bugsnag JS fallback initialization failed:", jsError.message);
@@ -43,7 +51,7 @@ try {
   } else {
     console.warn("BugsnagInitializer not available - initializing JS Bugsnag only");
     try {
-      Bugsnag.start({});
+      startJsClient();
       General.logDebug("Bugsnag", "Bugsnag JS configured without native");
     } catch (error) {
       console.warn("Bugsnag JS initialization failed:", error.message);
@@ -53,7 +61,7 @@ try {
   console.warn("Error setting up Bugsnag:", error.message);
   // Try basic initialization as last resort
   try {
-    Bugsnag.start({});
+    startJsClient();
   } catch (fallbackError) {
     console.warn("Bugsnag fallback initialization failed:", fallbackError.message);
   }
