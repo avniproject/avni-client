@@ -1882,5 +1882,5 @@ class RealmQueryParser {
     }
 }
 
-export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue};
+export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue, realmLowerCase};
 export default RealmQueryParser;

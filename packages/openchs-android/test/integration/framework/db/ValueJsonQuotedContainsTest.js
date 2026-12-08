@@ -82,6 +82,8 @@ describe("valueJSON CONTAINS a text with double quotes, on SQLite", () => {
     it("finds a quoted text written with backslash-escaped quotes", () => {
         assert.deepEqual(subjects(`SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"${POSITIVE}\\"").@count > 0`), ["asha"]);
         assert.deepEqual(subjects(`observations.valueJSON CONTAINS "\\"${POSITIVE}\\""`), ["asha"]);
+        // BEGINSWITH inside a SUBQUERY is not translated to SQL, so this one is filtered in JS.
+        assert.deepEqual(subjects(subquery(RESULT, `$o.valueJSON CONTAINS "\\"${POSITIVE}\\"" AND $o.valueJSON BEGINSWITH '{'`)), ["asha"]);
     });
 
     it("gives the same answer whether or not the whole-column pre-check applies", () => {

@@ -17,7 +17,7 @@
  * parse — throws UnsupportedRealmQueryError rather than silently returning the
  * full or empty set (#1981).
  */
-import {UnsupportedRealmQueryError, toBindValue} from "./RealmQueryParser";
+import {UnsupportedRealmQueryError, toBindValue, realmLowerCase} from "./RealmQueryParser";
 import {parseDescriptors, extractTrailingCall, parseSortKeys, parseDistinctFields} from "./SortDistinctGrammar";
 
 class JsFallbackFilterEvaluator {
@@ -362,22 +362,7 @@ class JsFallbackFilterEvaluator {
                 const list = this._resolveFieldValue(entity, listProp);
                 if (!Array.isArray(list) || list.length === 0) return false;
 
-                return list.some(item => {
-                    const fieldValue = this._resolveFieldValue(item, fieldPath);
-                    if (fieldValue == null) return false;
-                    let fv = String(fieldValue);
-                    let rv = String(rawValue);
-                    if (caseInsensitive) {
-                        fv = fv.toLowerCase();
-                        rv = rv.toLowerCase();
-                    }
-                    switch (op) {
-                        case "CONTAINS": return fv.includes(rv);
-                        case "BEGINSWITH": return fv.startsWith(rv);
-                        case "ENDSWITH": return fv.endsWith(rv);
-                        default: return false;
-                    }
-                });
+                return list.some(item => this._matchText(this._resolveFieldValue(item, fieldPath), op, rawValue, caseInsensitive));
             });
         }
 
@@ -509,22 +494,7 @@ class JsFallbackFilterEvaluator {
             const {fieldPath, op} = shape;
             const caseInsensitive = /\[c\]/i.test(condition);
             const rawValue = this._resolveConditionValue(shape.rhs, args, schemaName);
-            const fieldValue = this._resolveItemFieldValue(item, fieldPath, varName);
-
-            if (fieldValue == null) return false;
-            let fv = String(fieldValue);
-            let rv = String(rawValue);
-            if (caseInsensitive) {
-                fv = fv.toLowerCase();
-                rv = rv.toLowerCase();
-            }
-
-            switch (op) {
-                case "CONTAINS": return fv.includes(rv);
-                case "BEGINSWITH": return fv.startsWith(rv);
-                case "ENDSWITH": return fv.endsWith(rv);
-                default: return false;
-            }
+            return this._matchText(this._resolveItemFieldValue(item, fieldPath, varName), op, rawValue, caseInsensitive);
         }
 
         if (shape && shape.kind === "comparison") {
@@ -617,6 +587,21 @@ class JsFallbackFilterEvaluator {
         return this._resolveFieldValue(item, path);
     }
 
+    // As in Realm and the SQL translation, a null search text matches every value (null too) and [c] folds case only for ASCII and Latin-1.
+    // undefined (a $N past the end of args) is not null: it matches nothing, as before.
+    static _matchText(fieldValue, op, rawValue, caseInsensitive) {
+        if (rawValue === null) return true;
+        if (rawValue === undefined || fieldValue == null) return false;
+        const fv = caseInsensitive ? realmLowerCase(String(fieldValue)) : String(fieldValue);
+        const rv = caseInsensitive ? realmLowerCase(String(rawValue)) : String(rawValue);
+        switch (op) {
+            case "CONTAINS": return fv.includes(rv);
+            case "BEGINSWITH": return fv.startsWith(rv);
+            case "ENDSWITH": return fv.endsWith(rv);
+            default: return false;
+        }
+    }
+
     /**
      * Resolve a value from a condition's RHS.
      * Handles: quoted strings, $N parameters, true/false, null, numbers.
@@ -627,7 +612,8 @@ class JsFallbackFilterEvaluator {
         // Quoted string (single or double)
         if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
             (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-            return trimmed.substring(1, trimmed.length - 1);
+            // A backslash keeps the next character as it is, as in the SQL tokenizer.
+            return trimmed.substring(1, trimmed.length - 1).replace(/\\([\s\S])/g, "$1");
         }
 
         // Parameter $N
