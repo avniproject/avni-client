@@ -1,4 +1,4 @@
-import RealmQueryParser from "../../../src/framework/db/RealmQueryParser";
+import RealmQueryParser, {maskQuotedLiterals} from "../../../src/framework/db/RealmQueryParser";
 import General from "../../../src/utility/General";
 
 jest.mock("../../../src/framework/errorHandling/ErrorUtil", () => ({
@@ -1150,5 +1150,49 @@ describe("RealmQueryParser", () => {
             expect(parse("observations.concept.uuid = 'c1'").unsupported).toBe(false);
             expect(parse("observations.valueJSON CONTAINS 'a1'").where).toBe('t0."observations" LIKE ?');
         });
+    });
+});
+
+describe("maskQuotedLiterals (#2273)", () => {
+    it("blanks the text inside double quotes and keeps the quotes", () => {
+        expect(maskQuotedLiterals('name="Any congenital malformations"'))
+            .toBe('name="' + " ".repeat("Any congenital malformations".length) + '"');
+    });
+
+    it("blanks the text inside single quotes", () => {
+        expect(maskQuotedLiterals("name = 'All villages' AND voided = false"))
+            .toBe("name = '" + " ".repeat(12) + "' AND voided = false");
+    });
+
+    it("leaves a query with no quotes unchanged", () => {
+        const q = "ANY enrolments.voided = false AND encounters.@count > 0 limit(1)";
+        expect(maskQuotedLiterals(q)).toBe(q);
+    });
+
+    it("treats a backslash-quote as data, as the tokenizer does", () => {
+        // name = "a\"b" — the literal is a"b and ends at the last quote
+        expect(maskQuotedLiterals('name = "a\\"b" AND x = 1')).toBe('name = "    " AND x = 1');
+    });
+
+    it("closes the literal after an escaped backslash, as the tokenizer does", () => {
+        // name = "a\\" — the literal is a\ and the quote after the escaped backslash closes it
+        expect(maskQuotedLiterals('name = "a\\\\" AND x = 1')).toBe('name = "   " AND x = 1');
+    });
+
+    it("keeps an escaped quote inside the literal", () => {
+        const q = 'name = "say \\"Any\\"" AND voided = false';
+        const masked = maskQuotedLiterals(q);
+        expect(masked.length).toBe(q.length);
+        expect(masked).not.toMatch(/Any/);
+        expect(masked.endsWith(' AND voided = false')).toBe(true);
+    });
+
+    it("masks an unclosed quote to the end", () => {
+        expect(maskQuotedLiterals('name = "Any')).toBe('name = "   ');
+    });
+
+    it("keeps the length for any input", () => {
+        ['', '"', "''", 'a = "x" OR b = \'y\'', 'SUBQUERY(o, $o, $o.concept.name = "None").@count > 0']
+            .forEach(q => expect(maskQuotedLiterals(q).length).toBe(q.length));
     });
 });

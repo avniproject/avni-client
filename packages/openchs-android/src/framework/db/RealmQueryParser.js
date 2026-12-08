@@ -72,6 +72,36 @@ class UnsupportedRealmQueryError extends Error {
     }
 }
 
+/**
+ * The query with every quoted literal's contents replaced by spaces, same length, quotes kept.
+ * Keyword and pattern checks run on this, so a value such as "Any congenital malformations" or
+ * "Visit limit(3)" is never read as ANY or limit(N) (#2273). Translation still reads the original.
+ * Follows the tokenizer's rule below: a backslash escapes the next character, the same unescaped
+ * quote closes, and an unclosed quote runs to the end.
+ */
+function maskQuotedLiterals(query) {
+    let out = "";
+    let quote = null;
+    for (let i = 0; i < query.length; i++) {
+        const ch = query[i];
+        if (quote) {
+            if (ch === "\\" && i + 1 < query.length) {
+                out += "  ";
+                i++;
+            } else if (ch === quote) {
+                out += ch;
+                quote = null;
+            } else {
+                out += " ";
+            }
+        } else {
+            if (ch === '"' || ch === "'") quote = ch;
+            out += ch;
+        }
+    }
+    return out;
+}
+
 // ──────────────── Tokenizer ────────────────
 
 /**
@@ -1859,5 +1889,5 @@ class RealmQueryParser {
     }
 }
 
-export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue};
+export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue, maskQuotedLiterals};
 export default RealmQueryParser;
