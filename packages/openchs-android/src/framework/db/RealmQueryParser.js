@@ -926,10 +926,11 @@ class RealmQueryParser {
         // not a filter predicate. Extracted here so the remaining query can be
         // parsed normally (e.g., "hasMigrated = false limit(1)" → parse "hasMigrated = false").
         let limitValue = null;
-        const limitMatch = trimmed.match(/\blimit\s*\(\s*(\d+)\s*\)/i);
+        // Found on the masked text, so a value such as "Visit limit(3)" stays in the query (#2273).
+        const limitMatch = maskQuotedLiterals(trimmed).match(/\blimit\s*\(\s*(\d+)\s*\)/i);
         if (limitMatch) {
             limitValue = parseInt(limitMatch[1], 10);
-            trimmed = trimmed.replace(/\blimit\s*\(\s*\d+\s*\)/i, "").trim();
+            trimmed = (trimmed.slice(0, limitMatch.index) + trimmed.slice(limitMatch.index + limitMatch[0].length)).trim();
             // Clean up trailing/leading AND left after stripping
             trimmed = trimmed.replace(/\bAND\s*$/i, "").replace(/^\s*AND\b/i, "").trim();
         }

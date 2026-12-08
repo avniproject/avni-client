@@ -1242,3 +1242,28 @@ describe("a quoted value holding a query keyword is still a plain comparison (#2
         expect(JSON.stringify(withKeyword).replace(/Any/g, "Xny")).toBe(JSON.stringify(without));
     });
 });
+
+describe("limit(N) inside a quoted value is not a result limit (#2273)", () => {
+    const parse = q => RealmQueryParser.parse(q, [], "Concept", new Map());
+
+    it("keeps the value whole and sets no limit", () => {
+        const result = parse('name = "Visit limit(3)"');
+        expect(result.unsupported).toBe(false);
+        expect(result.limit).toBeNull();
+        expect(result.params).toEqual(["Visit limit(3)"]);
+    });
+
+    it("takes the real limit and leaves a quoted limit(N) in the value", () => {
+        const result = parse('name = "Visit limit(3)" limit(1)');
+        expect(result.limit).toBe(1);
+        expect(result.where).toBe('t0."name" = ?');
+        expect(result.params).toEqual(["Visit limit(3)"]);
+    });
+
+    it("still strips a plain trailing limit", () => {
+        const result = parse("voided = false limit(1)");
+        expect(result.limit).toBe(1);
+        expect(result.where).toBe('t0."voided" = ?');
+    });
+});
+
