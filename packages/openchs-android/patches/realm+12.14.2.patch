@@ -3,10 +3,20 @@ index 1234567..abcdefg 100644
 --- a/node_modules/realm/binding/android/CMakeLists.txt
 +++ b/node_modules/realm/binding/android/CMakeLists.txt
 @@ -28,6 +28,7 @@
-
+ 
  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
  set(CMAKE_CXX_FLAGS_RELEASE "-DNDEBUG -Oz")
 +set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
-
+ 
  target_link_options(realm-js-android-binding PUBLIC -fvisibility=hidden)
-
+ 
+@@ -78,9 +79,3 @@
+         ReactAndroid::turbomodulejsijni
+     )
+ endif()
+-
+-if (CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
+-    add_custom_command(TARGET realm-js-android-binding
+-        POST_BUILD
+-        COMMAND ${CMAKE_STRIP} $<TARGET_FILE:realm-js-android-binding>)
+-endif()
