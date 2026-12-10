@@ -17,7 +17,7 @@
  * parse — throws UnsupportedRealmQueryError rather than silently returning the
  * full or empty set (#1981).
  */
-import {UnsupportedRealmQueryError, toBindValue, realmLowerCase} from "./RealmQueryParser";
+import {UnsupportedRealmQueryError, toBindValue, realmLowerCase, maskQuotedLiterals} from "./RealmQueryParser";
 import {parseDescriptors, extractTrailingCall, parseSortKeys, parseDistinctFields} from "./SortDistinctGrammar";
 
 class JsFallbackFilterEvaluator {
@@ -40,16 +40,18 @@ class JsFallbackFilterEvaluator {
     static _applyOne(entities, filter, schemaName) {
         const {query, args} = filter;
         let trimmed = query.trim();
+        // Keyword checks read the masked text, so a quoted value is never taken for a keyword (#2273).
+        const masked = maskQuotedLiterals(trimmed);
 
         // TRUEPREDICATE DISTINCT(field, …)
-        if (/TRUEPREDICATE/i.test(trimmed) && parseDescriptors(trimmed).descriptors.some(d => d.keyword === "distinct")) {
+        if (/TRUEPREDICATE/i.test(masked) && parseDescriptors(masked).descriptors.some(d => d.keyword === "distinct")) {
             return this._applyDistinct(entities, trimmed, args, schemaName);
         }
 
         // @links.@count — inverse relationships aren't evaluable client-side. Fail loud like the
         // terminal branch rather than silently returning [] (matching nobody is as wrong as matching
         // everybody). No active caller relies on the empty degradation (#1981).
-        if (/@links/i.test(trimmed)) {
+        if (/@links/i.test(masked)) {
             throw new UnsupportedRealmQueryError(trimmed, `@links (inverse relationship) not evaluable for ${schemaName}`);
         }
 
@@ -78,7 +80,7 @@ class JsFallbackFilterEvaluator {
         }
 
         // SUBQUERY(listProp, $var, conditions).@count OP N
-        if (/SUBQUERY\s*\(/i.test(trimmed)) {
+        if (/SUBQUERY\s*\(/i.test(maskQuotedLiterals(trimmed))) {
             return this._applySubqueryCount(entities, trimmed, args, schemaName);
         }
 
@@ -355,7 +357,7 @@ class JsFallbackFilterEvaluator {
             const listProp = stringOpMatch[1];
             const fieldPath = stringOpMatch[2];
             const op = stringOpMatch[3].toUpperCase();
-            const caseInsensitive = /\[c\]/i.test(query);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(query));
             const rawValue = this._resolveConditionValue(stringOpMatch[4].trim(), args, schemaName);
 
             return entities.filter(entity => {
@@ -492,7 +494,7 @@ class JsFallbackFilterEvaluator {
         const shape = this._atomicConditionShape(condition);
         if (shape && shape.kind === "stringOp") {
             const {fieldPath, op} = shape;
-            const caseInsensitive = /\[c\]/i.test(condition);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(condition));
             const rawValue = this._resolveConditionValue(shape.rhs, args, schemaName);
             return this._matchText(this._resolveItemFieldValue(item, fieldPath, varName), op, rawValue, caseInsensitive);
         }

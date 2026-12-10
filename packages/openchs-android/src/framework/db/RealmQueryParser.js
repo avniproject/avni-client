@@ -72,6 +72,36 @@ class UnsupportedRealmQueryError extends Error {
     }
 }
 
+/**
+ * The query with every quoted literal's contents replaced by spaces, same length, quotes kept.
+ * Keyword and pattern checks run on this, so a value such as "Any congenital malformations" or
+ * "Visit limit(3)" is never read as ANY or limit(N) (#2273). Translation still reads the original.
+ * Follows the tokenizer's rule below: a backslash escapes the next character, the same unescaped
+ * quote closes, and an unclosed quote runs to the end.
+ */
+function maskQuotedLiterals(query) {
+    let out = "";
+    let quote = null;
+    for (let i = 0; i < query.length; i++) {
+        const ch = query[i];
+        if (quote) {
+            if (ch === "\\" && i + 1 < query.length) {
+                out += "  ";
+                i++;
+            } else if (ch === quote) {
+                out += ch;
+                quote = null;
+            } else {
+                out += " ";
+            }
+        } else {
+            if (ch === '"' || ch === "'") quote = ch;
+            out += ch;
+        }
+    }
+    return out;
+}
+
 // ──────────────── Tokenizer ────────────────
 
 function escapeLike(value) {
@@ -776,8 +806,10 @@ const JS_FALLBACK_PATTERNS = [
     // limit(N) is NOT here — it's stripped and handled by parse() directly
 ];
 
+// Tested on the masked text: a value such as "Any congenital malformations" is data, not ANY (#2273).
 function requiresJsFallback(query) {
-    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(query));
+    const masked = maskQuotedLiterals(query);
+    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(masked));
 }
 
 /**
@@ -922,10 +954,11 @@ class RealmQueryParser {
         // not a filter predicate. Extracted here so the remaining query can be
         // parsed normally (e.g., "hasMigrated = false limit(1)" → parse "hasMigrated = false").
         let limitValue = null;
-        const limitMatch = trimmed.match(/\blimit\s*\(\s*(\d+)\s*\)/i);
+        // Found on the masked text, so a value such as "Visit limit(3)" stays in the query (#2273).
+        const limitMatch = maskQuotedLiterals(trimmed).match(/\blimit\s*\(\s*(\d+)\s*\)/i);
         if (limitMatch) {
             limitValue = parseInt(limitMatch[1], 10);
-            trimmed = trimmed.replace(/\blimit\s*\(\s*\d+\s*\)/i, "").trim();
+            trimmed = (trimmed.slice(0, limitMatch.index) + trimmed.slice(limitMatch.index + limitMatch[0].length)).trim();
             // Clean up trailing/leading AND left after stripping
             trimmed = trimmed.replace(/\bAND\s*$/i, "").replace(/^\s*AND\b/i, "").trim();
         }
@@ -1726,7 +1759,7 @@ class RealmQueryParser {
         }
         if (requiresJsFallback(clause)) return null;
         // SQL's "col != ?" is false for NULL where Realm and the fallback count it as not equal.
-        if (/(!=|<>)(?!\s*null\b)/i.test(clause)) return null;
+        if (/(!=|<>)(?!\s*null\b)/i.test(maskQuotedLiterals(clause))) return null; // a quoted "a != b" is data (#2273)
         try {
             const generator = new SqlGenerator(schemaMap, rootSchemaName, args);
             generator.aliasCounter = aliasOffset;
@@ -1882,5 +1915,5 @@ class RealmQueryParser {
     }
 }
 
-export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue, realmLowerCase};
+export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue, realmLowerCase, maskQuotedLiterals};
 export default RealmQueryParser;
