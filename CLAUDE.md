@@ -116,6 +116,8 @@ scripts/symbolicate_native_crash.py crash.txt --local-realm --reference <CI libr
 ```
 Releases before 18.4 shipped `librealm.so` stripped of symbols (Realm's own POST_BUILD strip, now removed by `patches/realm+12.14.2.patch`). `--local-realm` builds Realm's release lib locally: realm-core is prebuilt in npm, so the code layout matches CI even though the BuildId differs. `--reference` checks bytes around each pc against the CI copy. CircleCI API v2 lists job artifacts for avni-client without a token.
 
+Check crash reporting on a device with `make bugsnag-device-check` (an emulator running; `SKIP_BUILD=1` reuses the installed debug build). It builds the generic debug APK with the staging release stage and its JS inside (Metro not needed), points Bugsnag at a local receiver, sets off a native crash, a Java crash (with Android's crash dialog forced on for that case, then the setting put back), a freeze, a JS crash, a logged error and an unhandled promise rejection, and prints the expected and received reports with PASS or FAIL. Run it after changing Bugsnag, React Native, `BugsnagInitializer`, `bugsnag.js` or `ErrorHandler`; CI runs only the JS tests, so nothing else notices when crash reporting breaks. The triggers exist only in debug builds (`android/app/src/debug`, and `src/utility/debug/CrashCheck.js` behind `__DEV__`), so release builds still need the checks on prerelease.
+
 ### SQLite Migrations
 
 | Command | Description |

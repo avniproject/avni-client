@@ -25,7 +25,7 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(REPO, "packages", "openchs-android")
 REALM_JNI = os.path.join(APP, "node_modules/realm/binding/android/src/main/jniLibs/arm64-v8a/librealm.so")
-FRAME = re.compile(r"#(\d+)\s+pc\s+(0x[0-9a-f]+)\s+([^\s!]+)(?:!([^\s]+?\.so))?(?:.*?BuildId:\s*([0-9a-f]+))?", re.I)
+FRAME = re.compile(r"#(\d+)\s+pc\s+(?:0x)?([0-9a-f]+)\s+([^\s!]+)(?:!([^\s]+?\.so))?(?:.*?BuildId:\s*([0-9a-f]+))?", re.I)
 
 
 def ndk_bin(tool):
@@ -48,7 +48,7 @@ def parse(crash_file):
         m = FRAME.search(line)
         if m:
             lib = m.group(4) or os.path.basename(m.group(3))
-            frames.append(dict(n=int(m.group(1)), pc=m.group(2), lib=lib, build_id=m.group(5)))
+            frames.append(dict(n=int(m.group(1)), pc="0x" + m.group(2), lib=lib, build_id=m.group(5)))
     return frames
 
 
@@ -114,7 +114,12 @@ def main():
 
     frames = parse(a.crash)
     if not frames:
-        sys.exit("No '#NN pc 0x...' frames found")
+        sys.exit("No '#NN pc ...' frames found")
+    if a.local_realm and not a.reference:
+        print("WARNING: --local-realm without --reference: nothing checks that the local Realm build matches the "
+              "build that crashed, so librealm names may be wrong", file=sys.stderr)
+    if a.reference and not a.local_realm:
+        print("WARNING: --reference is only used with --local-realm; ignoring it", file=sys.stderr)
     workdir = tempfile.mkdtemp(prefix="native-crash-")
     by_id = index_symbols(a.symbols, workdir)
     local_realm = build_local_realm(workdir) if a.local_realm else None
@@ -138,7 +143,12 @@ def main():
             if ref:
                 lt, rt, base = ref
                 o = int(f["pc"], 16) - base
-                note += " bytes match CI" if lt[o - 64:o + 64] == rt[o - 64:o + 64] else " bytes DIFFER from CI near pc"
+                if not 0 <= o < len(lt):
+                    note += " pc is outside .text, bytes not checked"
+                else:
+                    # Up to 64 bytes each side of the pc, cut short at the ends of .text.
+                    window = slice(max(0, o - 64), o + 64)
+                    note += " bytes match CI" if lt[window] == rt[window] else " bytes DIFFER from CI near pc"
         print(f"#{f['n']:02} {f['pc']} {f['lib']}{note}")
         names = symbolize(lib, f["pc"]) if lib else []
         missing = f"(matched {os.path.basename(lib)}, but it has no symbol here)" if lib else "(no symbols for this BuildId)"

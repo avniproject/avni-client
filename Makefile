@@ -111,6 +111,9 @@ setup_hosts:
 test-android: setup_hosts as_dev
 	$(call test,android)
 
+bugsnag-device-check: ## on an emulator, check what a debug build reports to Bugsnag (see CLAUDE.md, Diagnosing Native Crashes)
+	scripts/bugsnag_device_check.sh
+
 test: test-android  ## run unit tests
 # </test>
 

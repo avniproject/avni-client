@@ -3,6 +3,7 @@ import {AppRegistry} from 'react-native';
 
 // Initialize Bugsnag before anything else
 import './src/utility/bugsnag';
+if (__DEV__) require('./src/utility/debug/CrashCheck').installCrashCheck();
 
 // Initialize console log interception with file logging
 import FileLoggerService from './src/utility/FileLoggerService';

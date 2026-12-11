@@ -71,6 +71,7 @@ public class BugsnagInitializer extends ReactContextBaseJavaModule {
             Set<String> enabledStages = new HashSet<>(Arrays.asList("staging", "prod", "uat", "prerelease", "perf", "development"));
             bugsnagConfig.setEnabledReleaseStages(enabledStages);
             
+            BugsnagDebugSettings.apply(bugsnagConfig, reactContext);
             Bugsnag.start(reactContext.getApplicationContext(), bugsnagConfig);
             Thread.UncaughtExceptionHandler crashHandler = Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {

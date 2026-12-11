@@ -4,5 +4,7 @@
 
     <!-- SYSTEM_ALERT_WINDOW removed - React Native 0.76+ DevTools doesn't need overlay permission -->
 
-    <application android:usesCleartextTraffic="true" tools:targetApi="34" tools:ignore="GoogleAppIndexingWarning" />
+    <application android:usesCleartextTraffic="true" tools:targetApi="34" tools:ignore="GoogleAppIndexingWarning">
+        <receiver android:name=".CrashCheckReceiver" android:exported="true" tools:ignore="ExportedReceiver" />
+    </application>
 </manifest>
