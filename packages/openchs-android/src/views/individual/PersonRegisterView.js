@@ -1,10 +1,10 @@
-import {ToastAndroid, ScrollView} from "react-native";
+import {ActivityIndicator, Button, ToastAndroid, ScrollView, View} from "react-native";
 import PropTypes from 'prop-types';
 import React from "react";
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import Path from "../../framework/routing/Path";
 import AddressLevels from "../common/AddressLevels";
-import {Actions} from "../../action/individual/PersonRegisterActions";
+import {Actions, PersonRegisterActions} from "../../action/individual/PersonRegisterActions";
 import _ from "lodash";
 import AppHeader from "../common/AppHeader";
 import Reducers from "../../reducer";
@@ -30,6 +30,11 @@ import SingleSelectMediaFormElement from "../form/formElement/SingleSelectMediaF
 import StaticFormElement from "../viewmodel/StaticFormElement";
 import EntityService from "../../service/EntityService";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
+import Colors from "../primitives/Colors";
+import AbhaRegistrationFlow from "../abha/AbhaRegistrationFlow";
+import AbhaRegistrationOptions from "../abha/AbhaRegistrationOptions";
+import AbhaConsentDialog from "../abha/AbhaConsentDialog";
+import AbhaReplaceDetailsDialog from "../abha/AbhaReplaceDetailsDialog";
 
 @Path('/personRegister')
 class PersonRegisterView extends AbstractComponent {
@@ -45,6 +50,7 @@ class PersonRegisterView extends AbstractComponent {
         const subjectType = context.getService(EntityService).findByKey('name', subjectTypeName, SubjectType.schema.name);
         this.state = {displayed:true, isAllowedProfilePicture: subjectType.allowProfilePicture};
         this.scrollRef = React.createRef();
+        this.abhaFlow = new AbhaRegistrationFlow(this);
     }
 
     viewName() {
@@ -123,9 +129,74 @@ class PersonRegisterView extends AbstractComponent {
         AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n);
     }
 
+    // The ABHA step's dialogs. Each resolves the promise the ABHA flow is waiting on. Consent resolves to the time
+    // the patient agreed, null when they do not agree, or undefined when the dialog is closed without an answer.
+    askAbhaConsent(text) {
+        return this.showAbhaDialog({kind: 'consent', text});
+    }
+
+    askAbhaReplace(rows) {
+        return this.showAbhaDialog({kind: 'replace', rows});
+    }
+
+    askAbhaDuplicate(name, rows) {
+        return this.showAbhaDialog({kind: 'duplicate', name, rows});
+    }
+
+    // One dialog at a time: a second asked for while one is open gets no answer (undefined) at once, and the open
+    // one keeps its answer.
+    showAbhaDialog(abhaDialog) {
+        if (this.resolveAbhaDialog) return Promise.resolve(undefined);
+        return new Promise((resolve) => {
+            this.resolveAbhaDialog = resolve;
+            this.setState({abhaDialog});
+        });
+    }
+
+    closeAbhaDialog(result) {
+        const resolve = this.resolveAbhaDialog;
+        this.resolveAbhaDialog = null;
+        this.setState({abhaDialog: null});
+        resolve && resolve(result);
+    }
+
+    // Nothing shows unless the organisation has ABHA on and the user has a health centre.
+    renderAbha() {
+        const abha = this.state.abha;
+        if (!_.get(abha, 'enabledForUser')) return null;
+        const dialog = this.state.abhaDialog;
+        return (
+            <View>
+                {abha.busy && <ActivityIndicator size="large" color={Colors.ActionButtonColor} style={this.formRow}/>}
+                {PersonRegisterActions.abhaOptionsShown(abha) &&
+                <AbhaRegistrationOptions onVerify={() => this.abhaFlow.open({route: 'verify'})}
+                                         onCreate={() => this.abhaFlow.open({route: 'create'})}/>}
+                {abha.linked &&
+                <View style={this.formRow}>
+                    <Button title={this.I18n.t('abhaRemoveLink')} color={Colors.ActionButtonColor}
+                            onPress={() => AvniAlert(this.I18n.t('abhaRemoveLink'), this.I18n.t('abhaRemoveLinkConfirm'),
+                                () => this.dispatchAction(Actions.ON_ABHA_LINK_REMOVED, {}), this.I18n, true)}/>
+                </View>}
+                {_.get(dialog, 'kind') === 'consent' &&
+                <AbhaConsentDialog text={dialog.text} onContinue={(agreedAt) => this.closeAbhaDialog(agreedAt)}
+                                   onDecline={() => this.closeAbhaDialog(null)}
+                                   onCancel={() => this.closeAbhaDialog(undefined)}/>}
+                {_.get(dialog, 'kind') === 'replace' &&
+                <AbhaReplaceDetailsDialog rows={dialog.rows} onApply={() => this.closeAbhaDialog(true)}
+                                          onCancel={() => this.closeAbhaDialog(false)}/>}
+                {_.get(dialog, 'kind') === 'duplicate' &&
+                <AbhaReplaceDetailsDialog rows={dialog.rows} title={this.I18n.t('abhaDuplicateOpen', {name: dialog.name})}
+                                          applyLabel="abhaDuplicateOpenAction" onApply={() => this.closeAbhaDialog(true)}
+                                          onCancel={() => this.closeAbhaDialog(false)}/>}
+            </View>
+        );
+    }
+
     renderLoaded() {
         General.logDebug(this.viewName(), `render`);
         const profilePicFormElement = new StaticFormElement("profilePicture", false, 'Profile-Pics', []);
+        // A verified ABHA (one with an ABHA number) holds the name, date of birth and gender it filled as Aadhaar has them.
+        const lockedFields = _.get(this.state, 'abha.lockedFields', {});
         const title = `${this.I18n.t(this.registrationType)} ${this.I18n.t('registration')}`;
         {this.displayMessage(this.props.params.message)}
         return (
@@ -139,6 +210,7 @@ class PersonRegisterView extends AbstractComponent {
                         flexDirection: 'column',
                         paddingHorizontal: Distances.ScaledContentDistanceFromEdge
                     }}>
+                        {this.renderAbha()}
                         <GeolocationFormElement
                             actionName={Actions.REGISTRATION_SET_LOCATION}
                             errorActionName={Actions.SET_LOCATION_ERROR}
@@ -148,15 +220,15 @@ class PersonRegisterView extends AbstractComponent {
                         <RegistrationDateFormElement date={this.state.individual.registrationDate}
                                                      validationResult={AbstractDataEntryState.getValidationError(this.state, Individual.validationKeys.REGISTRATION_DATE)}
                         />
-                        <IndividualNameFormElement state={this.state}/>
+                        <IndividualNameFormElement state={this.state} locked={_.pick(lockedFields, ['firstName', 'middleName', 'lastName'])}/>
                         <SingleSelectMediaFormElement
                             element={{...profilePicFormElement}}
                             value={new SingleCodedValue(this.state.individual.profilePicture)}
                             isShown={this.state.isAllowedProfilePicture}
                             actionName={Actions.REGISTRATION_SET_PROFILE_PICTURE}/>
-                        <DateOfBirthAndAgeFormElement state={this.state}/>
+                        <DateOfBirthAndAgeFormElement state={this.state} locked={!!lockedFields.dateOfBirth}/>
                         <ValidationErrorMessage validationResult={AbstractDataEntryState.getValidationError(this.state, HouseholdState.validationKeys.RELATIVE_AGE)}/>
-                        <GenderFormElement state={this.state}/>
+                        <GenderFormElement state={this.state} locked={!!lockedFields.gender}/>
                         <ValidationErrorMessage validationResult={AbstractDataEntryState.getValidationError(this.state, HouseholdState.validationKeys.RELATIVE_GENDER)}/>
                         <AddressLevels
                             selectedLowestLevel={this.state.individual.lowestAddressLevel}

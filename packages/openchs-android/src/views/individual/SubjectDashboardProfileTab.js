@@ -16,6 +16,7 @@ import Relatives from "../common/Relatives";
 import ContextAction from "../viewmodel/ContextAction";
 import DGS from "../primitives/DynamicGlobalStyles";
 import CHSNavigator from "../../utility/CHSNavigator";
+import {getConnectionInfo} from "../../utility/ConnectionInfo";
 import TypedTransition from "../../framework/routing/TypedTransition";
 import IndividualAddRelativeView from "../individual/IndividualAddRelativeView";
 import Colors from "../primitives/Colors";
@@ -47,6 +48,9 @@ import AvniToast from "../common/AvniToast";
 import {SubjectType} from "openchs-models";
 import FormShareService from "../../service/FormShareService";
 import FormShareActionSheetController from "../common/FormShareActionSheetController";
+import OrganisationConfigService from "../../service/OrganisationConfigService";
+import AbhaProfileSection from "../abha/AbhaProfileSection";
+import {ABHA_CONCEPT_NAMES} from "../abha/AbhaProfile";
 
 class SubjectDashboardProfileTab extends AbstractComponent {
     static propTypes = {
@@ -190,6 +194,39 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                            onRelativeDeletion={this.onRelativeDeletePress.bind(this)}/>
             </View>
         );
+    }
+
+    // ABDM M1: the ABHA section. Create ABHA and Link existing ABHA open the subject's edit screen, which opens on the
+    // three ABHA options for a patient with no ABHA (PersonRegisterActions.abhaOptionsShown).
+    abhaNotLinkedActions() {
+        return [new ContextAction(this.I18n.t('abhaFindOrCreate'), () => this.editProfile())];
+    }
+
+    // View ABHA card shows the card on a screen of its own. The card comes from the server, so it needs internet.
+    async viewAbhaCard() {
+        const {isConnected} = await getConnectionInfo();
+        if (!isConnected) {
+            ToastAndroid.show(this.I18n.t('abhaCardNeedsInternet'), ToastAndroid.LONG);
+            return;
+        }
+        const {individual} = this.state;
+        CHSNavigator.navigateToAbhaCardView(this, {subjectUUID: individual.uuid, subjectTypeUUID: individual.subjectType.uuid,
+            abhaNumber: individual.getObservationValue(ABHA_CONCEPT_NAMES.abhaNumber),
+            abhaAddress: individual.getObservationValue(ABHA_CONCEPT_NAMES.abhaAddress)});
+    }
+
+    abhaLinkedActions() {
+        return [new ContextAction(this.I18n.t('abhaViewCard'), () => this.viewAbhaCard())];
+    }
+
+    renderAbha() {
+        const section = AbhaProfileSection.stateFor(this.state.individual, {
+            enabled: this.getService(OrganisationConfigService).isAbhaEnabled(),
+            hipId: _.get(this.getService(UserInfoService).getUserSettings(), 'abhaHipId'),
+        });
+        if (_.isNil(section)) return null;
+        return <AbhaProfileSection section={section}
+                                   contextActions={section.linked ? this.abhaLinkedActions() : this.abhaNotLinkedActions()}/>;
     }
 
     renderAttendance() {
@@ -452,6 +489,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                     />
                     {!_.isEmpty(visibleObservations(this.state.subjectSummary, this.getService(ConceptService))) && this.renderSummary()}
                     {this.renderProfileOrVoided(individual)}
+                    {this.renderAbha()}
                     {relativesFeatureToggle ? this.renderRelatives() : <View/>}
                     {groupSubjectToggle ? this.renderAttendance() : <View/>}
                     {groupSubjectToggle ? this.renderMembers() : <View/>}

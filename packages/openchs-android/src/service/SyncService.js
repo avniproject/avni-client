@@ -56,6 +56,7 @@ import {jsonArrayListPropFor} from "../framework/db/SchemaGenerator";
 import LastSyncCompleted from "./LastSyncCompleted";
 import SqliteCounts from "./SqliteCounts";
 import OrganisationConfigService from "./OrganisationConfigService";
+import AbhaService from "./AbhaService";
 import {SHAREABLE_ENTITIES} from "../framework/clinicsharing/ClinicSharingConstants";
 
 function transformResourceToEntity(entityMetaData, entityResources) {
@@ -162,6 +163,7 @@ class SyncService extends BaseService {
             .then((appInfoAtEnd) => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, appInfoAtEnd ? {appInfo: appInfoAtEnd} : undefined))
             .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
             .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
+            .then(() => { this.resendAbhaEvents(); })
             .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
             .then(() => Promise.resolve(this.logSyncCompleteEvent(syncStartTime)))
             .then(() => this.clearDataIn([RuleFailureTelemetry]))
@@ -209,6 +211,24 @@ class SyncService extends BaseService {
         } catch (e) {
             General.logWarn("SyncService", `Could not check or re-read the app info at the end of the sync: ${e.message}`);
             return null;
+        }
+    }
+
+    // ABDM M1: audit records of ABHA actions that have not reached the server go again with every sync. The sync
+    // does not wait for them, and never fails because of them.
+    async resendAbhaEvents() {
+        try {
+            const organisationConfigService = this.getService(OrganisationConfigService);
+            if (_.isNil(organisationConfigService)) return;
+            // An organisation that has turned ABHA off keeps no patient's ABHA on the phone; cleared once an app run.
+            if (!organisationConfigService.isAbhaEnabled()) {
+                await AbhaService.clearUnsentEventsOnce();
+                return;
+            }
+            AbhaService.unsentEventsMayBeKept();
+            await this.getService(AbhaService).resendUnsentEvents();
+        } catch (e) {
+            General.logWarn('SyncService', 'Unsent ABHA audit records not sent again');
         }
     }
 
@@ -922,6 +942,10 @@ class SyncService extends BaseService {
         // user could publish a never-synced database as the catchment dump (#2141).
         await LastSyncCompleted.clear();
         await SqliteCounts.forget();
+        // ABHA audit records not yet sent: the server would take them as the next user's.
+        await AbhaService.clearUnsentEvents();
+        // An ABHA card a card screen left in the cache folder is the previous user's patient's.
+        await AbhaService.deleteLeftoverCardFiles();
         // Clinic sharing keeps its own files: a hub cursor, parked records and holds from the previous data.
         await this.getService('clinicSpokeService').clearState();
         await this.getService('clinicHubService').clearLedger();
