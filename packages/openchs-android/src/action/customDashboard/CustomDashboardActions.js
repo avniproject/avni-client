@@ -5,6 +5,7 @@ import EntityService from "../../service/EntityService";
 import {ReportCard, Encounter, ProgramEncounter, ReportCardResult, Individual} from "openchs-models";
 import ReportCardService from "../../service/customDashboard/ReportCardService";
 import General from "../../utility/General";
+import ErrorUtil from "../../framework/errorHandling/ErrorUtil";
 import DashboardFilterService from "../../service/reports/DashboardFilterService";
 import MessageService from "../../service/MessageService";
 import CustomDashboardCacheService from "../../service/CustomDashboardCacheService";
@@ -84,6 +85,20 @@ function isSavedOpenDashboardFailure(reportCard, savedResult, I18n) {
 // A failed Open dashboard count is not saved: read back from the cache it would show as tappable. Any error flag counts,
 // as it does for the arrow.
 const isFailedOpenDashboardCount = (reportCard, result) => reportCard.isActionOpenDashboard() && !!_.get(result, "hasErrorMsg");
+
+// The tiles of a card whose count failed outside its query: one error tile, or one per nested card. Not tappable.
+function setCountErrorTiles(cardToCountResultMap, reportCard, I18n) {
+    if (reportCard.nested) {
+        reportCard.createNestedErrorResults(I18n.t("Error"), I18n.t("queryExecutionError")).forEach((result, index) => {
+            result.clickable = false;
+            cardToCountResultMap[reportCard.getCardId(index)] = result;
+        });
+    } else {
+        const result = ReportCardResult.create(I18n.t("Error"), I18n.t("queryExecutionError"), false, true);
+        result.clickable = false;
+        cardToCountResultMap[reportCard.getCardId()] = result;
+    }
+}
 
 function getReportsCards(dashboardUUID, context) {
     return context.get(DashboardSectionCardMappingService).getAllCardsForDashboard(dashboardUUID);
@@ -389,63 +404,74 @@ class CustomDashboardActions {
         const pendingSingleResults = [];
         const pendingNestedResults = [];
 
-        reportCardSectionMappings.forEach(rcm => {
-            const start = new Date();
-            const {dashboardCache} = customDashboardCacheService.getDashboardCache(state.activeDashboardUUID);
-            if (rcm.card.isFullyCustom()) {
-                newState.cardToCountResultMap[rcm.card.getCardId()] =
-                    reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-            } else if (rcm.card.nested) {
-                let reportCardResults = dashboardCache.getNestedReportCardResults(rcm.card);
-                let hasError = reportCardResults && reportCardResults.length !== rcm.card.countOfCards;
+        try {
+            reportCardSectionMappings.forEach(rcm => {
+                const start = new Date();
+                try {
+                    const {dashboardCache} = customDashboardCacheService.getDashboardCache(state.activeDashboardUUID);
+                    if (rcm.card.isFullyCustom()) {
+                        newState.cardToCountResultMap[rcm.card.getCardId()] =
+                            reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                    } else if (rcm.card.nested) {
+                        let reportCardResults = dashboardCache.getNestedReportCardResults(rcm.card);
+                        let hasError = reportCardResults && reportCardResults.length !== rcm.card.countOfCards;
 
-                if (userSettings.autoRefreshEnabled || _.isEmpty(reportCardResults)) {
-                    reportCardResults = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-                    if (!hasError)
-                        pendingNestedResults.push({card: rcm.card, results: reportCardResults});
-                }
+                        if (userSettings.autoRefreshEnabled || _.isEmpty(reportCardResults)) {
+                            reportCardResults = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                            if (!hasError)
+                                pendingNestedResults.push({card: rcm.card, results: reportCardResults});
+                        }
 
-                if (reportCardResults && reportCardResults.length === rcm.card.countOfCards) {
-                    _.forEach(reportCardResults, (reportCardResult, index) => {
-                        makeOpenDashboardResultTappable(rcm.card, reportCardResult);
-                        newState.cardToCountResultMap[rcm.card.getCardId(index)] = reportCardResult;
-                    });
-                } else if (hasError) {
-                    rcm.card.createNestedErrorResults(I18n.t("Error"), I18n.t("nestedReportCardsCountMismatch")).forEach((result, index) => {
-                        newState.cardToCountResultMap[rcm.card.getCardId(index)] = result;
-                    });
-                }
-            } else if (_.has(newState.cardToCountResultMap, rcm.card.getCardId())) {
-                // The same card in another section, already counted or read in this refresh. Its saved copy is not
-                // read again: once this refresh has saved the card, that copy is the one the batch save below
-                // replaces, and on the older database a tile holding a replaced copy fails to draw.
-            } else {
-                const savedResult = dashboardCache.getReportCardResult(rcm.card);
-                let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) ? null : savedResult;
-
-                if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
-                    reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-                    if (rcm.card.isActionDoVisit()) {
-                        const {result} = reportCardService.getReportCardResult(rcm.card, ruleInputArray);
-                        reportCardResult = getDoVisitFilteredCount(rcm.card, result, reportCardResult);
-                    }
-                    if (isFailedOpenDashboardCount(rcm.card, reportCardResult)) {
-                        // Only a count that is saved needs dropping; with none, nothing is written.
-                        if (!_.isNil(savedResult)) pendingSingleResults.push({card: rcm.card, result: null});
+                        if (reportCardResults && reportCardResults.length === rcm.card.countOfCards) {
+                            _.forEach(reportCardResults, (reportCardResult, index) => {
+                                makeOpenDashboardResultTappable(rcm.card, reportCardResult);
+                                newState.cardToCountResultMap[rcm.card.getCardId(index)] = reportCardResult;
+                            });
+                        } else if (hasError) {
+                            rcm.card.createNestedErrorResults(I18n.t("Error"), I18n.t("nestedReportCardsCountMismatch")).forEach((result, index) => {
+                                newState.cardToCountResultMap[rcm.card.getCardId(index)] = result;
+                            });
+                        }
+                    } else if (_.has(newState.cardToCountResultMap, rcm.card.getCardId())) {
+                        // The same card in another section, already counted or read in this refresh. Its saved copy is not
+                        // read again: once this refresh has saved the card, that copy is the one the batch save below
+                        // replaces, and on the older database a tile holding a replaced copy fails to draw.
                     } else {
-                        customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
-                        pendingSingleResults.push({card: rcm.card, result: reportCardResult});
-                    }
-                }
-                makeOpenDashboardResultTappable(rcm.card, reportCardResult);
-                newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;
-            }
-            General.logDebug('CustomDashboardActions', `${rcm.card.name} took ${new Date() - start} ms`);
-        });
+                        const savedResult = dashboardCache.getReportCardResult(rcm.card);
+                        let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) ? null : savedResult;
 
-        // Disable query cache — release hydrated entities
-        if (db && db.isSqlite && db.endQueryCache) {
-            db.endQueryCache();
+                        if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
+                            reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                            if (rcm.card.isActionDoVisit()) {
+                                const {result} = reportCardService.getReportCardResult(rcm.card, ruleInputArray);
+                                reportCardResult = getDoVisitFilteredCount(rcm.card, result, reportCardResult);
+                            }
+                            if (isFailedOpenDashboardCount(rcm.card, reportCardResult)) {
+                                // Only a count that is saved needs dropping; with none, nothing is written.
+                                if (!_.isNil(savedResult)) pendingSingleResults.push({card: rcm.card, result: null});
+                            } else {
+                                customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
+                                pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                            }
+                        }
+                        makeOpenDashboardResultTappable(rcm.card, reportCardResult);
+                        newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;
+                    }
+                } catch (error) {
+                    // A card that fails to count shows the error on its own tile; the other cards keep their counts.
+                    // The error is not saved, so the card is counted again next time.
+                    General.logError('CustomDashboardActions', `Counting report card ${rcm.card.name} (${rcm.card.uuid}) failed`);
+                    General.logError('CustomDashboardActions', error);
+                    ErrorUtil.notifyBugsnag(error, "CustomDashboardActions::refreshCount");
+                    setCountErrorTiles(newState.cardToCountResultMap, rcm.card, I18n);
+                }
+                General.logDebug('CustomDashboardActions', `${rcm.card.name} took ${new Date() - start} ms`);
+            });
+        } finally {
+            // Disable query cache — release hydrated entities
+            if (db && db.isSqlite && db.endQueryCache) {
+                db.endQueryCache();
+            }
         }
 
         // Phase 2: Batch-write all cache updates in a single transaction

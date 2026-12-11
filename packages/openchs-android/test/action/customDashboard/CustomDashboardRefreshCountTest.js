@@ -108,16 +108,17 @@ function realCacheServiceOver(cache) {
     return service;
 }
 
-// Runs refreshCount over `cards`. `fresh` gives each card's freshly computed result by card uuid. Returns the tiles
-// shown, the cache service, and the cards counted.
-function runRefresh(cards, {fresh = {}, cached = [], cachedNested = [], autoRefreshEnabled = true, cacheService} = {}) {
+// Runs refreshCount over `cards`. `fresh` gives each card's freshly computed result by card uuid; a function there is
+// called instead, so it can throw. `db` stands for the database. Returns the tiles shown, the cache service, and the
+// cards counted.
+function runRefresh(cards, {fresh = {}, cached = [], cachedNested = [], autoRefreshEnabled = true, cacheService, db = null} = {}) {
     const service = cacheService || recordingCacheService(dashboardCacheHolding(cached, cachedNested));
-    const getReportCardCount = jest.fn((reportCard) => fresh[reportCard.uuid]);
+    const getReportCardCount = jest.fn((reportCard) => _.isFunction(fresh[reportCard.uuid]) ? fresh[reportCard.uuid]() : fresh[reportCard.uuid]);
     const services = new Map([
         [CustomDashboardService, {getDashboardData: () => ({selectedFilterValues: {}})}],
         [CustomDashboardCacheService, service],
         [UserInfoService, {getUserSettingsObject: () => ({autoRefreshEnabled})}],
-        [ReportCardService, {db: null, getReportCardCount}],
+        [ReportCardService, {db, getReportCardCount}],
         [MessageService, {getI18n: () => ({t: (key) => key})}],
         [DashboardFilterService, {toRuleInputObjects: () => []}],
     ]);
@@ -473,5 +474,60 @@ describe("CustomDashboardActions.refreshCount, reviewed edge cases", () => {
         const recoveredCache = realCacheHolding([savedFailure(recovered)]);
         runRefresh([recovered], {fresh: {open: ReportCardResult.fromQueryResult(valueOnly("12"))}, cacheService: realCacheServiceOver(recoveredCache), autoRefreshEnabled: false});
         assert.deepEqual(savedEntries(recoveredCache, "open"), ["12"]);
+    });
+});
+
+// avni-client#2244: on SQLite a card whose count throws used to stop the whole refresh, so no card had a count.
+describe("CustomDashboardActions.refreshCount, a card whose count throws", () => {
+    const throwing = () => {
+        throw new Error("Query not supported");
+    };
+
+    it("shows the error on that card only; the cards before and after it keep their counts", () => {
+        const before = card("before");
+        const failing = card("failing");
+        const after = card("after");
+        const fresh = {before: ReportCardResult.fromQueryResult(valueOnly("4")), failing: throwing, after: ReportCardResult.fromQueryResult(valueOnly("9"))};
+
+        const map = refresh([before, failing, after], {fresh});
+
+        assert.equal(map[before.getCardId()].primaryValue, "4");
+        assert.equal(map[after.getCardId()].primaryValue, "9");
+        const tile = map[failing.getCardId()];
+        assert.isTrue(tile.hasErrorMsg);
+        assert.equal(tile.primaryValue, "Error");
+        assert.equal(tile.secondaryValue, "queryExecutionError");
+        assert.isFalse(tile.clickable);
+    });
+
+    it("does not save the error, so the card is counted again next time; the other cards are saved", () => {
+        const failing = card("failing");
+        const good = card("good");
+        const {cacheService} = runRefresh([failing, good], {fresh: {failing: throwing, good: ReportCardResult.fromQueryResult(valueOnly("2"))}});
+
+        assert.deepEqual(cacheService.updates.map((u) => u.card), ["good"]);
+        assert.deepEqual(cacheService.batches[0].single.map((entry) => entry.card.uuid), ["good"]);
+    });
+
+    it("a nested card whose count throws shows the error on every sub-card", () => {
+        const nested = card("nested", {nested: true, countOfCards: 2});
+        const good = card("good");
+
+        const map = refresh([nested, good], {fresh: {nested: throwing, good: ReportCardResult.fromQueryResult(valueOnly("6"))}});
+
+        [0, 1].forEach((index) => {
+            assert.isTrue(map[nested.getCardId(index)].hasErrorMsg);
+            assert.isFalse(map[nested.getCardId(index)].clickable);
+        });
+        assert.equal(map[good.getCardId()].primaryValue, "6");
+    });
+
+    it("ends the query cache it started, as when no card fails", () => {
+        const calls = [];
+        const db = {isSqlite: true, beginQueryCache: () => calls.push("begin"), endQueryCache: () => calls.push("end")};
+
+        runRefresh([card("failing"), card("good")], {fresh: {failing: throwing, good: ReportCardResult.fromQueryResult(valueOnly("1"))}, db});
+
+        assert.deepEqual(calls, ["begin", "end"]);
     });
 });
