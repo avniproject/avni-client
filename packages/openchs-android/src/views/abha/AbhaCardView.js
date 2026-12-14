@@ -244,7 +244,7 @@ class AbhaCardView extends AbstractComponent {
                 <ExpandableImage source={path} imageStyle={{width: '100%', aspectRatio: 1.6, resizeMode: 'contain'}}/>
                 {downloadedName && <Text style={{marginTop: 12}}>{this.I18n.t('abhaCardDownloaded', {fileName: downloadedName})}</Text>}
                 <View style={{marginTop: 16}}><Button title={this.I18n.t('abhaCardDownload')} color={Colors.ActionButtonColor} onPress={() => this.download()}/></View>
-                <View style={{marginTop: 12}}><Button title={this.I18n.t('abhaCardShare')} color={Colors.ActionButtonColor} onPress={() => this.share()}/></View>
+                <View style={{marginTop: 12}}><Button title={this.I18n.t('share')} color={Colors.ActionButtonColor} onPress={() => this.share()}/></View>
             </View>
         );
     }
@@ -257,7 +257,7 @@ class AbhaCardView extends AbstractComponent {
                     <ScrollView>
                         {this.renderBody()}
                         <View style={{paddingHorizontal: 16, paddingBottom: 16}}>
-                            <Button title={this.I18n.t('abhaCardClose')} color={Colors.ActionButtonColor} onPress={() => this.goBack()}/>
+                            <Button title={this.I18n.t('CLOSE')} color={Colors.ActionButtonColor} onPress={() => this.goBack()}/>
                         </View>
                     </ScrollView>
                 </SafeAreaView>

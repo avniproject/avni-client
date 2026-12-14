@@ -91,7 +91,6 @@ class AbhaProfile {
             mobile: _.trim(record.mobile) || null,
             abhaNumber: _.trim(record.abha_number) || null,
             abhaAddress: _.head(record['health-ids']) || null,
-            kycVerified: record.kyc_verified === true,
             ekaOid: _.trim(record.oid) || null,
             ekaTxnId: null,
             route: 'unknown',

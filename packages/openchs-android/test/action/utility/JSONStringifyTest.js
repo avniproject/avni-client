@@ -49,9 +49,22 @@ it('should redact a patient\'s ABHA number and address under any key that names 
     assert.equal(JSONStringify({abhaShowOptions: true}), `{"abhaShowOptions":true}`);
 });
 
-it('should redact what Avni\'s own ABHA verify screens handle: Aadhaar numbers, mobiles, OTPs and identifiers', function () {
+it('should redact an Aadhaar number carried as abhaPrefill.identifier, and its type', function () {
     assert.equal(JSONStringify({abhaPrefill: {identifier: "234123412346", identifierType: "aadhaar_number"}}),
         `{"abhaPrefill":{"identifier":"<redacted>","identifierType":"<redacted>"}}`);
-    assert.equal(JSONStringify({aadhaarNumber: "234123412346", mobile: "9876501234", otp: "482913"}),
-        `{"aadhaarNumber":"<redacted>","mobile":"<redacted>","otp":"<redacted>"}`);
+});
+
+it('should mask everything in the parameters Create ABHA is navigated with, as the navigation log prints them (depth 2)', function () {
+    const params = {
+        session: {accessToken: "jwt", hipId: "hip-1", environment: "sandbox"},
+        method: "login_or_create_abha",
+        abhaPrefill: {identifier: "234123412346", identifierType: "aadhaar_number"},
+        onProfile: () => {},
+        onSkip: () => {}
+    };
+    const logged = JSONStringify(params, 2);
+    assert.equal(logged.includes("234123412346"), false);
+    assert.equal(logged.includes("aadhaar_number"), false);
+    assert.equal(logged.includes("jwt"), false);
+    assert.equal(logged.includes(`"abhaPrefill":{"identifier":"<redacted>","identifierType":"<redacted>"}`), true);
 });

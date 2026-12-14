@@ -105,7 +105,7 @@ describe("AbhaCardViewTest", () => {
 
         expect(view.abhaService.getCardFile).toHaveBeenCalledWith("s-1", LAST_FOUR, undefined);
         expect(view.renderer.root.findByType(Image).props.source).toEqual({uri: `file://${CARD_PATH}`});
-        expect(view.titles()).toEqual(["abhaCardDownload", "abhaCardShare", "abhaCardClose"]);
+        expect(view.titles()).toEqual(["abhaCardDownload", "share", "CLOSE"]);
     });
 
     it("downloads through Android's Save-as picker, suggesting abha-card with the last four digits and the time, and says the name it was saved as", async () => {
@@ -176,7 +176,7 @@ describe("AbhaCardViewTest", () => {
         mockSaveDocuments.mockRejectedValueOnce(pickerError("OTHER_PRESENTING_ERROR", `EACCES: open failed ${CARD_PATH}`));
         await view.press("abhaCardDownload");
         mockShareOpen.mockRejectedValueOnce(new Error(`No app can open file://${CARD_PATH}`));
-        await view.press("abhaCardShare");
+        await view.press("share");
 
         const logged = General.logWarn.mock.calls.map((args) => JSON.stringify(args)).join("|");
         expect(General.logWarn).toHaveBeenCalledTimes(2);
@@ -197,7 +197,7 @@ describe("AbhaCardViewTest", () => {
     it("shares the image through the phone's share sheet", async () => {
         const view = await show();
 
-        await view.press("abhaCardShare");
+        await view.press("share");
 
         expect(mockShareOpen).toHaveBeenCalledTimes(1);
         const [options] = mockShareOpen.mock.calls[0];
@@ -209,18 +209,18 @@ describe("AbhaCardViewTest", () => {
     it("treats closing the share sheet as nothing, and says when sharing fails", async () => {
         const view = await show();
         mockShareOpen.mockRejectedValueOnce(new Error("User did not share"));
-        await view.press("abhaCardShare");
+        await view.press("share");
         expect(ToastAndroid.show).not.toHaveBeenCalled();
 
         mockShareOpen.mockRejectedValueOnce(new Error("no app"));
-        await view.press("abhaCardShare");
+        await view.press("share");
         expect(ToastAndroid.show).toHaveBeenCalledWith("abhaCardShareFailed", ToastAndroid.LONG);
     });
 
     it("Close goes back", async () => {
         const view = await show();
 
-        await view.press("abhaCardClose");
+        await view.press("CLOSE");
 
         expect(view.navigator.pop).toHaveBeenCalled();
     });
@@ -238,7 +238,7 @@ describe("AbhaCardViewTest", () => {
 
         expect(view.renderer.root.findAllByType(Modal)).toHaveLength(0);
         expect(view.navigator.pop).not.toHaveBeenCalled();
-        expect(view.titles()).toEqual(["abhaCardDownload", "abhaCardShare", "abhaCardClose"]);
+        expect(view.titles()).toEqual(["abhaCardDownload", "share", "CLOSE"]);
     });
 
     it("deletesCacheFileOnUnmount", async () => {
@@ -274,7 +274,7 @@ describe("AbhaCardViewTest", () => {
         const view = await show({getCardFile: () => (++attempt === 1 ? Promise.reject(new Error("Network request failed")) : Promise.resolve(CARD_PATH))});
 
         expect(view.lines()).toContain("abhaCardFailed");
-        expect(view.titles()).toEqual(["abhaCardTryAgain", "abhaCardClose"]);
+        expect(view.titles()).toEqual(["abhaCardTryAgain", "CLOSE"]);
         expect(view.renderer.root.findAllByType(Image)).toHaveLength(0);
 
         await view.press("abhaCardTryAgain");
@@ -338,7 +338,7 @@ describe("AbhaCardViewTest", () => {
             const view = await showLapsed();
 
             expect(view.lines()).toContain("abhaCardSessionExpired");
-            expect(view.titles()).toEqual(["abhaCardVerify", "abhaCardClose"]);
+            expect(view.titles()).toEqual(["abhaCardVerify", "CLOSE"]);
         });
 
         it("takes the organisation's consent, then opens Eka's screens with a fresh key, as registration does", async () => {
@@ -380,7 +380,7 @@ describe("AbhaCardViewTest", () => {
             expect(view.abhaService.recordEvent).not.toHaveBeenCalled();
             expect(view.abhaService.getCardFile).toHaveBeenCalledTimes(1);
             expect(view.lines()).toContain("abhaCardDifferentAbha");
-            expect(view.titles()).toEqual(["abhaCardVerify", "abhaCardClose"]);
+            expect(view.titles()).toEqual(["abhaCardVerify", "CLOSE"]);
         });
 
         it("matches a registration not saved yet by the last four digits it was opened with", async () => {
@@ -456,7 +456,7 @@ describe("AbhaCardViewTest", () => {
 
             expect(popToBookmark).toHaveBeenCalled();
             expect(view.abhaService.recordEvent).not.toHaveBeenCalled();
-            expect(view.titles()).toEqual(["abhaCardVerify", "abhaCardClose"]);
+            expect(view.titles()).toEqual(["abhaCardVerify", "CLOSE"]);
         });
     });
 
@@ -471,7 +471,7 @@ describe("AbhaCardViewTest", () => {
     });
 
     it("has all its strings in the platform translations", () => {
-        ["abhaCardTitle", "abhaCardDownload", "abhaCardShare", "abhaCardClose", "abhaCardTryAgain", "abhaCardDownloaded",
+        ["abhaCardTitle", "abhaCardDownload", "share", "CLOSE", "abhaCardTryAgain", "abhaCardDownloaded",
             "abhaCardFailed", "abhaCardNeedsInternet", "abhaCardDownloadFailed", "abhaCardShareFailed", "abhaViewCard",
             "abhaCardSessionExpired", "abhaCardVerify", "abhaCardDifferentAbha"]
             .forEach((key) => expect(en.translations[key]).toBeTruthy());

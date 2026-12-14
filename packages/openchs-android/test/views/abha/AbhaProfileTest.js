@@ -26,7 +26,6 @@ describe('AbhaProfileTest', () => {
         expect(profile.mobile).to.equal("9000000000");
         expect(profile.abhaNumber).to.equal("91-1234-5678-9012");
         expect(profile.abhaAddress).to.equal("asha.rao@abdm");
-        expect(profile.kycVerified).to.equal(true);
     });
 
     it('never carries the patient session tokens', () => {
@@ -126,7 +125,6 @@ describe("AbhaProfile.fromEkaLogin, for Avni's own verify screens", () => {
         expect(profile.mobile).to.equal("9876501234");
         expect(profile.abhaNumber).to.equal("91-1234-5678-9012");
         expect(profile.abhaAddress).to.equal("asha.rao@abdm");
-        expect(profile.kycVerified).to.equal(true);
         expect(profile.ekaOid).to.equal("oid-9");
         expect(profile.ekaTxnId).to.equal("txn-9");
         expect(profile.route).to.equal("mobile");

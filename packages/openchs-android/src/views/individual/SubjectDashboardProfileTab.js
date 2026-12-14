@@ -196,8 +196,9 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         );
     }
 
-    // ABDM M1: the ABHA section. Create ABHA and Link existing ABHA open the subject's edit screen, which opens on the
-    // three ABHA options for a patient with no ABHA (PersonRegisterActions.abhaOptionsShown).
+    // ABDM M1: the ABHA section. Find or Create ABHA opens the subject's edit screen, which opens on the two ABHA
+    // registration options, Verify ABHA & Register and Create ABHA & Register, for a patient with no ABHA
+    // (PersonRegisterActions.abhaOptionsShown).
     abhaNotLinkedActions() {
         return [new ContextAction(this.I18n.t('abhaFindOrCreate'), () => this.editProfile())];
     }
