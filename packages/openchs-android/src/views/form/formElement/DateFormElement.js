@@ -54,6 +54,7 @@ class DateFormElement extends AbstractFormElement {
                                 <DatePicker dateValue={this.props.dateValue.getValue()}
                                             validationResult={this.props.validationResult}
                                             transparent={true}
+                                            removable={!this.props.element.mandatory}
                                             hideValidationMessage={true}
                                             datePickerMode={_.isNil(this.props.element.datePickerMode)
                                                 ? this.userSettings.datePickerMode

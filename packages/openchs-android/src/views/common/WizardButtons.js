@@ -7,6 +7,7 @@ import _ from 'lodash';
 import Colors from '../primitives/Colors';
 import Distances from "../primitives/Distances";
 import {logUiClick} from "../../utility/Analytics";
+import AppFlavour from "../../utility/AppFlavour";
 
 const BUTTON_RADIUS = 8;
 
@@ -36,6 +37,7 @@ class WizardButtons extends AbstractComponent {
     render() {
         const previousButton = this.getButtonProps(this.props.previous);
         const nextButton = this.getButtonProps(this.props.next);
+        const showNotReady = nextButton.ready === false && AppFlavour.isTanuh();
         const nextAndMore = this.getButtonProps(this.props.nextAndMore);
         // The Android 16+ edge-to-edge nav-bar inset is reserved once per screen by CHSContainer.
         const containerStyle = this.props.containerStyle || {marginVertical: 30, paddingHorizontal: Distances.ScaledContentDistanceFromEdge};
@@ -81,11 +83,11 @@ class WizardButtons extends AbstractComponent {
                                 justifyContent: "center",
                                 // Stays enabled either way - ready === false just shows the paler,
                                 // not-yet-satisfied colour instead of the full brand colour.
-                                backgroundColor: nextButton.ready === false ? '#DAF3F4' : Colors.BrandPrimaryDark,
+                                backgroundColor: showNotReady ? '#DAF3F4' : Colors.BrandPrimaryDark,
                                 borderRadius: BUTTON_RADIUS,
                                 ...buttonHeightStyle
                             }}
-                            _text={nextButton.ready === false ? {color: Colors.BrandPrimaryDark} : undefined}
+                            _text={showNotReady ? {color: Colors.BrandPrimaryDark} : undefined}
                             onPress={() => {
                                 logUiClick('next', {ready: nextButton.ready !== false});
                                 nextButton.func();

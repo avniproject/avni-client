@@ -116,9 +116,7 @@ class SubjectInfoCard extends AbstractComponent {
                       borderRadius: 11,
                       paddingHorizontal: 10,
                       marginVertical: 2,
-                      // Was program.colour (per-program, server-configured) - now a fixed brand
-                      // teal for every program badge, matching the rest of the app's brand colour.
-                      backgroundColor: Colors.BrandPrimaryDark,
+                      backgroundColor: program.colour || Colors.BrandPrimaryDark,
                       color: Colors.TextOnPrimaryColor,
                       textAlign: 'center',
                       textAlignVertical: 'center',

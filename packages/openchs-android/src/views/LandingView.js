@@ -13,7 +13,7 @@ import {LandingViewActionsNames as Actions} from "../action/LandingViewActions";
 import Reducers from "../reducer";
 import Styles from "./primitives/Styles";
 import MyDashboardView from "./mydashbaord/MyDashboardView";
-import {BackHandler, Dimensions, StyleSheet, Text, TouchableOpacity, View} from "react-native";
+import {Dimensions, StyleSheet, Text, TouchableOpacity, View} from "react-native";
 import EntityService from "../service/EntityService";
 import {SubjectType} from "avni-models";
 import _ from "lodash";
@@ -92,11 +92,9 @@ class LandingView extends AbstractComponent {
         return "LandingView";
     }
 
-    // This is the home dashboard - Login/RootView are no longer in the navigator stack beneath
-    // it by this point, so Router's generic pop()-based hardware-back fallback has nothing left
-    // to pop to and silently no-ops instead of exiting. Handle it explicitly here.
+    // Back from another tab returns to Home; on Home it does nothing, so a stray press never closes the app mid-work.
     onHardwareBackPress() {
-        BackHandler.exitApp();
+        if (!this.state.home) this.dispatchAction(Actions.ON_HOME_CLICK);
         return true;
     }
 

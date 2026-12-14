@@ -174,6 +174,10 @@ class IndividualEncounterView extends AbstractComponent {
             TypedTransition.from(this).goBack();
             return true;
         }
+        if (!this.state.wizard.isFirstPage()) {
+            this.dispatchAction(Actions.PREVIOUS, {cb: this.scrollToTop});
+            return true;
+        }
         this.onAppHeaderBack(this.state.saveDrafts);
         return true;
     }

@@ -102,7 +102,7 @@ class SelectableItemGroup extends React.Component {
                         const checked = selectionFn(radioLabelValue.value) || false;
                         // A trailing odd item (no pairing partner) should take the full row width
                         // instead of only half, so its background isn't left looking too narrow.
-                        return <View style={{flex: rlvPair.length === 1 ? 1 : 0.5, display: "flex", paddingHorizontal: 2}}
+                        return <View style={{flex: rlvPair.length === 1 ? 1 : 0.5, display: "flex", paddingHorizontal: 2, paddingVertical: Distances.VerticalSmallSpacingBetweenOptionItems}}
                                      key={radioLabelValue.label + index}>
                             <SelectableItem displayText={I18n.t(radioLabelValue.label)}
                                             checked={checked}

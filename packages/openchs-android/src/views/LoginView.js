@@ -44,11 +44,12 @@ import RNRestart from 'react-native-restart';
 import ProgressBarView from "./ProgressBarView";
 import LocalCacheService from "../service/LocalCacheService";
 import {SecureTextInput} from "./common/SecureTextInput";
+import AppFlavour from "../utility/AppFlavour";
 
 @Path('/loginView')
 class LoginView extends AbstractComponent {
-    // Hidden for now per request (Google review) - flip back to true to restore.
-    static SHOW_FOOTER_INFO = false;
+    // Hidden in the TANUH app for its Play review; every other app keeps the version footer support relies on.
+    static SHOW_FOOTER_INFO = !AppFlavour.isTanuh();
 
     constructor(props, context) {
         super(props, context, Reducers.reducerKeys.loginActions);
@@ -234,7 +235,7 @@ class LoginView extends AbstractComponent {
                                     letterbox empty space on the sides - that gap was throwing off left alignment
                                     with the card below. */}
                                 <Image source={{uri: `asset:/logo.png`}}
-                                       style={{height: 72, width: 180, alignSelf: 'flex-start', marginBottom: 24}} resizeMode={'contain'}/>
+                                       style={{height: 72, width: 180, alignSelf: 'center', marginBottom: 24}} resizeMode={'contain'}/>
                                 <View style={styles.card}>
                                     <Text style={styles.cardTitle}>{this.I18n.t('Login')}</Text>
                                     {!!errorMessage && <Text style={styles.errorText}>{errorMessage}</Text>}
@@ -326,10 +327,10 @@ class LoginView extends AbstractComponent {
                                         </View>
                                     </View>
                                 </View>
-                                <Text style={styles.disclaimerText}>
+                                {AppFlavour.isTanuh() && <Text style={styles.disclaimerText}>
                                     <Text style={styles.disclaimerBold}>{this.I18n.t('medicalDisclaimerNotice')} </Text>
                                     {this.I18n.t('medicalDisclaimerBody')}
-                                </Text>
+                                </Text>}
                             </View>
                             <View style={{
                                 flexDirection: 'column',

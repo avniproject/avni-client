@@ -113,7 +113,7 @@ class SelectFormElement extends AbstractFormElement {
                 /> :
                 <SelectableItemGroup
                     multiSelect={this.props.multiSelect}
-                    inPairs={false}
+                    inPairs={!hasMediaContent && !valueLabelPairs.some(pair => pair.subject)}
                     onPress={(value) => this.toggleFormElementAnswerSelection(value)}
                     selectionFn={this.props.isSelected}
                     labelKey={this.props.element.name}

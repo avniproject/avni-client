@@ -5,6 +5,7 @@ import Styles from "./Styles";
 import React from "react";
 import Pressable from "react-native/Libraries/Components/Pressable/Pressable";
 import FIcon from 'react-native-vector-icons/FontAwesome';
+import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import _ from 'lodash';
 import {View} from 'native-base';
 import MediaContent from "../common/MediaContent";
@@ -36,8 +37,8 @@ class SelectableItem extends React.Component {
         pill: {
             alignSelf: 'stretch',
             borderRadius: 8,
-            paddingHorizontal: 16,
-            paddingVertical: 16,
+            paddingHorizontal: 12,
+            paddingVertical: 12,
         },
         content: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
     });
@@ -63,7 +64,7 @@ class SelectableItem extends React.Component {
     }
 
     render() {
-        const {checked, abnormal, style, validationResult, onPressed, disabled, currentLocale, displayText, hasMediaContent, media, value} = this.props;
+        const {checked, abnormal, style, validationResult, onPressed, disabled, currentLocale, displayText, hasMediaContent, media, value, multiSelect} = this.props;
 
         const hasError = !_.isNil(validationResult);
         const isAbnormalChecked = checked && abnormal;
@@ -104,6 +105,10 @@ class SelectableItem extends React.Component {
                 <View style={[SelectableItem.styles.pill, {backgroundColor, borderColor, borderWidth}]}>
                     {this.state.showAdditionalDetails ? <View style={additionalDetailsContainerStyle}>{this.props.children}</View> :
                         <View style={SelectableItem.styles.content}>
+                            <MCIcon name={multiSelect
+                                        ? (checked ? 'checkbox-marked' : 'checkbox-blank-outline')
+                                        : (checked ? 'radiobox-marked' : 'radiobox-blank')}
+                                    size={20} color={textColor} style={{marginRight: 8}}/>
                             <Text style={[Styles.formBodyText, {color: textColor, fontSize: 16, flex: 1}, extraLineHeight]}>
                                 {displayText}
                             </Text>

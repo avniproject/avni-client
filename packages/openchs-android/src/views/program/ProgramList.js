@@ -39,32 +39,31 @@ class ProgramList extends AbstractComponent {
                 justifyContent: 'center'
             }
         },
-        // Was per-program, server-configured (program.colour) - now a fixed brand teal, matching
-        // the same badge elsewhere in the app (see SubjectInfoCard.js's enrolled-program chip).
-        selectedProgramButton: {
+        selectedProgramButton: (colour) => ({
             self: {
-                backgroundColor: Colors.BrandPrimaryDark,
+                backgroundColor: colour,
             },
             text: {
                 color: '#ffffff',
                 fontSize: 14
             }
-        },
-        unselectedProgramButton: {
+        }),
+        unselectedProgramButton: (colour) => ({
             self: {
                 borderWidth: 1,
-                borderColor: Colors.BrandPrimaryDark,
+                borderColor: colour,
                 backgroundColor: Styles.whiteColor
             },
             text: {
-                color: Colors.BrandPrimaryDark,
+                color: colour,
                 fontSize: 14
             }
-        }
+        })
     };
 
     getButtonStyle(enrolment) {
-        return enrolment.uuid === this.props.selectedEnrolment.uuid ? ProgramList.style.selectedProgramButton : ProgramList.style.unselectedProgramButton;
+        const colour = enrolment.program.colour || Colors.BrandPrimaryDark;
+        return enrolment.uuid === this.props.selectedEnrolment.uuid ? ProgramList.style.selectedProgramButton(colour) : ProgramList.style.unselectedProgramButton(colour);
     }
 
     render() {

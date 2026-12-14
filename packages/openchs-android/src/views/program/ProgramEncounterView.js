@@ -103,6 +103,10 @@ class ProgramEncounterView extends AbstractComponent {
             TypedTransition.from(this).goBack();
             return true;
         }
+        if (!this.state.wizard.isFirstFormPage()) {
+            this.dispatchAction(Actions.PREVIOUS, {cb: this.scrollToTop});
+            return true;
+        }
         this.onAppHeaderBack(this.state.saveDrafts);
         return true;
     }
@@ -224,6 +228,8 @@ class ProgramEncounterView extends AbstractComponent {
             }
             CHSNavigator.navigateToFirstPage(this, [ProgramEncounterView, NewVisitPageView]);
         };
+        // With drafts on, leaving saves everything entered as a draft, so there is nothing to confirm.
+        if (saveDraftOn) return onYesPress();
         AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
     }
     onStartTimer() {

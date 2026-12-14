@@ -17,6 +17,7 @@ import CHSContainer from "./common/CHSContainer";
 import SettingsView from "./settings/SettingsView";
 import Styles from "./primitives/Styles";
 import DeviceInfo from "react-native-device-info";
+import AppFlavour from "../utility/AppFlavour";
 import {EntityMappingConfig} from 'openchs-models';
 import Config from "../framework/Config";
 import {firebaseEvents, logEvent} from "../utility/Analytics";
@@ -302,6 +303,7 @@ class MenuView extends AbstractComponent {
     }
 
     renderDisclaimer() {
+        if (!AppFlavour.isTanuh()) return null;
         return (
             <Text style={styles.disclaimerText}>
                 <Text style={styles.disclaimerBold}>{this.I18n.t('medicalDisclaimerNotice')} </Text>

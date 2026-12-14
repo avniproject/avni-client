@@ -44,9 +44,11 @@ export const CardTileView = ({index, reportCard, I18n, onCardPress, countResult}
     // Tile background colour is server-configured (reportCard.colour / countResult.cardColor)
     // so each tile can carry its own colour again; '#DAF3F4' was a temporary flat Figma colour.
     // const cardColor = '#DAF3F4';
-    const cardColor = (countResult && countResult.cardColor) || colour || '#DAF3F4';
-    const textColor = Colors.BrandPrimaryDark;
-    const descriptionColor = Colors.BrandPrimaryDark;
+    const configuredCardColor = (countResult && countResult.cardColor) || colour;
+    const cardColor = configuredCardColor || '#DAF3F4';
+    // Brand teal reads only on the default light tile; on an org-chosen colour fall back to black, as before the redesign.
+    const textColor = (countResult && countResult.textColor) || (configuredCardColor ? Styles.blackColor : Colors.BrandPrimaryDark);
+    const descriptionColor = textColor;
     const clickable = get(countResult, 'clickable');
     const cardBorderColor = Colors.BorderDefault;
 
@@ -91,8 +93,8 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between'
     },
     cardPrimaryTextStyle: {
-        fontSize: 22,
-        fontWeight: '400',
+        fontSize: 26,
+        fontWeight: 'bold',
         fontStyle: 'normal',
     },
     cardSecondaryTextStyle: {

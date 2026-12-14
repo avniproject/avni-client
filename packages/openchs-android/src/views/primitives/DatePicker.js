@@ -147,7 +147,7 @@ class DatePicker extends AbstractComponent {
                             <Icon name="calendar-outline" style={[styles.calendarIcon, hasError && styles.chipTextError]}/>
                         </View>
                     </TouchableNativeFeedback>
-                    {!transparent && this.renderRemoveButton()}
+                    {(!transparent || this.props.removable) && this.renderRemoveButton()}
                 </View>
                 {!this.props.hideValidationMessage &&
                 <View>
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#fdecea',
     },
     chipText: {
-        fontSize: Styles.smallerTextSize,
+        fontSize: Styles.normalTextSize,
         color: Colors.BrandPrimaryDark,
         fontWeight: '400',
         marginRight: 10,

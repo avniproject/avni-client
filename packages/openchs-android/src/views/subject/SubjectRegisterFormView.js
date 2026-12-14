@@ -79,7 +79,7 @@ class SubjectRegisterFormView extends AbstractComponent {
     }
 
     onHardwareBackPress() {
-        this.onAppHeaderBack(this.state.saveDrafts);
+        !this.state.wizard.isFirstPage() ? this.previous() : TypedTransition.from(this).goBack();
         return true;
     }
 
