@@ -58,6 +58,17 @@ function render(view) {
 const buttonTitles = (renderer) => renderer.root.findAllByType(Button).map((button) => button.props.title);
 
 describe("PersonRegisterView, ABHA", () => {
+    it("offers Remove ABHA link, and nothing else, to a user with no health centre when the patient's details are locked", () => {
+        const view = screenWith({abha: {...OFF, linked: true, locked: true}, editing: true});
+        const renderer = render(view);
+        expect(buttonTitles(renderer)).toEqual(["abhaRemoveLink"]);
+        expect(renderer.root.findAllByType(AbhaRegistrationOptions)).toHaveLength(0);
+    });
+
+    it("shows nothing to a user with no health centre when nothing is locked, as with ABHA off", () => {
+        expect(render(screenWith({abha: {...OFF, linked: true, locked: false}, editing: true}))).toBeNull();
+    });
+
     beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
     afterEach(() => {
         mounted.forEach((renderer) => act(() => renderer.unmount()));

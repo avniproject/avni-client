@@ -160,10 +160,20 @@ class PersonRegisterView extends AbstractComponent {
         resolve && resolve(result);
     }
 
-    // Nothing shows unless the organisation has ABHA on and the user has a health centre.
+    renderAbhaRemoveLink() {
+        return (
+            <View style={this.formRow}>
+                <Button title={this.I18n.t('abhaRemoveLink')} color={Colors.ActionButtonColor}
+                        onPress={() => AvniAlert(this.I18n.t('abhaRemoveLink'), this.I18n.t('abhaRemoveLinkConfirm'),
+                            () => this.dispatchAction(Actions.ON_ABHA_LINK_REMOVED, {}), this.I18n, true)}/>
+            </View>
+        );
+    }
+
+    // Nothing shows unless the organisation has ABHA on. A user with no health centre sees only Remove ABHA link, and only on a locked patient.
     renderAbha() {
         const abha = this.state.abha;
-        if (!_.get(abha, 'enabledForUser')) return null;
+        if (!_.get(abha, 'enabledForUser')) return _.get(abha, 'locked') ? <View>{this.renderAbhaRemoveLink()}</View> : null;
         const dialog = this.state.abhaDialog;
         return (
             <View>
@@ -171,12 +181,7 @@ class PersonRegisterView extends AbstractComponent {
                 {PersonRegisterActions.abhaOptionsShown(abha) &&
                 <AbhaRegistrationOptions onVerify={() => this.abhaFlow.open({route: 'verify'})}
                                          onCreate={() => this.abhaFlow.open({route: 'create'})}/>}
-                {abha.linked &&
-                <View style={this.formRow}>
-                    <Button title={this.I18n.t('abhaRemoveLink')} color={Colors.ActionButtonColor}
-                            onPress={() => AvniAlert(this.I18n.t('abhaRemoveLink'), this.I18n.t('abhaRemoveLinkConfirm'),
-                                () => this.dispatchAction(Actions.ON_ABHA_LINK_REMOVED, {}), this.I18n, true)}/>
-                </View>}
+                {abha.linked && this.renderAbhaRemoveLink()}
                 {_.get(dialog, 'kind') === 'consent' &&
                 <AbhaConsentDialog text={dialog.text} onContinue={(agreedAt) => this.closeAbhaDialog(agreedAt)}
                                    onDecline={() => this.closeAbhaDialog(null)}

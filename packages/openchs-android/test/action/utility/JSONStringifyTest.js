@@ -54,6 +54,11 @@ it('should redact an Aadhaar number carried as abhaPrefill.identifier, and its t
         `{"abhaPrefill":{"identifier":"<redacted>","identifierType":"<redacted>"}}`);
 });
 
+it('should leave keys that only contain "abha" or "identifier" readable, as other organisations log them', function () {
+    assert.equal(JSONStringify({gramSabha: "Nandagudi", identifierSource: "src-1", identifier: "ANC-0042"}),
+        `{"gramSabha":"Nandagudi","identifierSource":"src-1","identifier":"ANC-0042"}`);
+});
+
 it('should mask everything in the parameters Create ABHA is navigated with, as the navigation log prints them (depth 2)', function () {
     const params = {
         session: {accessToken: "jwt", hipId: "hip-1", environment: "sandbox"},
