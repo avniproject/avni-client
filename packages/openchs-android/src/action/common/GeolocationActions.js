@@ -7,9 +7,8 @@ export default class GeolocationActions {
         const error = action.value;
         if(error.code === Geo.ErrorCodes.INTERNAL_ERROR) {
             ErrorUtil.notifyBugsnag(new Error('Internal error in getting location'), "GeolocationActions");
-        } else {
-            newState.locationError = error;
         }
+        newState.locationError = error;
         return newState;
     }
 }

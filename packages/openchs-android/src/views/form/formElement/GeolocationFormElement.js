@@ -69,6 +69,7 @@ class GeolocationFormElement extends AbstractComponent {
     async getPosition() {
         const hasPermission = await this.askLocationPermission();
         if (hasPermission) {
+            this.dispatchAction(this.props.errorActionName, {value: {code: Geo.ErrorCodes.REQUEST_PENDING}});
             Geolocation.getCurrentPosition(
                 position => {
                     this.dispatchAction(this.props.actionName, {value: position});

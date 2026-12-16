@@ -559,6 +559,13 @@ class AbstractDataEntryState {
                 return ValidationResult.failure(validationKey, "giveLocationPermissions");
             case Geo.ErrorCodes.PERMISSION_NEVER_ASK_AGAIN:
                 return ValidationResult.failure(validationKey, "giveLocationPermissionFromSettings");
+            case Geo.ErrorCodes.TIMEOUT:
+            case Geo.ErrorCodes.POSITION_UNAVAILABLE:
+            case Geo.ErrorCodes.PLAY_SERVICE_NOT_AVAILABLE:
+            case Geo.ErrorCodes.INTERNAL_ERROR:
+                return ValidationResult.failure(validationKey, "locationNotFound");
+            case Geo.ErrorCodes.REQUEST_PENDING:
+                return ValidationResult.failure(validationKey, "waitingForLocation");
             default:
                 return ValidationResult.successful(validationKey);
         }
