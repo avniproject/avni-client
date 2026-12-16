@@ -71,4 +71,15 @@ describe('Reference cache rebuild', () => {
     it('moves to the previous section as of the latest build', () => {
         expect(cachedForm().getLastFormElementElementGroup().previous().rule).toBe(SHOW_RULE);
     });
+
+    // SyncService builds Form before ChecklistItemDetail, so a checklist item's form is the latest build.
+    it("gives a checklist item the latest build of its form when forms are rebuilt first", () => {
+        const configs = [...FORM_CACHE, {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false}];
+        save([['ChecklistItemDetail', {uuid: 'rcr-cid', name: 'BCG', form: {uuid: FORM_UUID}, voided: false}]]);
+        proxy.buildReferenceCache(configs);
+        save([section('rcr-feg-2', 2, HIDE_RULE)]);
+        proxy.buildReferenceCache(configs);
+        const detailForm = proxy.getCachedEntity('ChecklistItemDetail', 'rcr-cid').form;
+        expect(detailForm.getFormElementGroups()[1].rule).toBe(HIDE_RULE);
+    });
 });

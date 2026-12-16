@@ -1216,8 +1216,10 @@ class SyncService extends BaseService {
             {schemaName: 'IndividualRelationshipType', depth: 1, skipLists: true},
             {schemaName: 'GroupRole', depth: 1, skipLists: true},
             {schemaName: 'Concept', depth: 2, skipLists: false},
-            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
+            // Form before ChecklistItemDetail: a checklist item's form would otherwise resolve to the previous
+            // build's Form and run its old rules until the next sync.
             {schemaName: 'Form', depth: 3, skipLists: false},
+            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
         ];
 
         const start = Date.now();
