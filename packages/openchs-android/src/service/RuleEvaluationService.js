@@ -1199,6 +1199,9 @@ class RuleEvaluationService extends BaseService {
         let oldStyle;
         try {
             oldStyle = this.isOldStyleQueryResult(queryResult);
+            // isOldStyleQueryResult recognises a SQLite collection without running it (#2075), so run it here, where a
+            // failure is caught. The list opened from it needs the rows anyway, and the run is kept for it.
+            if (isSqliteCollection(queryResult)) void queryResult.length;
         } catch (error) {
             // On SQLite a query that cannot run throws when its results are read. Nothing opens, as on Realm, where
             // the rule throws and the error tile it gives back has no list.
