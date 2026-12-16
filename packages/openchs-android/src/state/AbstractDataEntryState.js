@@ -16,6 +16,7 @@ import Perf from "../utility/perf";
 import {EncounterType, Privilege} from "openchs-models";
 import ProgramService from "../service/program/ProgramService";
 import {keepReturnToSource, returnsToSource} from "../utility/ReturnToSource";
+import ErrorUtil from "../framework/errorHandling/ErrorUtil";
 
 class AbstractDataEntryState {
     locationError;
@@ -305,7 +306,9 @@ class AbstractDataEntryState {
     _handleLastPageValidationResults(validationResults, context, ruleService, action) {
         this.handleValidationResults(validationResults, context);
         let decisions, checklists, nextScheduledVisits;
-        if (!ValidationResult.hasValidationError(this.validationResults)) {
+        if (ValidationResult.hasValidationError(this.validationResults)) {
+            this.reportRulesSkippedByNonRuleFailure(validationResults);
+        } else {
             decisions = this.executeRule(ruleService, context);
             checklists = this.getChecklists(ruleService, context);
             nextScheduledVisits = this.getNextScheduledVisits(ruleService, context);
@@ -317,13 +320,25 @@ class AbstractDataEntryState {
     async _handleLastPageValidationResultsAsync(validationResults, context, ruleService, action) {
         this.handleValidationResults(validationResults, context);
         let decisions, checklists, nextScheduledVisits;
-        if (!ValidationResult.hasValidationError(this.validationResults)) {
+        if (ValidationResult.hasValidationError(this.validationResults)) {
+            this.reportRulesSkippedByNonRuleFailure(validationResults);
+        } else {
             decisions = await this.executeRule(ruleService, context);
             checklists = this.getChecklists(ruleService, context);
             nextScheduledVisits = this.getNextScheduledVisits(ruleService, context);
             this.workListState = new WorkListState(this.updateWorkLists(ruleService, this.workListState.workLists, nextScheduledVisits, context), () => this.getWorkContext());
         }
         action.completed(this, decisions, validationResults, checklists, nextScheduledVisits, action.fromSDV);
+    }
+
+    // Skipping rules is meant for a failing Validation rule; any other failure here saves the entity without its decisions and visits.
+    reportRulesSkippedByNonRuleFailure(ruleValidationResults) {
+        const ruleKeys = _.map(ruleValidationResults, 'formIdentifier');
+        const others = _.filter(this.validationResults, (vr) => !vr.success && !_.includes(ruleKeys, vr.formIdentifier));
+        if (_.isEmpty(others)) return;
+        const keys = others.map((vr) => `${vr.formIdentifier}(${vr.messageKey})`).join(', ');
+        General.logWarn('AbstractDataEntryState', `Rules skipped on ${this.getEntityType()} by non-rule failures: ${keys}`);
+        ErrorUtil.notifyBugsnag(new Error(`Decision and visit schedule rules skipped on ${this.getEntityType()} by non-rule failures: ${keys}`), 'AbstractDataEntryState');
     }
 
     updateWorkLists(ruleService, oldWorkLists, nextScheduledVisits, context) {
