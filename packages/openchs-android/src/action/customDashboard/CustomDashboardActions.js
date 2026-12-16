@@ -307,7 +307,12 @@ class CustomDashboardActions {
                     const ind = doVisitResult[0];
                     const enrolmentOrIndividual = getEnrolmentOrIndividual(ind, reportCard);
                     const encounter = findOrCreateEncounter(enrolmentOrIndividual, ind, reportCard.actionDetailEncounterType, reportCard.isScheduledVisitType());
-                    setTimeout(() => action.onDoVisitAction(encounter, enrolmentOrIndividual, onActionCompletion), 0);
+                    if (_.isNil(encounter)) {
+                        General.logDebug('CustomDashboardActions', `onCardPress - DoVisit: no planned visit or no active enrolment for ${ind.uuid}`);
+                        setTimeout(() => action.onNoPlannedVisit(), 0);
+                    } else {
+                        setTimeout(() => action.onDoVisitAction(encounter, enrolmentOrIndividual, onActionCompletion), 0);
+                    }
                 } else if (doVisitResult.length > 0) {
                     General.logDebug('CustomDashboardActions', `onCardPress - Multiple subjects (${doVisitResult.length}) with DoVisit, showing list; onActionCompletion=${onActionCompletion}`);
                     const actionEncounterType = reportCard.actionDetailEncounterType;
