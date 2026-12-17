@@ -32,6 +32,9 @@ class GeolocationFormElement extends AbstractComponent {
 
     componentDidMount() {
         if (!this.props.editing && this.trackLocation) {
+            // Mark the request as running now, not when it starts after the slide and the permission check, so
+            // Next on page 1 can't pass in between and leave a later failure to skip the last page's rules (#2274).
+            this.dispatchAction(this.props.errorActionName, {value: {code: Geo.ErrorCodes.REQUEST_PENDING}});
             // Defer past the slide so a fast (cached) fix can't re-render the form mid-animation. No-op
             // on deferred-load screens (mounts after the slide); still needed on forms that load on mount.
             InteractionManager.runAfterInteractions(() => {
