@@ -40,3 +40,36 @@ it('should redact sensitive keys', function () {
     // only string values are redacted, so non-secret flags like showPassword stay visible
     assert.equal(JSONStringify({showPassword: true, password: "secret"}), `{"showPassword":true,"password":"<redacted>"}`);
 });
+
+it('should redact a patient\'s ABHA number and address under any key that names ABHA', function () {
+    assert.equal(JSONStringify({subjectUUID: "s-1", abhaNumber: "91-1234-5678-9012", abhaAddress: "asha@abdm"}),
+        `{"subjectUUID":"s-1","abhaNumber":"<redacted>","abhaAddress":"<redacted>"}`);
+    assert.equal(JSONStringify({ABHA_NUMBER: "91123456789012"}), `{"ABHA_NUMBER":"<redacted>"}`);
+    // a flag that only names ABHA is not a secret
+    assert.equal(JSONStringify({abhaShowOptions: true}), `{"abhaShowOptions":true}`);
+});
+
+it('should redact an Aadhaar number carried as abhaPrefill.identifier, and its type', function () {
+    assert.equal(JSONStringify({abhaPrefill: {identifier: "234123412346", identifierType: "aadhaar_number"}}),
+        `{"abhaPrefill":{"identifier":"<redacted>","identifierType":"<redacted>"}}`);
+});
+
+it('should leave keys that only contain "abha" or "identifier" readable, as other organisations log them', function () {
+    assert.equal(JSONStringify({gramSabha: "Nandagudi", identifierSource: "src-1", identifier: "ANC-0042"}),
+        `{"gramSabha":"Nandagudi","identifierSource":"src-1","identifier":"ANC-0042"}`);
+});
+
+it('should mask everything in the parameters Create ABHA is navigated with, as the navigation log prints them (depth 2)', function () {
+    const params = {
+        session: {accessToken: "jwt", hipId: "hip-1", environment: "sandbox"},
+        method: "login_or_create_abha",
+        abhaPrefill: {identifier: "234123412346", identifierType: "aadhaar_number"},
+        onProfile: () => {},
+        onSkip: () => {}
+    };
+    const logged = JSONStringify(params, 2);
+    assert.equal(logged.includes("234123412346"), false);
+    assert.equal(logged.includes("aadhaar_number"), false);
+    assert.equal(logged.includes("jwt"), false);
+    assert.equal(logged.includes(`"abhaPrefill":{"identifier":"<redacted>","identifierType":"<redacted>"}`), true);
+});

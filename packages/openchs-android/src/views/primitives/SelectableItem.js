@@ -68,6 +68,7 @@ class SelectableItem extends React.Component {
 
     shouldComponentUpdate(nextProps, nextState, nextContext): boolean {
         if (this.props.checked !== nextProps.checked) return true;
+        if (this.props.disabled !== nextProps.disabled) return true;
         if (this.state.showAdditionalDetails !== nextState.showAdditionalDetails) return true;
         return (this.props.displayText !== nextProps.displayText) ||
             (_.isNil(this.props.validationResult) !== _.isNil(nextProps.validationResult)) ||

@@ -4,7 +4,7 @@ import ObservationsHolderActions from "../common/ObservationsHolderActions";
 import {EDGE_MODEL_ACTION} from "../../service/EdgeModelService";
 import {RULE_SERVICE_ACTION} from "../../service/RuleService";
 import EntityService from "../../service/EntityService";
-import {DraftSubject, Gender, Individual, ObservationsHolder, Point, SubjectType} from "avni-models";
+import {DraftSubject, Gender, Individual, Observation, ObservationsHolder, Point, SubjectType} from "avni-models";
 import IndividualRegistrationState from "../../state/IndividualRegistrationState";
 import Wizard from "../../state/Wizard";
 import _ from "lodash";
@@ -25,6 +25,11 @@ import General from "../../utility/General";
 import moment from "moment";
 import AddressLevelService from "../../service/AddressLevelService";
 import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import UserInfoService from "../../service/UserInfoService";
+import ConceptService from "../../service/ConceptService";
+import {ABHA_CONCEPT_NAMES} from "../../views/abha/AbhaProfile";
+
+const NO_ABHA_LOCKS = {firstName: false, middleName: false, lastName: false, dateOfBirth: false, gender: false};
 
 export class PersonRegisterActions {
     static getInitialState(context) {
@@ -62,6 +67,7 @@ export class PersonRegisterActions {
         }
 
         const newState = IndividualRegistrationState.createLoadState(form, state.genders, individual, action.workLists, minLevelTypeUUIDs, saveDrafts, groupAffiliationState, isNewEntity, group);
+        newState.abha = PersonRegisterActions.abhaStateOnLoad(form, newState, context);
         PersonRegisterActions.setAgeState(newState);
 
         // Defer the wizard fast-forward chain past any in-flight slide animation, so its post-render async work
@@ -70,6 +76,159 @@ export class PersonRegisterActions {
             QuickFormEditingActions.moveToPageAsync(newState, action, context, PersonRegisterActions);
         });
         return newState;
+    }
+
+    // ABDM M1. Held in the reducer because the view does not re-render on form pages. enabledForUser: the
+    // organisation has ABHA on and the user has a health centre. formHasConcepts: the registration form asks both
+    // ABHA questions. linked: the patient has an ABHA answer. locked: the patient has an ABHA number, so Aadhaar
+    // checked name, date of birth and gender. The lock follows the organisation's ABHA switch: while it is on, the
+    // saved answer locks for every user, whatever their health centre; with it off nothing locks, since Remove ABHA
+    // link, which lifts the lock, is hidden then. choice: the option the worker took, null until then.
+    static abhaStateOnLoad(form, state, context) {
+        const {individual} = state;
+        const abhaOn = context.get(OrganisationConfigService).isAbhaEnabled();
+        const locked = abhaOn && PersonRegisterActions.hasAbhaNumber(individual);
+        const locks = {
+            linked: PersonRegisterActions.hasAbhaAnswer(individual),
+            locked,
+            lockedFields: locked ? PersonRegisterActions.lockedFieldsOf(state, context) : NO_ABHA_LOCKS,
+        };
+        const enabledForUser = abhaOn && !_.isEmpty(_.get(context.get(UserInfoService).getUserSettings(), 'abhaHipId'));
+        if (!enabledForUser) return {enabledForUser: false, formHasConcepts: false, ...locks, dobVerifiedByAbha: false, choice: null};
+        const conceptNames = _.isNil(form) ? [] :
+            _.flatMap(form.getFormElementGroups(), (group) => group.getFormElements()).map((formElement) => formElement.concept.name);
+        return {
+            enabledForUser,
+            formHasConcepts: _.every(_.values(ABHA_CONCEPT_NAMES), (name) => _.includes(conceptNames, name)),
+            ...locks,
+            dobVerifiedByAbha: false,
+            choice: null,
+        };
+    }
+
+    static hasAbhaAnswer(individual) {
+        return _.some(_.values(ABHA_CONCEPT_NAMES), (name) => !_.isNil(individual.findObservation(name)));
+    }
+
+    static hasAbhaNumber(individual) {
+        return !_.isNil(individual.findObservation(ABHA_CONCEPT_NAMES.abhaNumber));
+    }
+
+    // On load there is no record of what the ABHA filled, so every detail the saved patient has counts.
+    static lockedFieldsOf(state, context) {
+        const {individual} = state;
+        if (!PersonRegisterActions.hasAbhaNumber(individual)) return NO_ABHA_LOCKS;
+        return PersonRegisterActions.lockingOnlyValid({
+            firstName: !_.isEmpty(individual.firstName), middleName: !_.isEmpty(individual.middleName), lastName: !_.isEmpty(individual.lastName),
+            dateOfBirth: !_.isNil(individual.dateOfBirth), gender: !_.isNil(individual.gender),
+        }, state, context);
+    }
+
+    // A detail that fails the form's own checks stays editable, or the worker could never get past the page: a name
+    // in a format the subject type refuses, a name it keeps unique that another patient has, a date of birth or
+    // gender the form or the household refuses.
+    static lockingOnlyValid(locks, state, context) {
+        const {individual, household} = state;
+        const passes = (validationResult) => _.isNil(validationResult) || validationResult.success;
+        const checksRelative = !_.isEmpty(household.relativeGender);
+        const nameUnique = passes(state.validateName(context));
+        const valid = {
+            firstName: nameUnique && passes(individual.validateFirstName()),
+            middleName: nameUnique && passes(individual.validateMiddleName()),
+            lastName: nameUnique && passes(individual.validateLastName()),
+            dateOfBirth: passes(individual.validateDateOfBirth()) && (!checksRelative || passes(household.validateRelativeAge(individual))),
+            gender: passes(individual.validateGender()) && (!checksRelative || passes(household.validateRelativeGender(individual.gender))),
+        };
+        return _.mapValues(locks, (locked, field) => locked && valid[field]);
+    }
+
+    // Hidden while an ABHA from Eka's screens is being checked (busy), so a second tap cannot open them again.
+    static abhaOptionsShown(abha) {
+        return !!abha && abha.enabledForUser && _.isNil(abha.choice) && !abha.linked && !abha.busy;
+    }
+
+    // While the ABHA is locked, its two questions are drawn read-only, as copies: the form's own elements are stored
+    // objects and are left untouched. A hand-edited number would link the patient to one Eka never verified.
+    static abhaFormElements(formElements, abha) {
+        if (!_.get(abha, 'locked')) return formElements;
+        const abhaConceptNames = _.values(ABHA_CONCEPT_NAMES);
+        return _.map(formElements, (formElement) => _.includes(abhaConceptNames, _.get(formElement, 'concept.name'))
+            ? Object.create(formElement, {editable: {get: () => false}})
+            : formElement);
+    }
+
+    // busy: from Eka's screens closing with an ABHA until it fills the form in or fails.
+    static onAbhaBusy(state, action) {
+        if (!PersonRegisterActions.isForThisPatient(state, action)) return state;
+        const newState = state.clone();
+        newState.abha = {...newState.abha, busy: !!action.busy};
+        return newState;
+    }
+
+    static onAbhaChoice(state, action) {
+        const newState = state.clone();
+        newState.abha = {...newState.abha, choice: action.choice};
+        return newState;
+    }
+
+    // An ABHA action names the patient whose screen started it. The registration store is shared by every
+    // registration, so one that arrives after that screen has gone must not change the patient on the screen now.
+    static isForThisPatient(state, action) {
+        return !_.isNil(action.subjectUUID) && action.subjectUUID === _.get(state, 'individual.uuid');
+    }
+
+    // The verified ABHA profile fills the first page through the handlers the fields use, so validation runs as if
+    // typed. Only what the ABHA gives is filled; a gender the organisation does not use is left for the worker.
+    static onAbhaProfile(state, action, context) {
+        if (!PersonRegisterActions.isForThisPatient(state, action)) return state;
+        const {profile} = action;
+        const tickedBefore = state.individual.dateOfBirthVerified;
+        let newState = state.clone();
+        if (profile.firstName) newState = PersonRegisterActions.enterFirstName(newState, {value: profile.firstName}, context);
+        if (profile.middleName) newState = PersonRegisterActions.enterMiddleName(newState, {value: profile.middleName}, context);
+        if (profile.lastName) newState = PersonRegisterActions.enterLastName(newState, {value: profile.lastName}, context);
+        if (profile.dateOfBirth) newState = PersonRegisterActions.enterIndividualDOB(newState, {value: profile.dateOfBirth});
+        const gender = profile.genderName && _.find(newState.genders, (g) => g.name === profile.genderName);
+        if (gender) newState = PersonRegisterActions.enterIndividualGender(newState, {value: gender});
+        // An ABHA number means Aadhaar checked the details: the date of birth is marked verified, and the details
+        // the ABHA gave lock. A tick the worker gave before the ABHA is not the ABHA's, and stays on removal.
+        const verified = !!profile.abhaNumber;
+        let dobVerifiedByAbha = state.abha.dobVerifiedByAbha;
+        if (verified) {
+            dobVerifiedByAbha = dobVerifiedByAbha || !tickedBefore;
+            newState = PersonRegisterActions.enterIndividualDOBVerified(newState, {value: true});
+        } else if (dobVerifiedByAbha) {
+            dobVerifiedByAbha = false;
+            newState = PersonRegisterActions.enterIndividualDOBVerified(newState, {value: false});
+        }
+        PersonRegisterActions.writeAbhaAnswers(newState, profile, context);
+        const lockedFields = !verified ? NO_ABHA_LOCKS : PersonRegisterActions.lockingOnlyValid({
+            firstName: !!profile.firstName, middleName: !!profile.middleName, lastName: !!profile.lastName,
+            dateOfBirth: !!profile.dateOfBirth, gender: !!gender,
+        }, newState, context);
+        newState.abha = {...newState.abha, linked: PersonRegisterActions.hasAbhaAnswer(newState.individual),
+            locked: PersonRegisterActions.hasAbhaNumber(newState.individual), lockedFields, dobVerifiedByAbha, choice: action.choice || null, busy: false};
+        return newState;
+    }
+
+    static onAbhaLinkRemoved(state, action, context) {
+        const newState = state.clone();
+        PersonRegisterActions.writeAbhaAnswers(newState, {}, context);
+        if (state.abha.dobVerifiedByAbha) newState.individual.dateOfBirthVerified = false;
+        newState.abha = {...newState.abha, linked: PersonRegisterActions.hasAbhaAnswer(newState.individual),
+            locked: PersonRegisterActions.hasAbhaNumber(newState.individual), lockedFields: NO_ABHA_LOCKS, dobVerifiedByAbha: false, choice: null};
+        return newState;
+    }
+
+    // Both ABHA answers go straight into the observations, since their questions sit on later pages. An absent one
+    // is removed, so a new ABHA leaves nothing of an earlier one. The number is kept as Eka writes it.
+    static writeAbhaAnswers(state, values, context) {
+        const conceptService = context.get(ConceptService);
+        const observationsHolder = new ObservationsHolder(state.individual.observations);
+        _.forEach(ABHA_CONCEPT_NAMES, (conceptName, field) => {
+            const concept = conceptService.getConceptByName(conceptName);
+            if (concept) observationsHolder.addOrUpdatePrimitiveObs(concept, values[field] || null, Observation.AnswerSource.Auto);
+        });
     }
 
     static onFormLoad(state, action, context) {
@@ -308,6 +467,10 @@ const actions = {
     ON_TIMED_FORM: "IRA.ON_TIMED_FORM",
     ON_START_TIMER: "IRA.ON_START_TIMER",
     ON_APP_BACKGROUND: "IRA.ON_APP_BACKGROUND",
+    ON_ABHA_CHOICE: "IRA.ON_ABHA_CHOICE",
+    ON_ABHA_PROFILE: "IRA.ON_ABHA_PROFILE",
+    ON_ABHA_LINK_REMOVED: "IRA.ON_ABHA_LINK_REMOVED",
+    ON_ABHA_BUSY: "IRA.ON_ABHA_BUSY",
 };
 
 export default new Map([
@@ -346,6 +509,10 @@ export default new Map([
     [actions.ON_TIMED_FORM, TimerActions.onTimedForm],
     [actions.ON_START_TIMER, TimerActions.onStartTimer],
     [actions.ON_APP_BACKGROUND, PersonRegisterActions.onAppBackground],
+    [actions.ON_ABHA_CHOICE, PersonRegisterActions.onAbhaChoice],
+    [actions.ON_ABHA_PROFILE, PersonRegisterActions.onAbhaProfile],
+    [actions.ON_ABHA_LINK_REMOVED, PersonRegisterActions.onAbhaLinkRemoved],
+    [actions.ON_ABHA_BUSY, PersonRegisterActions.onAbhaBusy],
     [EDGE_MODEL_ACTION.INFERENCE_RESULT_AVAILABLE, ObservationsHolderActions.onInferenceResultAvailable],
     [EDGE_MODEL_ACTION.INFERENCE_RESULTS_BATCH, ObservationsHolderActions.onObservationWriteBatch],
     [EDGE_MODEL_ACTION.INFERENCE_UNAVAILABLE, ObservationsHolderActions.onInferenceUnavailable],
