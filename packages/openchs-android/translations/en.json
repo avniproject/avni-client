@@ -470,6 +470,8 @@
     "noPermissionForThisAction": "You do not have permission to do this",
     "draft": "Draft",
     "draftDeleteMessage": "Drafts will stay here for 30 days, after which they are deleted",
+    "deleteDraftConfirmationTitle": "Delete this draft?",
+    "deleteDraftConfirmationMessage": "The answers saved in this draft will be lost. This cannot be undone.",
     "drafts": "Drafts",
     "phoneNumberUnverified": "Phone number unverified",
     "verifyOTP": "Verify OTP",

@@ -29,6 +29,7 @@ import PropTypes from "prop-types";
 import Styles from "./primitives/Styles";
 import ContextAction from "./viewmodel/ContextAction";
 import ObservationsSectionOptions from "./common/ObservationsSectionOptions";
+import {confirmDraftDelete} from "./common/AvniAlert";
 
 class RegisterView extends AbstractComponent {
     static propTypes = {
@@ -129,8 +130,10 @@ class RegisterView extends AbstractComponent {
     }
 
     deleteDraftSubject(uuid) {
-        this.context.getService(DraftSubjectService).deleteDraftSubjectByUUID(uuid);
-        this.setState({refresh: Date.now()});
+        confirmDraftDelete(this.I18n, () => {
+            this.context.getService(DraftSubjectService).deleteDraftSubjectByUUID(uuid);
+            this.setState({refresh: Date.now()});
+        });
     }
 
     openDraft(subject) {

@@ -73,5 +73,7 @@
   "switchingBackendMessage": "Switching backend, please wait...",
   "unknownError": "An unknown error occurred.",
   "doingNothing": "Idle",
-  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support."
+  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support.",
+  "deleteDraftConfirmationTitle": "Delete this draft?",
+  "deleteDraftConfirmationMessage": "The answers saved in this draft will be lost. This cannot be undone."
 }
