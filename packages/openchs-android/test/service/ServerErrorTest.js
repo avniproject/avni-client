@@ -16,7 +16,7 @@ describe("getAvniError", () => {
 
     it("keeps the error key handling for a known server error", async () => {
         const avniError = await getAvniError(errorFor(400, JSON.stringify({error: "NoCatchmentFound"})), i18n);
-        expect(avniError.userMessage).toBe("NoCatchmentFound");
+        expect(avniError.userMessage).toBe("NoCatchmentFoundErrorMessage");
         expect(avniError.showOnlyUserMessage).toBe(true);
     });
 
