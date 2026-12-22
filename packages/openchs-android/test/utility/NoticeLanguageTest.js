@@ -22,13 +22,16 @@ describe('chooseNoticeLanguage', () => {
         expect(chooseNoticeLanguage('en', ['en', 'hi_IN'], {locale: 'hi_IN'})).toBe('hi_IN');
     });
 
-    it('gives English when inputs are missing', () => {
-        expect(chooseNoticeLanguage(undefined, undefined)).toBe(ENGLISH);
-        expect(chooseNoticeLanguage(null, [])).toBe(ENGLISH);
+    it('gives English when inputs are missing but English is complete', () => {
+        expect(chooseNoticeLanguage(undefined, ['en'])).toBe(ENGLISH);
+        expect(chooseNoticeLanguage(null, ['en'])).toBe(ENGLISH);
     });
 
-    it('falls back to English even when English is not listed', () => {
-        expect(chooseNoticeLanguage('ka_IN', [])).toBe('en');
+    it('gives null, meaning sync first, when English is not complete either', () => {
+        expect(chooseNoticeLanguage(undefined, undefined)).toBeNull();
+        expect(chooseNoticeLanguage(null, [])).toBeNull();
+        expect(chooseNoticeLanguage('ka_IN', [])).toBeNull();
+        expect(chooseNoticeLanguage('ka_IN', ['hi_IN'])).toBeNull();
     });
 
     it('accepts an array-like list of complete languages, as a stored list arrives', () => {

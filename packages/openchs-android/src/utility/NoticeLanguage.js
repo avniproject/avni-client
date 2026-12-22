@@ -2,7 +2,9 @@ import _ from 'lodash';
 import AvailableLocales from '../../config/AvailableLocales.json';
 
 // A notice is shown wholly in one language, never a mix: the language picked if the notice is
-// complete in it, else the app language if complete, else English (#2276).
+// complete in it, else the app language if complete, else English if that is complete (#2276).
+// Returns null when none of the three is complete: the notice has not synced, so callers
+// (documentFor, the consent gate) treat null as "sync first" and show nothing.
 export const ENGLISH = 'en';
 
 // A locale may arrive as a code or as a LocaleMapping ({locale}); reduce both to the code.
@@ -23,7 +25,7 @@ export function chooseNoticeLanguage(appLocale, completeLanguages, chosenLocale)
     if (chosen && _.includes(complete, chosen)) return chosen;
     const app = localeCode(appLocale);
     if (app && _.includes(complete, app)) return app;
-    return ENGLISH;
+    return _.includes(complete, ENGLISH) ? ENGLISH : null;
 }
 
 // The switch's choices: one per complete language, labelled from the app's locale list and in its
