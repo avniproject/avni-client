@@ -1,0 +1,156 @@
+/**
+ * avni-client#2278: whether a new registration may start, and what a person's profile may offer.
+ * The status rule itself is avni-models ConsentStatus; this pins how the phone feeds it and adds the privilege.
+ *
+ * Run: npx jest --selectProjects unit --testPathPattern ConsentServiceTest
+ */
+import {Consent, ConsentWithdrawal, Individual, SubjectType} from "openchs-models";
+import ConsentService from "../../../src/service/consent/ConsentService";
+import PublishedConsentNoticeService from "../../../src/service/consent/PublishedConsentNoticeService";
+import PrivilegeService from "../../../src/service/PrivilegeService";
+
+const subjectType = (settings) => {
+    const st = SubjectType.create("Person", false, false, SubjectType.types.Person);
+    st.uuid = "st";
+    st.settings = JSON.stringify(settings);
+    return st;
+};
+const CONSENT_ON = {consentRequired: true, consentSwitchedOnDateTime: "2027-01-01T00:00:00.000Z"};
+const notice = (uuid, fields = {}) => ({uuid, subjectTypeUuid: "st", reconsentRequired: false, voided: false, ...fields});
+const consent = (uuid, noticeUuid, date) => {
+    const c = new Consent();
+    c.uuid = uuid;
+    c.publishedNoticeUuid = noticeUuid;
+    c.consentDate = new Date(date);
+    c.savedDateTime = new Date(date);
+    c.voided = false;
+    return c;
+};
+const withdrawal = (uuid, consentUuid, date) => {
+    const w = new ConsentWithdrawal();
+    w.uuid = uuid;
+    w.consentUuid = consentUuid;
+    w.withdrawalDate = new Date(date);
+    w.savedDateTime = new Date(date);
+    w.voided = false;
+    return w;
+};
+const person = (st, registrationDate, consents = [], withdrawals = []) => {
+    const p = Individual.createEmptyInstance();
+    p.uuid = "p";
+    p.subjectType = st;
+    p.registrationDate = new Date(registrationDate);
+    consents.forEach((c) => p.consents.push(c));
+    withdrawals.forEach((w) => p.consentWithdrawals.push(w));
+    return p;
+};
+
+const build = ({live = null, document = {language: "en"}, allPrivileges = false, allowedSubjectTypes = ["st"]} = {}) => {
+    const criteriaSeen = [];
+    const noticeService = {getLive: jest.fn(() => live), documentFor: jest.fn((n) => (n ? document : null))};
+    const privilegeService = {
+        hasAllPrivileges: () => allPrivileges,
+        allowedEntityTypeUUIDListForCriteria: (criteria, param) => { criteriaSeen.push([criteria, param]); return allowedSubjectTypes; },
+    };
+    const services = new Map([[PublishedConsentNoticeService, noticeService], [PrivilegeService, privilegeService]]);
+    const service = new ConsentService(null, {getService: (k) => services.get(k)});
+    return {service, noticeService, criteriaSeen};
+};
+
+describe("ConsentService.canRegister", () => {
+    it("blocks registration until the live notice has synced", () => {
+        expect(build({live: null}).service.canRegister(subjectType(CONSENT_ON))).toEqual({allowed: false, reason: "needsSync"});
+        expect(build({live: notice("v1")}).service.canRegister(subjectType(CONSENT_ON))).toEqual({allowed: true});
+    });
+
+    it("opens registration as today when consent is off, with or without a notice", () => {
+        expect(build({live: null}).service.canRegister(subjectType({consentRequired: false}))).toEqual({allowed: true});
+        expect(build({live: null}).service.canRegister(subjectType({}))).toEqual({allowed: true});
+    });
+
+    it("blocks registration when the live notice has no text to show", () => {
+        const {service, noticeService} = build({live: notice("v1"), document: null});
+        expect(service.canRegister(subjectType(CONSENT_ON))).toEqual({allowed: false, reason: "needsSync"});
+        expect(noticeService.documentFor).toHaveBeenCalledWith(notice("v1"), "en");
+    });
+
+    it("opens registration as today when the subject type's settings cannot be read", () => {
+        const st = subjectType({});
+        st.settings = "{broken";
+        expect(build().service.canRegister(st)).toEqual({allowed: true});
+    });
+});
+
+describe("ConsentService profile offers", () => {
+    const st = subjectType(CONSENT_ON);
+    const offers = (service, p) => ({capture: service.canCaptureConsent(p), withdraw: service.canWithdraw(p)});
+
+    it("a person who has given consent on the live notice is offered withdrawal only", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")]);
+        expect(service.statusFor(p).status).toBe("Given");
+        expect(offers(service, p)).toEqual({capture: false, withdraw: true});
+    });
+
+    it("a person who has withdrawn is offered capture only", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")], [withdrawal("w1", "c1", "2027-06-02")]);
+        expect(service.statusFor(p).status).toBe("Withdrawn");
+        expect(offers(service, p)).toEqual({capture: true, withdraw: false});
+    });
+
+    it("a person whose consent is on a notice that needs it again is offered both", () => {
+        const {service} = build({live: notice("v2", {reconsentRequired: true})});
+        const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")]);
+        expect(service.statusFor(p).status).toBe("Outdated");
+        expect(offers(service, p)).toEqual({capture: true, withdraw: true});
+    });
+
+    it("hides withdrawal from a person registered on or after the start date with nothing recorded", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(st, "2027-05-13");
+        expect(offers(service, p)).toEqual({capture: true, withdraw: false});
+    });
+
+    it("offers a direct withdrawal once to a person registered before the start date", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(st, "2027-05-12");
+        expect(offers(service, p)).toEqual({capture: true, withdraw: true});
+    });
+
+    it("after the one direct withdrawal only capture is offered", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(st, "2027-05-12", [], [withdrawal("w1", null, "2027-06-01")]);
+        expect(offers(service, p)).toEqual({capture: true, withdraw: false});
+    });
+
+    it("offers neither without Register subject or Edit subject on the subject type", () => {
+        const {service, criteriaSeen} = build({live: notice("v1"), allowedSubjectTypes: ["other"]});
+        const withdrawn = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")], [withdrawal("w1", "c1", "2027-06-02")]);
+        const given = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")]);
+        expect(offers(service, withdrawn)).toEqual({capture: false, withdraw: false});
+        expect(offers(service, given)).toEqual({capture: false, withdraw: false});
+        expect(criteriaSeen[0]).toEqual(["(privilege.name = 'Register subject' OR privilege.name = 'Edit subject') AND privilege.entityType = 'Subject'", "subjectTypeUuid"]);
+    });
+
+    it("a user with every privilege gets the rule's answers", () => {
+        const {service} = build({live: notice("v1"), allPrivileges: true, allowedSubjectTypes: []});
+        const given = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")]);
+        expect(offers(service, given)).toEqual({capture: false, withdraw: true});
+    });
+
+    it("with consent off, the status is not applicable and capture is not offered", () => {
+        const {service} = build({live: notice("v1")});
+        const p = person(subjectType({consentRequired: false}), "2027-06-01");
+        expect(service.statusFor(p).status).toBe("NotApplicable");
+        expect(service.canCaptureConsent(p)).toBe(false);
+    });
+
+    it("ignores voided records", () => {
+        const {service} = build({live: notice("v1")});
+        const voided = withdrawal("w1", "c1", "2027-06-02");
+        voided.voided = true;
+        const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")], [voided]);
+        expect(service.statusFor(p).status).toBe("Given");
+    });
+});
