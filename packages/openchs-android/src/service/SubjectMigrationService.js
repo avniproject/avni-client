@@ -13,7 +13,6 @@ import {
     DraftSubject,
     Encounter,
     EntityApprovalStatus,
-    EntityMetaData,
     Family,
     IdentifierAssignment,
     Individual,
@@ -22,7 +21,6 @@ import {
     SubjectMigration,
     SubjectProgramEligibility,
     GroupSubject,
-    IndividualRelationship,
     Task
 } from "openchs-models";
 import SettingsService from "./SettingsService";
@@ -68,30 +66,6 @@ class SubjectMigrationService extends BaseService {
                 clearTimeout(handle);
             }, 50);
         }
-    }
-
-    getUUIDFor(resource, property) {
-        return _.get(resource, ["_links", property, "href"]);
-    }
-
-    saveEntities({individual, programEnrolments, programEncounters, encounters, checklists, checklistItems, groupSubjects, individualRelationships}) {
-        const entityMetaData = EntityMetaData.model();
-        const metadataFor = (name) => entityMetaData.find(item => item.entityName === name);
-
-        this.persistAll(metadataFor(Individual.schema.name),[individual]);
-        this.persistAll(metadataFor(ProgramEnrolment.schema.name),programEnrolments);
-        this.persistAll(metadataFor(Encounter.schema.name),encounters);
-        this.persistAll(metadataFor(ProgramEncounter.schema.name),programEncounters);
-        this.persistAll(metadataFor(Checklist.schema.name),checklists);
-        this.persistAll(metadataFor(ChecklistItem.schema.name),checklistItems);
-        this.persistAll(metadataFor(GroupSubject.schema.name),groupSubjects.filter(
-            groupSubject => this.individualService.existsByUuid(groupSubject.groupSubjectUUID) &&
-                this.individualService.existsByUuid(groupSubject.memberSubjectUUID)));
-        this.persistAll(metadataFor(IndividualRelationship.schema.name),individualRelationships.filter(
-            individualRelationship => {
-                return this.individualService.existsByUuid(this.getUUIDFor(individualRelationship, 'individualAUUID')) &&
-                    this.individualService.existsByUuid(this.getUUIDFor(individualRelationship, 'individualBUUID'));
-            }));
     }
 
     associateParent(entityResources, entities, entityMetaData) {
