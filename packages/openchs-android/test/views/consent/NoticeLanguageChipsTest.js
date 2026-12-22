@@ -1,5 +1,5 @@
 import React from "react";
-import {Text, View, StyleSheet} from "react-native";
+import {Text, View, StyleSheet, TouchableOpacity} from "react-native";
 import TestRenderer, {act} from "react-test-renderer";
 
 jest.doMock("native-base", () => {
@@ -54,5 +54,15 @@ describe("NoticeLanguageChips", () => {
     it("accepts an array-like list of complete languages", () => {
         const labels = chips(render({completeLanguages: {0: "en", 1: "hi_IN", length: 2}, shownLanguage: "en"})).map((c) => c.props.label);
         expect(labels).toEqual(["English", "Hindi"]);
+    });
+
+    it("gives each chip a touch area of at least 44dp", () => {
+        const [chip] = chips(render({completeLanguages: ["en", "hi_IN"], shownLanguage: "en"}));
+        const slop = chip.props.hitSlop;
+        expect(slop).toBeDefined();
+        const chipHeight = 28;
+        expect(chipHeight + slop.top + slop.bottom).toBeGreaterThanOrEqual(44);
+        const touchable = chip.findByType(TouchableOpacity);
+        expect(touchable.props.hitSlop).toEqual(slop);
     });
 });
