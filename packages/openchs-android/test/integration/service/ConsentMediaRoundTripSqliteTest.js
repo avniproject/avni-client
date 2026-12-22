@@ -1,6 +1,7 @@
 /**
- * avni-client#2278: a photo in a consent or withdrawal uploads, its stored link replaces the file name on the
- * record, and the record goes back on the upload queue. Before this, the upload stopped with "Unknown entityName".
+ * avni-client#2278: a photo in a consent or withdrawal uploads and its stored link replaces the file name on the
+ * record. Before this, the upload stopped with "Unknown entityName". The record is not queued again: it waits in the
+ * queue until its photos are up (ConsentMediaHoldSqliteTest), and the server ignores a repeat of one already sent.
  *
  * Run: npx jest --selectProjects integration --testPathPattern ConsentMediaRoundTripSqliteTest
  */
@@ -68,11 +69,10 @@ describe("consent and withdrawal photos on SQLite", () => {
     const queuedFor = (entityName) => rawDb.executeSync("SELECT COUNT(*) AS n FROM entity_queue WHERE entity = ?", [entityName]).rows[0].n;
     const mediaItemFor = (entityName) => mediaQueueService.findAll().filtered("entityName = $0", entityName)[0];
 
-    it("a consent's photo link replaces the file name, and the consent uploads again", () => {
+    it("a consent's photo link replaces the file name, and the consent stays queued once", () => {
         const draft = ConsentDraft.start({notice: {uuid: "v1"}, language: "en"});
         draft.observations = [photoObservation("consent.jpg")];
         consentService.saveConsent(person(), draft);
-        rawDb.executeSync("DELETE FROM entity_queue");
 
         expect(mediaQueueService.replaceMediaValue(mediaItemFor("Consent"), URL)).toBe(true);
 
@@ -81,15 +81,26 @@ describe("consent and withdrawal photos on SQLite", () => {
         expect(queuedFor("Consent")).toBe(1);
     });
 
-    it("a withdrawal's photo link replaces the file name, and the withdrawal uploads again", () => {
+    it("a withdrawal's photo link replaces the file name, and the withdrawal stays queued once", () => {
         const withdrawal = consentService.buildWithdrawal(person(), {observations: [photoObservation("withdrawal.jpg")]}, null);
         consentService.saveWithdrawal(person(), withdrawal);
-        rawDb.executeSync("DELETE FROM entity_queue");
 
         expect(mediaQueueService.replaceMediaValue(mediaItemFor("ConsentWithdrawal"), URL)).toBe(true);
 
         expect(rawDb.executeSync("SELECT observations FROM consent_withdrawal").rows[0].observations).toContain(URL);
         expect(queuedFor("ConsentWithdrawal")).toBe(1);
+    });
+
+    it("a record already sent is not queued again, since the server keeps the first copy", () => {
+        const draft = ConsentDraft.start({notice: {uuid: "v1"}, language: "en"});
+        draft.observations = [photoObservation("consent.jpg")];
+        consentService.saveConsent(person(), draft);
+        rawDb.executeSync("DELETE FROM entity_queue");
+
+        expect(mediaQueueService.replaceMediaValue(mediaItemFor("Consent"), URL)).toBe(true);
+
+        expect(rawDb.executeSync("SELECT observations FROM consent").rows[0].observations).toContain(URL);
+        expect(queuedFor("Consent")).toBe(0);
     });
 
     it("a record of a kind it does not know still stops the upload", () => {

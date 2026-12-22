@@ -6,6 +6,8 @@ import EntitySyncStatusService from "./EntitySyncStatusService";
 import SettingsService from "./SettingsService";
 
 import {
+    Consent,
+    ConsentWithdrawal,
     EntityApprovalStatus,
     EntityMetaData,
     EntitySyncStatus,
@@ -73,6 +75,9 @@ function transformResourceToEntity(entityMetaData, entityResources) {
         return acc; // since error is IgnorableSyncError, return accumulator as is
     }
 }
+
+// The server keeps the first copy of these and ignores repeats, so one is sent only once its photos are up.
+const SENT_AFTER_THEIR_MEDIA = [Consent.schema.name, ConsentWithdrawal.schema.name];
 
 @Service("syncService")
 class SyncService extends BaseService {
@@ -783,7 +788,37 @@ class SyncService extends BaseService {
     pushData(allTxEntityMetaData, afterEachEntityTypePushed) {
         const readDurations = {};
         const entitiesToPost = this._queuedParentsFirst(allTxEntityMetaData, readDurations);
-        return this._withoutHeldUploads(entitiesToPost).then((toPost) => this._postQueued(toPost, readDurations, afterEachEntityTypePushed));
+        return this._withoutRecordsAwaitingMedia(entitiesToPost)
+            .then((toPost) => this._withoutHeldUploads(toPost))
+            .then((toPost) => this._postQueued(toPost, readDurations, afterEachEntityTypePushed));
+    }
+
+    // Left in the upload queue, so it still counts as unsent and a reset or backend switch waits for it (INV-014, INV-029).
+    // A photo whose file is gone never uploads, so it does not hold its record back.
+    async _withoutRecordsAwaitingMedia(entitiesToPost) {
+        if (!_.some(entitiesToPost, ({metaData}) => SENT_AFTER_THEIR_MEDIA.includes(metaData.entityName))) return entitiesToPost;
+        const mediaQueueService = this.getService(MediaQueueService);
+        const awaitingMedia = async (uuid) => {
+            const items = mediaQueueService.findAll().filtered("entityUUID = $0", uuid).map((item) => item.clone());
+            const present = await Promise.all(items.map((item) => mediaQueueService.mediaExists(item)));
+            return _.some(present);
+        };
+        const toPost = [];
+        for (const group of entitiesToPost) {
+            if (!SENT_AFTER_THEIR_MEDIA.includes(group.metaData.entityName)) {
+                toPost.push(group);
+                continue;
+            }
+            const entities = [];
+            for (const entity of group.entities) {
+                if (await awaitingMedia(entity.resource.uuid)) continue;
+                entities.push(entity);
+            }
+            const waiting = group.entities.length - entities.length;
+            if (waiting > 0) General.logInfo("SyncService", `Keeping ${waiting} ${group.metaData.entityName} back until their media is uploaded`);
+            if (!_.isEmpty(entities)) toPost.push({...group, entities});
+        }
+        return toPost;
     }
 
     _queuedParentsFirst(allTxEntityMetaData, readDurations = {}) {
@@ -800,7 +835,8 @@ class SyncService extends BaseService {
     // Tried apart from the main upload, so a refusal leaves the reset waiting instead of failing the sync.
     async _tryHeldUploads(allTxEntityMetaData) {
         if (this._clinicSharingEnabled()) {
-            const toTry = await this.getService('clinicHoldBackService').heldToTry(this._queuedParentsFirst(allTxEntityMetaData));
+            const queued = await this._withoutRecordsAwaitingMedia(this._queuedParentsFirst(allTxEntityMetaData));
+            const toTry = await this.getService('clinicHoldBackService').heldToTry(queued);
             if (!_.isEmpty(toTry)) {
                 try {
                     await this._postQueued(toTry, {}, _.noop);

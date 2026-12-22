@@ -134,12 +134,12 @@ class ConsentService extends BaseService {
         });
     }
 
-    // After a media upload: the stored link replaces the file name, and the record is queued to upload again.
+    // After a media upload the stored link replaces the file name. The record is not queued again: the upload holds it
+    // back until its media is up (SyncService), and the server ignores a repeat of one already sent.
     updateObservations(record, schemaName) {
         this.transactionManager.write(() => {
             ObservationsHolder.convertObsForSave(record.observations);
             this.getRepository(schemaName).create({uuid: record.uuid, observations: record.observations}, UpdateMode.Modified);
-            this.getRepository(EntityQueue.schema.name).create(EntityQueue.create(record, schemaName));
         });
     }
 
