@@ -153,10 +153,40 @@ describe("registering a person with their consent on SQLite", () => {
         expect(individualService.findByUUID("p1").consents.length).toBe(1);
     });
 
-    it("a registration without a consent draft saves no consent", () => {
+    it("a registration without a consent draft saves no consent when consent is off", () => {
         individualService.register(newPerson(), [], false, []);
         expect(count("individual")).toBe(1);
         expect(count("consent")).toBe(0);
+    });
+
+    const switchConsentOn = () => rawDb.executeSync(
+        `UPDATE subject_type SET settings = '{"consentRequired":true,"consentSwitchedOnDateTime":"2027-01-01T00:00:00.000Z"}' WHERE uuid = 'st'`);
+
+    it("refuses a new person with no consent draft when consent is on, writing nothing", () => {
+        switchConsentOn();
+
+        expect(() => individualService.register(newPerson(), [], false, [])).toThrow(/consent/i);
+
+        expect(count("individual")).toBe(0);
+        expect(count("consent")).toBe(0);
+        expect(count("entity_queue")).toBe(0);
+    });
+
+    it("saves a new person with a consent draft when consent is on", () => {
+        switchConsentOn();
+        individualService.register(newPerson(), [], false, [], draft());
+        expect(count("individual")).toBe(1);
+        expect(count("consent")).toBe(1);
+    });
+
+    it("saves an edit with no consent draft when consent is on", () => {
+        individualService.register(newPerson(), [], false, [], draft());
+        switchConsentOn();
+        const edited = newPerson();
+        edited.firstName = "Asha B";
+        individualService.register(edited, [], false, []);
+        expect(count("individual")).toBe(1);
+        expect(count("consent")).toBe(1);
     });
 
     it("queues a photo in the consent for upload", () => {

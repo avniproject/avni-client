@@ -406,6 +406,8 @@ class IndividualService extends BaseService {
         const isApprovalEnabled = formMappingService.isApprovalEnabledForRegistrationForm(individual.subjectType);
         const isNew = this.isNew(individual);
         const saveConsent = isNew && !_.isNil(consentDraft);
+        if (isNew && _.isNil(consentDraft) && this.getService("consentService").isConsentRequired(individual.subjectType))
+            throw new Error("A new person on a subject type that needs consent cannot be saved without a consent draft");
         this.transactionManager.write(() => {
             if (!skipCreatingPendingStatus && isApprovalEnabled)
                 this.entityApprovalStatusService.createPendingStatus(individual, Individual.schema.name, individual.subjectType.uuid);
