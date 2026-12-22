@@ -124,7 +124,8 @@ describe("a consent or withdrawal with a photo still to upload", () => {
         expect(postedUuids()).not.toContain(withdrawal.uuid);
         expect(entityQueueService.getQueuedItemCount("Consent")).toBe(1);
         expect(entityQueueService.getQueuedItemCount("ConsentWithdrawal")).toBe(1);
-        expect(entityQueueService.getPendingFieldDataCount()).toBeGreaterThanOrEqual(2);
+        expect(entityQueueService.getPendingFieldDataCount()).toBe(2);
+        expect(entityQueueService.getPendingFieldDataSummary()).toBe("Consent=1, ConsentWithdrawal=1");
     });
 
     it("holds a withdrawal without a photo while the consent it names is held, and sends the consent first once its photo is up", async () => {
@@ -141,6 +142,21 @@ describe("a consent or withdrawal with a photo still to upload", () => {
         await push();
 
         expect(postedUuids()).toEqual([consent.uuid, withdrawal.uuid]);
+    });
+
+    it("keeps a held consent's withdrawal out of the held-uploads retry, and still counts both as waiting", async () => {
+        const consent = saveConsent([photoObservation("consent.jpg")]);
+        saveWithdrawal([], consent.uuid);
+        sync._clinicSharingEnabled = () => true;
+        const heldToTry = jest.fn(async (queued) => queued);
+        services.set("clinicHoldBackService", {heldToTry});
+
+        const done = await sync._tryHeldUploads(EntityMetaData.model().filter((md) => md.type === 'tx'));
+
+        expect(heldToTry).toHaveBeenCalledWith([]);
+        expect(posted).toEqual([]);
+        expect(done).toBe(false);
+        expect(entityQueueService.getPendingFieldDataCount()).toBe(2);
     });
 
     it("reads the media queue once per push, not once per queued record", async () => {
