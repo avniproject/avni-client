@@ -45,3 +45,26 @@ describe('localeCode', () => {
         expect(localeCode(undefined)).toBeNull();
     });
 });
+
+describe('languageOptions', () => {
+    const {languageOptions} = require('../../src/utility/NoticeLanguage');
+
+    it('labels complete languages from the app locale list, in that list order', () => {
+        expect(languageOptions(['hi_IN', 'en'])).toEqual([
+            {locale: 'en', label: 'English'},
+            {locale: 'hi_IN', label: 'Hindi'}
+        ]);
+    });
+
+    it('labels an unknown code with the code itself, after the known ones', () => {
+        expect(languageOptions(['xx_IN', 'en'])).toEqual([
+            {locale: 'en', label: 'English'},
+            {locale: 'xx_IN', label: 'xx_IN'}
+        ]);
+    });
+
+    it('accepts an array-like list and missing input', () => {
+        expect(languageOptions({0: 'en', length: 1})).toEqual([{locale: 'en', label: 'English'}]);
+        expect(languageOptions(undefined)).toEqual([]);
+    });
+});
