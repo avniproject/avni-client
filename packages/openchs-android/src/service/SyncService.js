@@ -798,11 +798,20 @@ class SyncService extends BaseService {
     async _withoutRecordsAwaitingMedia(entitiesToPost) {
         if (!_.some(entitiesToPost, ({metaData}) => SENT_AFTER_THEIR_MEDIA.includes(metaData.entityName))) return entitiesToPost;
         const mediaQueueService = this.getService(MediaQueueService);
-        const awaitingMedia = async (uuid) => {
-            const items = mediaQueueService.findAll().filtered("entityUUID = $0", uuid).map((item) => item.clone());
-            const present = await Promise.all(items.map((item) => mediaQueueService.mediaExists(item)));
+        const queuedMedia = _.groupBy(mediaQueueService.findAll().map((item) => item.clone()), "entityUUID");
+        const withMedia = async (uuid) => {
+            const present = await Promise.all(_.map(queuedMedia[uuid], (item) => mediaQueueService.mediaExists(item)));
             return _.some(present);
         };
+        const heldConsents = new Set();
+        for (const group of entitiesToPost) {
+            if (group.metaData.entityName !== Consent.schema.name) continue;
+            for (const entity of group.entities) {
+                if (await withMedia(entity.resource.uuid)) heldConsents.add(entity.resource.uuid);
+            }
+        }
+        const awaitingMedia = async ({resource}, entityName) =>
+            await withMedia(resource.uuid) || (entityName === ConsentWithdrawal.schema.name && heldConsents.has(resource.consentUuid));
         const toPost = [];
         for (const group of entitiesToPost) {
             if (!SENT_AFTER_THEIR_MEDIA.includes(group.metaData.entityName)) {
@@ -811,7 +820,7 @@ class SyncService extends BaseService {
             }
             const entities = [];
             for (const entity of group.entities) {
-                if (await awaitingMedia(entity.resource.uuid)) continue;
+                if (await awaitingMedia(entity, group.metaData.entityName)) continue;
                 entities.push(entity);
             }
             const waiting = group.entities.length - entities.length;

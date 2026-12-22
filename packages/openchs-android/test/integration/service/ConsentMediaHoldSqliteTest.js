@@ -104,8 +104,8 @@ describe("a consent or withdrawal with a photo still to upload", () => {
         draft.observations = observations;
         return consentService.saveConsent(person(), draft);
     };
-    const saveWithdrawal = (observations) => {
-        const withdrawal = consentService.buildWithdrawal(person(), {observations}, null);
+    const saveWithdrawal = (observations, consentUuid = null) => {
+        const withdrawal = consentService.buildWithdrawal(person(), {observations, consentUuid}, null);
         return consentService.saveWithdrawal(person(), withdrawal);
     };
     const uploadMediaOf = (uuid) => {
@@ -125,6 +125,33 @@ describe("a consent or withdrawal with a photo still to upload", () => {
         expect(entityQueueService.getQueuedItemCount("Consent")).toBe(1);
         expect(entityQueueService.getQueuedItemCount("ConsentWithdrawal")).toBe(1);
         expect(entityQueueService.getPendingFieldDataCount()).toBeGreaterThanOrEqual(2);
+    });
+
+    it("holds a withdrawal without a photo while the consent it names is held, and sends the consent first once its photo is up", async () => {
+        const consent = saveConsent([photoObservation("consent.jpg")]);
+        const withdrawal = saveWithdrawal([], consent.uuid);
+
+        await push();
+
+        expect(postedUuids()).toEqual([]);
+        expect(entityQueueService.getQueuedItemCount("Consent")).toBe(1);
+        expect(entityQueueService.getQueuedItemCount("ConsentWithdrawal")).toBe(1);
+
+        uploadMediaOf(consent.uuid);
+        await push();
+
+        expect(postedUuids()).toEqual([consent.uuid, withdrawal.uuid]);
+    });
+
+    it("reads the media queue once per push, not once per queued record", async () => {
+        saveConsent([photoObservation("consent.jpg")]);
+        saveWithdrawal([photoObservation("withdrawal.jpg")]);
+        saveWithdrawal([]);
+        const findAll = jest.spyOn(mediaQueueService, "findAll");
+
+        await push();
+
+        expect(findAll).toHaveBeenCalledTimes(1);
     });
 
     it("is uploaded with the stored link once its photo is up", async () => {
