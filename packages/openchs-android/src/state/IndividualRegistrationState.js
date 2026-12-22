@@ -18,6 +18,8 @@ class IndividualRegistrationState extends AbstractDataEntryState {
         this.ageProvidedInYears = ageProvidedInYears;
         this.individual = individual;
         this.group = group;
+        // The consent taken so far on this registration (#2278); null until the consent step fills it.
+        this.consentDraft = null;
         this.individualSubjectType = individualSubjectType;
         this.household = new HouseholdState(workLists);
     }
@@ -70,6 +72,7 @@ class IndividualRegistrationState extends AbstractDataEntryState {
         newState.minLevelTypeUUIDs = this.minLevelTypeUUIDs;
         newState.saveDrafts = this.saveDrafts;
         newState.groupAffiliation = this.groupAffiliation;
+        newState.consentDraft = this.consentDraft;
         super.clone(newState);
         return newState;
     }

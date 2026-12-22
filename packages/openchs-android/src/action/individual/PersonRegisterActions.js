@@ -212,7 +212,7 @@ export class PersonRegisterActions {
     static onSave(state, action, context) {
         try {
             const newState = state.clone();
-            context.get(IndividualService).register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
+            context.get(IndividualService).register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations, newState.consentDraft);
             const {member, headOfHousehold, individualRelative} = newState.household;
             if (!_.isNil(member)) {
                 member.memberSubject = context.get(IndividualService).findByUUID(newState.individual.uuid);
