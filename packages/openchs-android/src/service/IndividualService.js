@@ -397,12 +397,15 @@ class IndividualService extends BaseService {
         return finalSearchResults;
     }
 
-    register(individual, nextScheduledVisits, skipCreatingPendingStatus, groupSubjectObservations) {
+    // consentDraft (#2278) is saved only for a new person, in the same write, so neither is kept without the other.
+    // An edit never adds or drops a consent.
+    register(individual, nextScheduledVisits, skipCreatingPendingStatus, groupSubjectObservations, consentDraft) {
         ObservationsHolder.convertObsForSave(individual.observations);
         const formMappingService = this.getService(FormMappingService);
         const registrationForm = formMappingService.findRegistrationForm(individual.subjectType);
         const isApprovalEnabled = formMappingService.isApprovalEnabledForRegistrationForm(individual.subjectType);
         const isNew = this.isNew(individual);
+        const saveConsent = isNew && !_.isNil(consentDraft);
         this.transactionManager.write(() => {
             if (!skipCreatingPendingStatus && isApprovalEnabled)
                 this.entityApprovalStatusService.createPendingStatus(individual, Individual.schema.name, individual.subjectType.uuid);
@@ -411,6 +414,7 @@ class IndividualService extends BaseService {
             const saved = this.repository.create(individual, UpdateMode.Modified);
             this.getRepository(EntityQueue.schema.name).create(EntityQueue.create(individual, Individual.schema.name));
             this.getService(MediaQueueService).addMediaToQueue(individual, Individual.schema.name);
+            if (saveConsent) this.getService("consentService").addConsentInTransaction(saved, consentDraft);
             this.getService(IdentifierAssignmentService).assignPopulatedIdentifiersFromObservations(registrationForm, individual.observations, saved);
             _.forEach(groupSubjectObservations, this.getService(GroupSubjectService).addSubjectToGroup(saved));
             this.encounterService.saveScheduledVisits(saved, nextScheduledVisits, saved.registrationDate);
