@@ -1,6 +1,6 @@
 import _ from "lodash";
 
-export const INDIVIDUAL_CHILD_LISTS = ["encounters", "enrolments", "relationships", "groupSubjects", "groups", "comments", "approvalStatuses"];
+export const INDIVIDUAL_CHILD_LISTS = ["encounters", "enrolments", "relationships", "groupSubjects", "groups", "comments", "approvalStatuses", "consents", "consentWithdrawals"];
 export const ENROLMENT_CHILD_LISTS = ["encounters", "checklists", "approvalStatuses"];
 
 // A copy taken when a form opened would replace these lists on save, dropping children saved since.

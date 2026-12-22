@@ -1,5 +1,5 @@
 import {assert} from "chai";
-import {Encounter, EntityApprovalStatus, Individual, Program, ProgramEncounter, ProgramEnrolment, SubjectType} from "openchs-models";
+import {Consent, ConsentWithdrawal, Encounter, EntityApprovalStatus, Individual, Program, ProgramEncounter, ProgramEnrolment, SubjectType} from "openchs-models";
 import {keepStoredChildren} from "../../src/service/StoredChildren";
 import IndividualService from "../../src/service/IndividualService";
 import EncounterService from "../../src/service/EncounterService";
@@ -98,6 +98,23 @@ describe("Saving a copy taken when a form opened keeps children saved since", ()
         const saved = created["Individual"][0];
         assert.deepEqual(uuids(saved.encounters), ["v1", "v2", "v3", "v4"]);
         assert.deepEqual(uuids(saved.approvalStatuses), ["old-status", "new-status"]);
+    });
+
+    it("editing a person keeps the consents and withdrawals stored with them, and adds none", () => {
+        const {service, created} = harness(IndividualService);
+        const stored = person("p", []);
+        stored.consents.push(withUuid(Consent, "c1"));
+        stored.consentWithdrawals.push(withUuid(ConsentWithdrawal, "w1"));
+        service.findByUUID = () => stored;
+        const formCopy = person("p", []);
+
+        service.register(formCopy, [], false, []);
+
+        const saved = created["Individual"][0];
+        assert.deepEqual(uuids(saved.consents), ["c1"]);
+        assert.deepEqual(uuids(saved.consentWithdrawals), ["w1"]);
+        assert.isUndefined(created["Consent"]);
+        assert.isUndefined(created["ConsentWithdrawal"]);
     });
 
     it("a visit saves its person as stored, not the copy taken when its form opened", () => {
