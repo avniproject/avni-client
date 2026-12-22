@@ -76,6 +76,18 @@ describe("resuming a draft's consent", () => {
         draft.consentDraft = "{broken";
         expect(consentServiceWith([v1]).consentDraftForResume(draft)).toBeNull();
     });
+
+    it("asks again when working out the notices or rebuilding the draft throws", () => {
+        const noNotices = consentServiceWith([v1]);
+        noNotices._noticeService = () => ({allFor: () => { throw new Error("notices failed"); }});
+        expect(noNotices.consentDraftForResume(draftSubject(stored()))).toBeNull();
+
+        const noConcept = consentServiceWith([v1]);
+        noConcept.findByUUID = () => { throw new Error("concept lookup failed"); };
+        const withPhoto = draftSubject(ConsentDraft.toStorable({...ConsentDraft.start({notice: {uuid: "2026.1.0", versionLabel: "2026.1.0"}, language: "en"}), signer: "Self"}));
+        jest.spyOn(ConsentDraft, "fromStorable").mockImplementationOnce(() => { throw new Error("rebuild failed"); });
+        expect(noConcept.consentDraftForResume(withPhoto)).toBeNull();
+    });
 });
 
 describe("every draft save carries the consent taken so far", () => {

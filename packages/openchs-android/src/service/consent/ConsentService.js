@@ -146,17 +146,16 @@ class ConsentService extends BaseService {
     // The consent kept in a draft registration, or null when the consent step must ask again: no consent was taken,
     // it cannot be read, its notice is no longer on the phone, or a newer notice that needs fresh consent has arrived.
     consentDraftForResume(draftSubject) {
-        let stored;
         try {
-            stored = draftSubject.getConsentDraft();
+            const stored = draftSubject.getConsentDraft();
+            if (_.isNil(stored)) return null;
+            const notices = this._noticeService().allFor(draftSubject.subjectType);
+            if (ConsentStatus.draftNeedsReconsent(stored.publishedNoticeUuid, notices)) return null;
+            return ConsentDraft.fromStorable(stored, (conceptUUID) => this.findByUUID(conceptUUID, Concept.schema.name));
         } catch (e) {
-            General.logWarn("ConsentService", `Draft ${draftSubject.uuid} has a consent that cannot be read; asking again`);
+            General.logWarn("ConsentService", `Draft ${draftSubject.uuid} has a consent that cannot be resumed; asking again`);
             return null;
         }
-        if (_.isNil(stored)) return null;
-        const notices = this._noticeService().allFor(draftSubject.subjectType);
-        if (ConsentStatus.draftNeedsReconsent(stored.publishedNoticeUuid, notices)) return null;
-        return ConsentDraft.fromStorable(stored, (conceptUUID) => this.findByUUID(conceptUUID, Concept.schema.name));
     }
 
     _records(individual) {
