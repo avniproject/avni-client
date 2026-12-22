@@ -21,6 +21,9 @@ const PARENTS = {
     SubjectProgramEligibility: [['subjectUUID', 'Individual']],
     Session: [['groupSubjectUUID', 'Individual']],
     AttendanceRecord: [['sessionUUID', 'Session'], ['subjectUUID', 'Individual']],
+    Consent: [['individualUUID', 'Individual']],
+    // A direct withdrawal has a null consentUuid, so it waits only for the person.
+    ConsentWithdrawal: [['individualUUID', 'Individual'], ['consentUuid', 'Consent']],
 };
 const APPROVED_SCHEMA = {
     Subject: 'Individual', ProgramEnrolment: 'ProgramEnrolment', ProgramEncounter: 'ProgramEncounter',

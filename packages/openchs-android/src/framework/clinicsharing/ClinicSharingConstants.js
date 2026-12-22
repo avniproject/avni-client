@@ -6,13 +6,14 @@ export const CLINIC_SYNC_INTERVAL_SECONDS = 30;
 export const SHAREABLE_ENTITIES = [
     'Individual', 'ProgramEnrolment', 'ProgramEncounter', 'Encounter', 'Checklist', 'ChecklistItem',
     'IndividualRelationship', 'GroupSubject', 'EntityApprovalStatus', 'Comment', 'CommentThread',
-    'SubjectProgramEligibility', 'Session', 'AttendanceRecord',
+    'SubjectProgramEligibility', 'Session', 'AttendanceRecord', 'Consent', 'ConsentWithdrawal',
 ];
 export const HELD_UPLOAD_WARNING_DAYS = 3;
 // The organisation setup a phone must share with the hub to join its camp; user- and catchment-scoped types are left out.
 export const SETUP_TYPES = [
     'Form', 'FormElementGroup', 'FormElement', 'FormMapping', 'Concept', 'ConceptAnswer', 'SubjectType', 'Program',
     'EncounterType', 'Rule', 'RuleDependency', 'OrganisationConfig', 'ChecklistDetail', 'ChecklistItemDetail',
+    'PublishedConsentNotice',
 ];
 // A phone leaving the camp tries one last sync with the hub, but never waits long for a hub out of reach.
 export const LEAVE_SYNC_TIMEOUT_MS = 15 * 1000;
