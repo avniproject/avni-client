@@ -17,6 +17,8 @@ const noCountPullPaths = {
     ChecklistItemEntityApprovalStatus: "entityApprovalStatus/v2",
     SubjectMigration: "subjectMigrations/v2",
     SubjectProgramEligibility: "subjectProgramEligibility/v2",
+    Consent: "consent/v2",
+    ConsentWithdrawal: "consentWithdrawal/v2",
     Task: "task/v2",
     TaskUnAssignment: "taskUnAssignments/v2",
     UserSubjectAssignment: "userSubjectAssignment/v2",

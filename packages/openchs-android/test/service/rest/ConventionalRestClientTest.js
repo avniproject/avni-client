@@ -145,7 +145,7 @@ describe("ConventionalRestClient no-count pull", () => {
 
     it("every kind on the no-count pull asks for its next batch and hands over all its rows", async () => {
         const kinds = EntityMetaData.model().filter(m => m.type === "tx" && !_.isNil(noCountPullPath(m)));
-        assert.equal(kinds.length, 24);
+        assert.equal(kinds.length, 26);
         for (const kind of kinds) {
             getJSONTimed.mockReset();
             getJSONTimed

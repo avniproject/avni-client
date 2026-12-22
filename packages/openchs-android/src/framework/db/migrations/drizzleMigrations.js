@@ -83,6 +83,13 @@ export const journal = {
       "when": 1794362706951,
       "tag": "0010_report_card_action_detail_approval_status",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797931567881,
+      "tag": "0011_consent_records_and_published_notices",
+      "breakpoints": true
     }
   ]
 };
@@ -98,5 +105,6 @@ export const sqlFiles = {
   "0007_entity_approval_status_observations": "ALTER TABLE `entity_approval_status` ADD `observations` text DEFAULT '[]';",
   "0008_program_encounter_pending_visits": "CREATE INDEX `idx_program_encounter_pending_visits` ON `program_encounter` (`voided`,`encounter_date_time`,`cancel_date_time`,`max_visit_date_time`);",
   "0009_report_card_action_detail_dashboard_uuid": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` = 'ReportCard';--> statement-breakpoint\nALTER TABLE `report_card` ADD `action_detail_dashboard_uuid` text;",
-  "0010_report_card_action_detail_approval_status": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` = 'ReportCard';--> statement-breakpoint\nALTER TABLE `report_card` ADD `action_detail_approval_status` text;"
+  "0010_report_card_action_detail_approval_status": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` = 'ReportCard';--> statement-breakpoint\nALTER TABLE `report_card` ADD `action_detail_approval_status` text;",
+  "0011_consent_records_and_published_notices": "CREATE TABLE `published_consent_notice` (\n\t`uuid` text PRIMARY KEY NOT NULL,\n\t`subject_type_uuid` text,\n\t`version_label` text,\n\t`version_order` integer,\n\t`status` text,\n\t`reconsent_required` integer DEFAULT 0,\n\t`published_date_time` integer,\n\t`documents` text,\n\t`complete_languages` text DEFAULT '[]',\n\t`voided` integer DEFAULT 0\n);\n--> statement-breakpoint\nCREATE INDEX `idx_published_consent_notice_voided` ON `published_consent_notice` (`voided`);--> statement-breakpoint\nCREATE TABLE `consent` (\n\t`uuid` text PRIMARY KEY NOT NULL,\n\t`individual_uuid` text,\n\t`published_notice_uuid` text,\n\t`notice_language` text,\n\t`consent_date` integer,\n\t`signer` text,\n\t`guardian_name` text,\n\t`guardian_relationship` text,\n\t`guardian_phone` text,\n\t`guardian_identified_by` text,\n\t`guardian_identified_by_note` text,\n\t`guardianship_basis` text,\n\t`review_flagged` integer,\n\t`field_worker_confirmed` integer,\n\t`observations` text DEFAULT '[]',\n\t`saved_date_time` integer,\n\t`source` text,\n\t`voided` integer DEFAULT 0,\n\t`created_by` text,\n\t`created_by_uuid` text,\n\t`last_modified_by` text,\n\t`last_modified_by_uuid` text,\n\tFOREIGN KEY (`individual_uuid`) REFERENCES `individual`(`uuid`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `idx_consent_individual_uuid` ON `consent` (`individual_uuid`);--> statement-breakpoint\nCREATE INDEX `idx_consent_voided` ON `consent` (`voided`);--> statement-breakpoint\nCREATE TABLE `consent_withdrawal` (\n\t`uuid` text PRIMARY KEY NOT NULL,\n\t`individual_uuid` text,\n\t`consent_uuid` text,\n\t`published_notice_uuid` text,\n\t`notice_language` text,\n\t`withdrawal_date` integer,\n\t`requested_by` text,\n\t`method` text,\n\t`reason` text,\n\t`observations` text DEFAULT '[]',\n\t`saved_date_time` integer,\n\t`source` text,\n\t`voided` integer DEFAULT 0,\n\t`created_by` text,\n\t`created_by_uuid` text,\n\t`last_modified_by` text,\n\t`last_modified_by_uuid` text,\n\tFOREIGN KEY (`individual_uuid`) REFERENCES `individual`(`uuid`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nCREATE INDEX `idx_consent_withdrawal_individual_uuid` ON `consent_withdrawal` (`individual_uuid`);--> statement-breakpoint\nCREATE INDEX `idx_consent_withdrawal_voided` ON `consent_withdrawal` (`voided`);--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `consent_draft` text;"
 };
