@@ -14,6 +14,8 @@ import FormMappingService from "../../service/FormMappingService";
 import GroupSubjectService from "../../service/GroupSubjectService";
 import OrganisationConfigService from "../../service/OrganisationConfigService";
 import DraftSubjectService from "../../service/draft/DraftSubjectService";
+import ConsentService from "../../service/consent/ConsentService";
+import ConsentDraft from "../../service/consent/ConsentDraft";
 import DraftConfigService from "../../service/DraftConfigService";
 import PhoneNumberVerificationActions from "../common/PhoneNumberVerificationActions";
 import GroupAffiliationState from "../../state/GroupAffiliationState";
@@ -58,8 +60,11 @@ export class SubjectRegisterActions {
             group = context.get(IndividualService).findByUUID(action.groupSubjectUUID);
         }
 
+        const consentDraft = action.isDraftEntity ? SubjectRegisterActions.getDraftConsent(action.subjectUUID, context) : null;
         if (_.isNil(firstGroupWithAtLeastOneVisibleElement)) {
-            return SubjectRegistrationState.createOnLoadForEmptyForm(subject, form, isNewEntity, action.workLists, minLevelTypeUUIDs, isSaveDraftOn, groupAffiliationState, group);
+            const emptyFormState = SubjectRegistrationState.createOnLoadForEmptyForm(subject, form, isNewEntity, action.workLists, minLevelTypeUUIDs, isSaveDraftOn, groupAffiliationState, group);
+            emptyFormState.consentDraft = consentDraft;
+            return emptyFormState;
         }
 
         //Populate identifiers much before form elements are hidden or sent to rules.
@@ -76,6 +81,7 @@ export class SubjectRegisterActions {
         }
 
         const newState = SubjectRegistrationState.createOnLoad(subject, form, isNewEntity, firstGroupWithAtLeastOneVisibleElement, filteredElements, formElementStatuses, action.workLists, minLevelTypeUUIDs, isSaveDraftOn, groupAffiliationState, context, group);
+        newState.consentDraft = consentDraft;
         const finalState = action.isDraftEntity ? SubjectRegisterActions.setTotalMemberForDraftSubject(newState, context) : newState;
 
         return QuickFormEditingActions.moveToPage(finalState, action, context, SubjectRegisterActions);
@@ -125,7 +131,7 @@ export class SubjectRegisterActions {
     static onNext(state, action, context) {
         const newState = dispatchHandleNext(state.clone(), action, context, 'SubjectRegisterActions.onNext');
         if (newState.saveDrafts && !newState.hasValidationError) {
-            const draftSubject = DraftSubject.create(newState.subject, newState.household.totalMembers);
+            const draftSubject = DraftSubject.create(newState.subject, newState.household.totalMembers, ConsentDraft.toStorable(newState.consentDraft));
             context.get(DraftSubjectService).saveDraftSubject(draftSubject);
         }
         return newState;
@@ -162,6 +168,10 @@ export class SubjectRegisterActions {
         newState.household.setTotalMembers(action.value);
         newState.handleValidationResult(newState.household.validateTotalMembers());
         return newState;
+    }
+
+    static getDraftConsent(draftUUID, context) {
+        return context.get(ConsentService).consentDraftForResume(context.get(DraftSubjectService).findByUUID(draftUUID));
     }
 
     static getDraftSubject(action, context) {
@@ -207,7 +217,7 @@ export class SubjectRegisterActions {
         const subject = state.subject;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(subject)) return state;
         if (!_.isNil(context.get(IndividualService).findByUUID(subject.uuid))) return state;
-        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(subject, state.household.totalMembers));
+        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(subject, state.household.totalMembers, ConsentDraft.toStorable(state.consentDraft)));
         return state;
     }
 }

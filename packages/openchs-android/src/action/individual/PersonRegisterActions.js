@@ -14,6 +14,8 @@ import FormMappingService from "../../service/FormMappingService";
 import GroupSubjectService from "../../service/GroupSubjectService";
 import OrganisationConfigService from "../../service/OrganisationConfigService";
 import DraftSubjectService from "../../service/draft/DraftSubjectService";
+import ConsentService from "../../service/consent/ConsentService";
+import ConsentDraft from "../../service/consent/ConsentDraft";
 import DraftConfigService from "../../service/DraftConfigService";
 import PhoneNumberVerificationActions from "../common/PhoneNumberVerificationActions";
 import GroupAffiliationActions from "../common/GroupAffiliationActions";
@@ -62,6 +64,7 @@ export class PersonRegisterActions {
         }
 
         const newState = IndividualRegistrationState.createLoadState(form, state.genders, individual, action.workLists, minLevelTypeUUIDs, saveDrafts, groupAffiliationState, isNewEntity, group);
+        if (action.isDraftEntity) newState.consentDraft = PersonRegisterActions.getDraftConsent(action.individualUUID, context);
         PersonRegisterActions.setAgeState(newState);
 
         // Defer the wizard fast-forward chain past any in-flight slide animation, so its post-render async work
@@ -183,7 +186,7 @@ export class PersonRegisterActions {
         const newStatePromise = newStateForPromise.handleNextAsync(action, context);
         return newStatePromise.then(() => {
             if (newStateForPromise.saveDrafts && !newStateForPromise.hasValidationError) {
-                const draftIndividual = DraftSubject.create(newStateForPromise.individual);
+                const draftIndividual = DraftSubject.create(newStateForPromise.individual, undefined, ConsentDraft.toStorable(newStateForPromise.consentDraft));
                 context.get(DraftSubjectService).saveDraftSubject(draftIndividual);
             }
             action.onCompletion(newStateForPromise); //Used to update state in view
@@ -229,6 +232,10 @@ export class PersonRegisterActions {
         }
     }
 
+    static getDraftConsent(draftUUID, context) {
+        return context.get(ConsentService).consentDraftForResume(context.get(DraftSubjectService).findByUUID(draftUUID));
+    }
+
     static getDraftIndividual(action, context) {
         const draftSubject = context.get(DraftSubjectService).findByUUID(action.individualUUID);
         const subject = draftSubject.constructIndividual();
@@ -266,7 +273,7 @@ export class PersonRegisterActions {
         const individual = state.individual;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(individual)) return state;
         if (!_.isNil(context.get(IndividualService).findByUUID(individual.uuid))) return state;
-        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(individual));
+        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(individual, undefined, ConsentDraft.toStorable(state.consentDraft)));
         return state;
     }
 }

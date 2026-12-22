@@ -1,5 +1,5 @@
 import _ from "lodash";
-import {Consent, ConsentStatus, ConsentWithdrawal, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
+import {Concept, Consent, ConsentStatus, ConsentWithdrawal, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
 import Service from "../../framework/bean/Service";
 import BaseService from "../BaseService";
 import PrivilegeService from "../PrivilegeService";
@@ -7,7 +7,7 @@ import PublishedConsentNoticeService from "./PublishedConsentNoticeService";
 import {ENGLISH} from "../../utility/NoticeLanguage";
 import General from "../../utility/General";
 import UpdateMode from "../../repository/UpdateMode";
-import {CONSENT_DRAFT_FIELDS} from "./ConsentDraft";
+import ConsentDraft, {CONSENT_DRAFT_FIELDS} from "./ConsentDraft";
 
 const NEEDS_SYNC = "needsSync";
 const SOURCE_APP = "app";
@@ -131,6 +131,22 @@ class ConsentService extends BaseService {
             this.getRepository(schemaName).create({uuid: record.uuid, observations: record.observations}, UpdateMode.Modified);
             this.getRepository(EntityQueue.schema.name).create(EntityQueue.create(record, schemaName));
         });
+    }
+
+    // The consent kept in a draft registration, or null when the consent step must ask again: no consent was taken,
+    // it cannot be read, its notice is no longer on the phone, or a newer notice that needs fresh consent has arrived.
+    consentDraftForResume(draftSubject) {
+        let stored;
+        try {
+            stored = draftSubject.getConsentDraft();
+        } catch (e) {
+            General.logWarn("ConsentService", `Draft ${draftSubject.uuid} has a consent that cannot be read; asking again`);
+            return null;
+        }
+        if (_.isNil(stored)) return null;
+        const notices = this._noticeService().allFor(draftSubject.subjectType);
+        if (ConsentStatus.draftNeedsReconsent(stored.publishedNoticeUuid, notices)) return null;
+        return ConsentDraft.fromStorable(stored, (conceptUUID) => this.findByUUID(conceptUUID, Concept.schema.name));
     }
 
     _records(individual) {
