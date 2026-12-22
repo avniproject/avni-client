@@ -1,5 +1,5 @@
 import _ from "lodash";
-import {Consent, ConsentStatus, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
+import {Consent, ConsentStatus, ConsentWithdrawal, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
 import Service from "../../framework/bean/Service";
 import BaseService from "../BaseService";
 import PrivilegeService from "../PrivilegeService";
@@ -82,6 +82,55 @@ class ConsentService extends BaseService {
 
     addConsentInTransaction(individual, draft) {
         return this.saveRecordInTransaction(individual, this.buildConsent(individual, draft), Consent.schema.name);
+    }
+
+    // The person is re-read inside the write, so a copy taken when the profile opened never overwrites what was saved since.
+    _saveForPerson(individual, saveFn) {
+        return this.transactionManager.write(() => saveFn(this.findByUUID(individual.uuid, Individual.schema.name)));
+    }
+
+    // A consent captured from the profile; the same write shape as a registration's.
+    saveConsent(individual, draft) {
+        return this._saveForPerson(individual, (person) => this.addConsentInTransaction(person, draft));
+    }
+
+    // `document` is what the withdrawal screen showed (PublishedConsentNoticeService.withdrawalDocumentFor), or null
+    // when the phone had no notice: then the withdrawal names no notice and no language. A direct withdrawal has a null consent.
+    buildWithdrawal(individual, {consentUuid = null, withdrawalDate, requestedBy = null, method = null, reason = null, observations = []} = {}, document, now = new Date()) {
+        const withdrawal = new ConsentWithdrawal();
+        withdrawal.uuid = General.randomUUID();
+        withdrawal.individual = individual;
+        withdrawal.consentUuid = _.isEmpty(consentUuid) ? null : consentUuid;
+        withdrawal.publishedNoticeUuid = _.isNil(document) ? null : document.notice.uuid;
+        withdrawal.noticeLanguage = _.isNil(document) ? null : document.language;
+        withdrawal.withdrawalDate = _.isNil(withdrawalDate) ? now : new Date(withdrawalDate);
+        withdrawal.requestedBy = requestedBy;
+        withdrawal.method = method;
+        withdrawal.reason = reason;
+        withdrawal.observations = ObservationsHolder.clone(observations);
+        ObservationsHolder.convertObsForSave(withdrawal.observations);
+        withdrawal.savedDateTime = now;
+        withdrawal.source = SOURCE_APP;
+        withdrawal.voided = false;
+        setAudit(withdrawal, this.getUserInfo() || {});
+        return withdrawal;
+    }
+
+    // Never asks whether registration may start, and never waits for a sync.
+    saveWithdrawal(individual, withdrawal) {
+        return this._saveForPerson(individual, (person) => {
+            withdrawal.individual = person;
+            return this.saveRecordInTransaction(person, withdrawal, ConsentWithdrawal.schema.name);
+        });
+    }
+
+    // After a media upload: the stored link replaces the file name, and the record is queued to upload again.
+    updateObservations(record, schemaName) {
+        this.transactionManager.write(() => {
+            ObservationsHolder.convertObsForSave(record.observations);
+            this.getRepository(schemaName).create({uuid: record.uuid, observations: record.observations}, UpdateMode.Modified);
+            this.getRepository(EntityQueue.schema.name).create(EntityQueue.create(record, schemaName));
+        });
     }
 
     _records(individual) {

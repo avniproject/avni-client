@@ -144,6 +144,23 @@ describe("Saving a copy taken when a form opened keeps children saved since", ()
         assert.equal(created["Consent"][0].individual.uuid, "p");
     });
 
+    it("a withdrawal from the profile fills the person's list in the same write, on the person as stored", () => {
+        const {created, services, writes, context} = harness(IndividualService);
+        const consentService = new ConsentService(null, context);
+        services.set("mediaQueueService", services.get(MediaQueueService));
+        const stored = person("p", ["v1"]);
+        consentService.findByUUID = () => stored;
+        const staleCopy = person("p", []);
+
+        consentService.saveWithdrawal(staleCopy, consentService.buildWithdrawal(staleCopy, {}, null));
+
+        assert.equal(writes.length, 1);
+        const lastPersonSave = created["Individual"][created["Individual"].length - 1];
+        assert.strictEqual(lastPersonSave, stored);
+        assert.deepEqual(uuids(lastPersonSave.consentWithdrawals), [created["ConsentWithdrawal"][0].uuid]);
+        assert.deepEqual(uuids(lastPersonSave.encounters), ["v1"]);
+    });
+
     it("a registration with no consent draft saves no consent", () => {
         const {service, created} = harness(IndividualService);
         service.isNew = () => true;

@@ -52,7 +52,7 @@ const build = ({live = null, document = {language: "en"}, allPrivileges = false,
         hasAllPrivileges: () => allPrivileges,
         allowedEntityTypeUUIDListForCriteria: (criteria, param) => { criteriaSeen.push([criteria, param]); return allowedSubjectTypes; },
     };
-    const services = new Map([[PublishedConsentNoticeService, noticeService], [PrivilegeService, privilegeService]]);
+    const services = new Map([[PublishedConsentNoticeService, noticeService], [PrivilegeService, privilegeService], ["userInfoService", {getUserInfo: () => ({})}]]);
     const service = new ConsentService(null, {getService: (k) => services.get(k)});
     return {service, noticeService, criteriaSeen};
 };
@@ -152,5 +152,44 @@ describe("ConsentService profile offers", () => {
         voided.voided = true;
         const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")], [voided]);
         expect(service.statusFor(p).status).toBe("Given");
+    });
+});
+
+describe("ConsentService.buildWithdrawal", () => {
+    const st = subjectType(CONSENT_ON);
+    const shown = {notice: {uuid: "v2"}, language: "en", withdrawalSections: [], completeLanguages: ["en"]};
+
+    it("a direct withdrawal sends a null consent, never an empty one", () => {
+        const w = build().service.buildWithdrawal(person(st, "2027-05-01"), {requestedBy: "Self"}, shown);
+        expect(w.consentUuid).toBeNull();
+        expect(w.toResource.consentUuid).toBeNull();
+        expect(w.toResource.individualUUID).toBe("p");
+    });
+
+    it("names the notice and language shown", () => {
+        const w = build().service.buildWithdrawal(person(st, "2027-05-01"), {consentUuid: "c1"}, shown);
+        expect(w.publishedNoticeUuid).toBe("v2");
+        expect(w.noticeLanguage).toBe("en");
+        expect(w.consentUuid).toBe("c1");
+    });
+
+    it("names no notice or language when the phone had none to show", () => {
+        const w = build().service.buildWithdrawal(person(st, "2027-05-01"), {}, null);
+        expect(w.publishedNoticeUuid).toBeNull();
+        expect(w.noticeLanguage).toBeNull();
+        expect(w.toResource.publishedNoticeUuid).toBeNull();
+    });
+
+    it("records the save time, today's date unless one was entered, and the app as source", () => {
+        const now = new Date("2027-06-02T10:30:00.000Z");
+        const w = build().service.buildWithdrawal(person(st, "2027-05-01"), {method: "Verbal", reason: "Moved"}, shown, now);
+        expect(w.savedDateTime).toEqual(now);
+        expect(w.withdrawalDate).toEqual(now);
+        expect(w.source).toBe("app");
+        expect(w.voided).toBe(false);
+        expect(w.method).toBe("Verbal");
+        expect(w.reason).toBe("Moved");
+        const entered = build().service.buildWithdrawal(person(st, "2027-05-01"), {withdrawalDate: new Date("2027-05-30")}, shown, now);
+        expect(entered.withdrawalDate).toEqual(new Date("2027-05-30"));
     });
 });
