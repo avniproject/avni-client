@@ -4,6 +4,8 @@ import {
     Checklist,
     ChecklistItem,
     Comment,
+    Consent,
+    ConsentWithdrawal,
     CommentThread,
     DraftEncounter,
     DraftEnrolment,
@@ -199,6 +201,8 @@ class SubjectMigrationService extends BaseService {
             deleteWithParts(find(DraftEnrolment.schema.name, 'individual.uuid = $0'), enrolmentParts);
             deleteWithParts(find(DraftSubject.schema.name, 'uuid = $0'), ['observations', 'registrationLocation']);
 
+            deleteWithParts(find(ConsentWithdrawal.schema.name, 'individual.uuid = $0'), ['observations']);
+            deleteWithParts(find(Consent.schema.name, 'individual.uuid = $0'), ['observations']);
             deleteWithParts(find(Individual.schema.name, 'uuid = $0'), ['observations', 'registrationLocation']);
             deleteWithParts(approvalStatuses, ['observations']);
         });

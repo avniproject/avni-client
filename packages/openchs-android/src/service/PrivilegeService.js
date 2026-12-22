@@ -13,7 +13,7 @@ import {
     Individual,
     EntityMetaData,
     SubjectType,
-    Privilege, EntityApprovalStatus
+    Privilege, EntityApprovalStatus, Consent, ConsentWithdrawal
 } from 'avni-models';
 import FormMappingService from "./FormMappingService";
 import EntityService from "./EntityService";
@@ -144,6 +144,8 @@ class PrivilegeService extends BaseService {
         this.deleteEncounters(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`);
         this.deleteEnrolments(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`);
         this.deleteIndividualRelationship(nonPrivilegedEntityTypeUUIDs, `individualA.${queryParam}`);
+        this.deleteEntity(ConsentWithdrawal.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`));
+        this.deleteEntity(Consent.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`));
         this.deleteEntity(Individual.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, queryParam));
     }
 
