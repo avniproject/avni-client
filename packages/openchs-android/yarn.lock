@@ -10602,10 +10602,10 @@ open@^7.4.2:
     grunt "^1.0.3"
     webpack "^4.13.0"
 
-openchs-models@1.33.92:
-  version "1.33.92"
-  resolved "https://registry.npmjs.org/openchs-models/-/openchs-models-1.33.92.tgz"
-  integrity sha512-9ALT1fdHs/I0IWYwck/2UcMx+31PfPWWKNmvg8KkZ9/uSTZJJhPGENfQMwlsuT/zOqe/HtzAXSsLjaLJyNNYgg==
+openchs-models@1.33.93:
+  version "1.33.93"
+  resolved "https://registry.npmjs.org/openchs-models/-/openchs-models-1.33.93.tgz"
+  integrity sha512-TkZJOW4n5cD4bAxP4pARt7h0VayYSnzAfibyKI/zDKF9hK98hNERWbbN6RIsVf/FFF2ytO9Xae+f0vhgOB0LmA==
   dependencies:
     uuid "^9.0.1"
 
