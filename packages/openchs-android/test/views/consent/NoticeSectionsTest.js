@@ -4,9 +4,11 @@ import TestRenderer from "react-test-renderer";
 import _ from "lodash";
 import {sections as sampleSections} from "./fixtures/noticeDocument";
 
+// Notice text is drawn with React Native's own Text, so no native-base theme line height can
+// clip Indic marks. Any use of native-base here would fail the test.
 jest.doMock("native-base", () => {
-    const RN = require("react-native");
-    return {__esModule: true, View: RN.View, Text: RN.Text};
+    const NativeBaseText = () => { throw new Error("NoticeSections must not draw with native-base Text"); };
+    return {__esModule: true, View: NativeBaseText, Text: NativeBaseText};
 });
 const NoticeSections = require("../../../src/views/consent/NoticeSections").default;
 
@@ -71,5 +73,20 @@ describe("NoticeSections", () => {
     it("accepts array-like paragraph and item lists", () => {
         const renderer = render({0: {heading: "H", paragraphs: {0: "p", length: 1}, items: {0: "i", length: 1}}, length: 1});
         expect(lines(renderer)).toEqual(["H", "p", "• i"]);
+    });
+
+    it("skips a list item that is null or undefined rather than drawing it as null", () => {
+        const renderer = render([{heading: "H", paragraphs: [], items: ["a", null, undefined, "b"]}]);
+        expect(lines(renderer)).toEqual(["H", "• a", "• b"]);
+    });
+
+    it("skips a heading that is an empty string rather than drawing an empty line", () => {
+        const renderer = render([{heading: "", paragraphs: ["p"], items: []}]);
+        expect(lines(renderer)).toEqual(["p"]);
+    });
+
+    it("skips a section that is null or undefined without failing", () => {
+        const renderer = render([null, {heading: "H", paragraphs: [], items: []}, undefined]);
+        expect(lines(renderer)).toEqual(["H"]);
     });
 });
