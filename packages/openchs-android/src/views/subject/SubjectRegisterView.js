@@ -32,6 +32,7 @@ import ValidationErrorMessage from "../form/ValidationErrorMessage";
 import UserInfoService from "../../service/UserInfoService";
 import SingleSelectMediaFormElement from "../form/formElement/SingleSelectMediaFormElement";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
+import {allowsNewRegistration} from "../../service/consent/RegistrationGate";
 
 @Path('/SubjectRegisterView')
 class SubjectRegisterView extends AbstractComponent {
@@ -91,6 +92,7 @@ class SubjectRegisterView extends AbstractComponent {
         const identifierAssignmentService = parent.context.getService(IdentifierAssignmentService);
         const entityService = parent.context.getService(EntityService);
         const subjectType = entityService.findByKey('name', subjectTypeName, SubjectType.schema.name);
+        if (!allowsNewRegistration(subjectType, parent.context, parent)) return false;
 
         const formMappingService = parent.context.getService(FormMappingService);
         const form = formMappingService.findRegistrationForm(subjectType);

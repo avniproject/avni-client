@@ -30,6 +30,7 @@ import Styles from "./primitives/Styles";
 import ContextAction from "./viewmodel/ContextAction";
 import ObservationsSectionOptions from "./common/ObservationsSectionOptions";
 import {confirmDraftDelete} from "./common/AvniAlert";
+import {allowsNewRegistration} from "../service/consent/RegistrationGate";
 
 class RegisterView extends AbstractComponent {
     static propTypes = {
@@ -138,6 +139,7 @@ class RegisterView extends AbstractComponent {
 
     openDraft(subject) {
         const subjectType = subject.subjectType;
+        if (!allowsNewRegistration(subjectType, this.context, this)) return;
         TypedTransition.from(this).with({
             subjectUUID: subject.uuid,
             individualUUID: subject.uuid,

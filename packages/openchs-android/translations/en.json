@@ -334,6 +334,7 @@
     "encounterSavedProceedEncounterMsg": "{{encounter}} Encounter Saved",
     "saved": "Saved",
     "NotEnoughId": "Not Enough Identifiers available. Please go to Home screen and press Sync",
+    "consentNoticeNotSynced": "This registration needs the consent notice, which is not on this phone yet. Please go to the Home screen and press Sync.",
     "NotEnoughIdForAnotherRegistration": "Not Enough Identifiers available for another Registration. Please go to Home screen and press Sync",
     "syncNow": "Sync now",
     "syncLater": "Sync later",

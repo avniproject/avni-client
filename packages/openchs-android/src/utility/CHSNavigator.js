@@ -53,6 +53,7 @@ import DidntHappenPickerView from "../views/attendance/DidntHappenPickerView";
 import CalendarService from "../service/CalendarService";
 import {ReportCard} from "avni-models";
 import {subjectDashboardParams} from "./SubjectDashboardRoute";
+import {allowsNewRegistration} from "../service/consent/RegistrationGate";
 
 
 class CHSNavigator {
@@ -455,6 +456,10 @@ class CHSNavigator {
             case WorkItem.type.REGISTRATION: {
                 const uuid = nextWorkItem.parameters.uuid;
                 const subjectType = context.getService(EntityService).findByKey('name', nextWorkItem.parameters.subjectTypeName, SubjectType.schema.name);
+                if (_.isNil(uuid) && !allowsNewRegistration(subjectType, context, recommendationsView)) {
+                    TypedTransition.from(recommendationsView).resetStack(toBePoped);
+                    break;
+                }
                 const target = subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView;
                 TypedTransition.from(recommendationsView)
                     .resetStack(toBePoped, [
