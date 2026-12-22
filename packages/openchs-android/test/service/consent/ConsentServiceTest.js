@@ -74,10 +74,11 @@ describe("ConsentService.canRegister", () => {
         expect(noticeService.documentFor).toHaveBeenCalledWith(notice("v1"), "en");
     });
 
-    it("opens registration as today when the subject type's settings cannot be read", () => {
+    it("asks for a sync first when the subject type's settings cannot be read, even with a notice on the phone", () => {
         const st = subjectType({});
         st.settings = "{broken";
-        expect(build().service.canRegister(st)).toEqual({allowed: true});
+        expect(build().service.canRegister(st)).toEqual({allowed: false, reason: "needsSync"});
+        expect(build({live: notice("v1")}).service.canRegister(st)).toEqual({allowed: false, reason: "needsSync"});
     });
 });
 

@@ -19,11 +19,14 @@ const setAudit = (record, userInfo) => {
     record.lastModifiedBy = userInfo.name;
 };
 
-const consentRequired = (subjectType) => {
+// Settings that cannot be read are "unknown", never "off": registration must not open and save no consent.
+const UNKNOWN = "unknown";
+const consentRequirement = (subjectType) => {
+    if (_.isNil(subjectType)) return false;
     try {
-        return !_.isNil(subjectType) && _.get(subjectType.getSettings(), "consentRequired") === true;
+        return _.get(subjectType.getSettings(), "consentRequired") === true;
     } catch (e) {
-        return false;
+        return UNKNOWN;
     }
 };
 
@@ -44,10 +47,17 @@ class ConsentService extends BaseService {
 
     // A new registration on a subject type with consent on needs its live notice, with English text, on the phone.
     canRegister(subjectType) {
-        if (!consentRequired(subjectType)) return {allowed: true};
+        const requirement = consentRequirement(subjectType);
+        if (requirement === UNKNOWN) return {allowed: false, reason: NEEDS_SYNC};
+        if (!requirement) return {allowed: true};
         const noticeService = this._noticeService();
         const document = noticeService.documentFor(noticeService.getLive(subjectType), ENGLISH);
         return _.isNil(document) ? {allowed: false, reason: NEEDS_SYNC} : {allowed: true};
+    }
+
+    // True when a new person on this subject type must be saved with a consent. Unreadable settings count as required.
+    isConsentRequired(subjectType) {
+        return consentRequirement(subjectType) !== false;
     }
 
     // A new record from a consent draft. The notice and language come from the draft: what was shown, not what is live now.
