@@ -164,6 +164,7 @@ describe("Saving a copy taken when a form opened keeps children saved since", ()
     it("a registration with no consent draft saves no consent", () => {
         const {service, created} = harness(IndividualService);
         service.isNew = () => true;
+        service.getService = ((original) => (key) => (key === "consentService" ? {isConsentRequired: () => false} : original(key)))(service.getService.bind(service));
 
         service.register(person("p", []), [], false, []);
 
