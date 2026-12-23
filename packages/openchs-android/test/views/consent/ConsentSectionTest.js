@@ -186,6 +186,14 @@ describe("what the profile tab gives the section and the banner", () => {
         expect(props.banner).toContain("2027.1");
     });
 
+    it("gives a voided person no banner and no Capture consent", () => {
+        const voided = {...person, voided: true};
+        const props = consentProfileProps(fakeTab(), voided, {...read({canCapture: false}), voided: true});
+        expect(props.banner).toBeNull();
+        expect(props.section.contextActions).toEqual([]);
+        expect(consentProfileProps(fakeTab(), voided, read({canCapture: true})).banner).toBeNull();
+    });
+
     it("shows nothing until the dashboard has read the consent", () => {
         const props = consentProfileProps(fakeTab(), person, undefined);
         expect(props.banner).toBeNull();

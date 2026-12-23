@@ -250,8 +250,9 @@ class ConsentService extends BaseService {
         return this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canWithdraw(this._records(individual));
     }
 
+    // Never for a voided person (#2286).
     canCaptureConsent(individual) {
-        return this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canCaptureConsent(this.statusFor(individual).status);
+        return individual.voided !== true && this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canCaptureConsent(this.statusFor(individual).status);
     }
 
     // Everything the profile shows about a person's consent (#2286), read once when the dashboard loads, regains focus
@@ -273,7 +274,8 @@ class ConsentService extends BaseService {
             individualUUID: person.uuid,
             statusResult,
             history,
-            canCapture: this.hasEditOrRegister(person.subjectType) && ConsentStatus.canCaptureConsent(statusResult.status),
+            voided: person.voided === true,
+            canCapture: person.voided !== true && this.hasEditOrRegister(person.subjectType) && ConsentStatus.canCaptureConsent(statusResult.status),
             versionLabels,
             syncedUUIDs: records.filter((record) => this.isSynced(record)).map((record) => record.uuid),
             form: this.getService("FormMappingService").findConsentForm(person.subjectType),

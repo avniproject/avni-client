@@ -198,3 +198,30 @@ describe("ConsentService.profileFor, read once when the dashboard loads or refre
         expect(setUp(null).service.profileFor(person())).toBeNull();
     });
 });
+
+describe("a voided person", () => {
+    const voidedPerson = () => {
+        const p = person();
+        p.voided = true;
+        return p;
+    };
+    const setUp = (fresh) => {
+        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), findByUuid: () => null};
+        const services = new Map([[PublishedConsentNoticeService, noticeService], ["FormMappingService", {findConsentForm: () => null}]]);
+        const service = new ConsentService(null, {getService: (k) => services.get(k)});
+        jest.spyOn(service, "findByUUID").mockImplementation(() => fresh);
+        jest.spyOn(service, "hasEditOrRegister").mockImplementation(() => true);
+        jest.spyOn(service, "findAll").mockImplementation(() => ({filtered: () => []}));
+        return service;
+    };
+
+    it("cannot have a consent captured, from the profile or at the save", () => {
+        const p = voidedPerson();
+        const service = setUp(p);
+        expect(service.canCaptureConsent(person())).toBe(true);
+        expect(service.canCaptureConsent(p)).toBe(false);
+        expect(service.profileFor(p).canCapture).toBe(false);
+        expect(service.profileFor(p).voided).toBe(true);
+        expect(service.captureStillAllowed(p, {consentDate: new Date("2027-03-02")})).toBe(false);
+    });
+});

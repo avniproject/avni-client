@@ -18,20 +18,22 @@ export function consentActions(view, individual, consent) {
 
 // What the profile tab hands the Consent section and the banner. `consent` is what the dashboard read on load, focus
 // or the end of a sync (ConsentService.profileFor); drawing reads nothing. Nothing is shown until it has been read.
+// A voided person gets no banner and no Capture consent.
 export function consentProfileProps(view, individual, consent) {
     if (_.isNil(consent)) return NOTHING_READ;
     const {statusResult, history, form, versionLabels, syncedUUIDs} = consent;
     const versionLabelFor = (uuid) => _.get(versionLabels, uuid, null);
+    const voided = consent.voided === true || _.get(individual, "voided") === true;
     return {
         statusResult,
-        banner: bannerFor(statusResult, individual, view.I18n, {versionLabelFor}),
+        banner: voided ? null : bannerFor(statusResult, individual, view.I18n, {versionLabelFor}),
         section: {
             statusResult,
             history,
             form,
             isSynced: (record) => _.includes(syncedUUIDs, record.uuid),
             versionLabelFor,
-            contextActions: consentActions(view, individual, consent),
+            contextActions: voided ? [] : consentActions(view, individual, consent),
         },
     };
 }
