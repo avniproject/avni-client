@@ -23,14 +23,19 @@ jest.mock("../../src/service/AuthAwareDownload", () => ({downloadWithAuth: jest.
 jest.mock("react-native-blob-util", () => ({fs: {dirs: {CacheDir: "/cache"}}}));
 // The Android keychain, in memory, by service name.
 const mockKeychainStore = new Map();
+// The library writes its prompt texts into the options it is given, and a debug build freezes whatever goes to native
+// code, so options used a second time throw there. Both are the real functions.
+const mockNativeCall = (options) => jest.requireActual("react-native/Libraries/Utilities/deepFreezeAndThrowOnMutationInDev")(options);
+const mockWithPrompt = (options) => mockNativeCall(
+    jest.requireActual("react-native-keychain/lib/commonjs/normalizeOptions").normalizeAuthPrompt(options));
 jest.mock("react-native-keychain", () => ({
-    getGenericPassword: jest.fn(async (options = {}) => (mockKeychainStore.has(options.service)
+    getGenericPassword: jest.fn(async (options = {}) => (mockKeychainStore.has(mockWithPrompt(options).service)
         ? {username: "kept", password: mockKeychainStore.get(options.service), service: options.service} : false)),
     setGenericPassword: jest.fn(async (username, password, options = {}) => {
-        mockKeychainStore.set(options.service, password);
+        mockKeychainStore.set(mockWithPrompt(options).service, password);
         return {service: options.service, storage: "KeystoreAESGCM_NoAuth"};
     }),
-    resetGenericPassword: jest.fn(async (options = {}) => mockKeychainStore.delete(options.service)),
+    resetGenericPassword: jest.fn(async (options = {}) => mockKeychainStore.delete(mockNativeCall(options).service)),
 }));
 
 import AsyncStorage from "@react-native-async-storage/async-storage";

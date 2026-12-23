@@ -17,7 +17,8 @@ import {downloadWithAuth} from "./AuthAwareDownload";
 // nothing here logs them, and a data clear for another user drops them (SyncService.clearData).
 export const UNSENT_EVENTS_KEY = 'avni.abha.unsentEvents';
 // Their own keychain entry, encrypted by the Android keystore; the database key's entry has no service name.
-const KEYCHAIN_ENTRY = {service: UNSENT_EVENTS_KEY};
+// A new object for each call: the library writes into the one it is given, which a debug build has frozen by the next call.
+const keychainEntry = () => ({service: UNSENT_EVENTS_KEY});
 const KEYCHAIN_USERNAME = 'avni.abha';
 // A phone that cannot reach the server for long keeps only the newest, so the keychain entry stays bounded.
 export const MAX_UNSENT_EVENTS = 500;
@@ -120,7 +121,7 @@ class AbhaService extends BaseService {
         clearCount++;
         const attempt = (clear) => Promise.resolve().then(clear).then(() => true, () => false);
         const cleared = await Promise.all([
-            attempt(() => Keychain.resetGenericPassword(KEYCHAIN_ENTRY)),
+            attempt(() => Keychain.resetGenericPassword(keychainEntry())),
             attempt(() => AsyncStorage.removeItem(UNSENT_EVENTS_KEY)),
         ]);
         if (_.every(cleared)) unsentEventsCleared = true;
@@ -243,7 +244,7 @@ class AbhaService extends BaseService {
     async _readKept(clears) {
         let kept;
         try {
-            kept = AbhaService._parsed(_.get(await Keychain.getGenericPassword(KEYCHAIN_ENTRY), 'password'));
+            kept = AbhaService._parsed(_.get(await Keychain.getGenericPassword(keychainEntry()), 'password'));
         } catch (error) {
             if (_.get(error, 'code') !== KEYSTORE_CANNOT_DECRYPT) {
                 this._sayNotReadOnce();
@@ -253,7 +254,7 @@ class AbhaService extends BaseService {
         }
         if (_.isNil(kept)) {
             AbhaService._sayUnreadable();
-            await Keychain.resetGenericPassword(KEYCHAIN_ENTRY);
+            await Keychain.resetGenericPassword(keychainEntry());
             kept = [];
         }
         const legacy = await AsyncStorage.getItem(UNSENT_EVENTS_KEY).catch(() => null);
@@ -295,10 +296,10 @@ class AbhaService extends BaseService {
     // storing that write, so a clear during the write is followed by another reset, in line with the changes.
     static async _writeKept(events, clears) {
         const kept = _.takeRight(events, MAX_UNSENT_EVENTS);
-        if (_.isEmpty(kept)) await Keychain.resetGenericPassword(KEYCHAIN_ENTRY);
-        else await Keychain.setGenericPassword(KEYCHAIN_USERNAME, JSON.stringify(kept), KEYCHAIN_ENTRY);
+        if (_.isEmpty(kept)) await Keychain.resetGenericPassword(keychainEntry());
+        else await Keychain.setGenericPassword(KEYCHAIN_USERNAME, JSON.stringify(kept), keychainEntry());
         if (clearCount !== clears) {
-            await Keychain.resetGenericPassword(KEYCHAIN_ENTRY);
+            await Keychain.resetGenericPassword(keychainEntry());
             return [];
         }
         // Only once written: a failed write drops nothing.
