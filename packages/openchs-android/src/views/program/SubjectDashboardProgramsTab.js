@@ -31,6 +31,7 @@ import {SubjectType} from "openchs-models";
 import ProgramEnrolmentService from "../../service/ProgramEnrolmentService";
 import FormShareService from "../../service/FormShareService";
 import FormShareActionSheetController from "../common/FormShareActionSheetController";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 class SubjectDashboardProgramsTab extends AbstractComponent {
     static propTypes = {
@@ -177,6 +178,8 @@ class SubjectDashboardProgramsTab extends AbstractComponent {
     }
 
     joinProgram() {
+        // Undoing an exit saves at once, with no form, so it is refused here for a person who withdrew consent (#2288).
+        if (refuseIfWithdrawn(this.state.enrolment, (name) => this.context.getService(name))) return;
         const isAlreadyEnrolledInSameProgram = _.includes(this.context.getService(ProgramEnrolmentService).getAllNonExitedEnrolmentsForSubject(this.state.enrolment.individual.uuid).map(enr => enr.program.uuid), this.state.enrolment.program.uuid);
         const areMultipleEnrolmentsAllowedForProgram = this.state.enrolment.program.allowMultipleEnrolments;
         if (isAlreadyEnrolledInSameProgram && !areMultipleEnrolmentsAllowedForProgram) {

@@ -65,6 +65,30 @@ import "../views/consent/WithdrawalNoticeView";
 // refuses on open, with a toast, and opens nothing. Viewing and Capture consent never come through here.
 const refused = (source, record) => refuseIfWithdrawn(record, (name) => source.context.getService(name));
 
+// The people a queued form would add data for (#2288). A new registration has no one yet; a share adds nothing. A
+// programme visit a rule queued may name only its enrolment, or only itself.
+const peopleOfWorkItem = (workItem, context) => {
+    const p = workItem.parameters || {};
+    switch (workItem.type) {
+        case WorkItem.type.SHARE:
+            return [];
+        case WorkItem.type.REGISTRATION:
+            return _.isNil(p.uuid) ? [] : [{uuid: p.uuid}];
+        case WorkItem.type.REMOVE_MEMBER: {
+            const membership = context.getService(GroupSubjectService).findByUUID(p.groupSubjectUUID);
+            return _.isNil(membership) ? [] : _.compact([membership.groupSubject, membership.memberSubject]);
+        }
+        case WorkItem.type.PROGRAM_ENCOUNTER: {
+            if (!_.isEmpty(p.subjectUUID)) return [{uuid: p.subjectUUID}];
+            if (!_.isEmpty(p.programEnrolmentUUID)) return _.compact([context.getService(ProgramEnrolmentService).findByUUID(p.programEnrolmentUUID)]);
+            if (!_.isEmpty(p.uuid)) return _.compact([context.getService(ProgramEncounterService).findByUUID(p.uuid)]);
+            return [];
+        }
+        default:
+            return _.compact([p.subjectUUID, p.groupSubjectUUID]).map((uuid) => ({uuid}));
+    }
+};
+
 class CHSNavigator {
     static navigateToLoginView(source, allowSkipLogin, backFunction) {
         TypedTransition.from(source).with({
@@ -478,6 +502,13 @@ class CHSNavigator {
         } catch (e) {
             General.logError('CHSNavigator', `Invalid next work item, skipping: ${e.message}`);
             context.getService(RuleEvaluationService).recordWorkListUpdationFailure(e, workListState.workLists, {workItem: currentWorkItem});
+            TypedTransition.from(recommendationsView).resetStack(toBePoped);
+            return;
+        }
+
+        // A queued form for a person who withdrew consent stops the chain, with the refusal, and pops back (#2288).
+        const getService = (name) => context.getService(name);
+        if (_.some(peopleOfWorkItem(nextWorkItem, context), (record) => refuseIfWithdrawn(record, getService))) {
             TypedTransition.from(recommendationsView).resetStack(toBePoped);
             return;
         }

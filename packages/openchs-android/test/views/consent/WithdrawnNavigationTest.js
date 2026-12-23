@@ -73,8 +73,8 @@ jest.mock("../../../src/framework/routing/TypedTransition", () => {
 });
 
 
-import {ToastAndroid} from "react-native";
-import {ConsentStatus, SubjectType, WorkItem, WorkList, WorkLists} from "avni-models";
+import {Alert, ToastAndroid} from "react-native";
+import {ConsentStatus, Individual, SubjectType, WorkItem, WorkList, WorkLists} from "avni-models";
 import TypedTransition from "../../../src/framework/routing/TypedTransition";
 import CHSNavigator from "../../../src/utility/CHSNavigator";
 import EntityService from "../../../src/service/EntityService";
@@ -83,6 +83,12 @@ import IdentifierAssignmentService from "../../../src/service/IdentifierAssignme
 import ProgramEnrolmentService from "../../../src/service/ProgramEnrolmentService";
 import CalendarService from "../../../src/service/CalendarService";
 import SubjectDashboardProfileTab from "../../../src/views/individual/SubjectDashboardProfileTab";
+import SubjectDashboardProgramsTab from "../../../src/views/program/SubjectDashboardProgramsTab";
+import IndividualService from "../../../src/service/IndividualService";
+import ProgramService from "../../../src/service/program/ProgramService";
+import EncounterService from "../../../src/service/EncounterService";
+import ProgramEncounterService from "../../../src/service/program/ProgramEncounterService";
+import FormShareService from "../../../src/service/FormShareService";
 
 const MESSAGE = "consentBannerWithdrawn";
 const WITHDRAWN = ConsentStatus.statuses.Withdrawn;
@@ -210,5 +216,97 @@ describe("editing or removing a household member", () => {
             SubjectDashboardProfileTab.prototype[handler].call(tab({[group.uuid]: GIVEN, [person.uuid]: GIVEN}), membership);
             opened();
         });
+    });
+});
+
+describe("a chain of forms after a save (#2288)", () => {
+    const servicesWith = (view) => {
+        const extra = new Map([
+            [IndividualService, {findByUUID: (uuid) => (uuid === person.uuid ? Object.assign(Individual.createEmptyInstance(), {uuid}) : null)}],
+            [ProgramService, {allPrograms: () => [{uuid: "prog", name: "Mother"}]}],
+            [ProgramEnrolmentService, {findByUUID: () => enrolment, existsByUuid: () => true}],
+            [EncounterService, {findDueEncounter: () => null}],
+            [ProgramEncounterService, {findDueEncounter: () => null}],
+            [FormShareService, {shareSubjectForm: jest.fn()}],
+        ]);
+        const base = view.context.getService;
+        view.context = {getService: (k) => (extra.has(k) ? extra.get(k) : base(k))};
+        return view;
+    };
+    const chainOf = (type, parameters) => {
+        const next = new WorkItem("next", type, parameters);
+        return {
+            currentWorkItem: new WorkItem("now", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"}),
+            workLists: {},
+            moveToNextWorkItem: () => next,
+            peekNextWorkItem: () => null,
+        };
+    };
+    const runChain = (view, state) => CHSNavigator.performNextWorkItemFromRecommendationsView(view, state, view.context);
+    const stoppedAndPoppedBack = () => {
+        expect(TypedTransition.transitions).toEqual([{resetStack: []}]);
+        expect(ToastAndroid.show).toHaveBeenCalledWith(MESSAGE, ToastAndroid.LONG);
+    };
+
+    it("a chain's next enrolment for a withdrawn person stops and pops back", () => {
+        runChain(servicesWith(withdrawnView()), chainOf(WorkItem.type.PROGRAM_ENROLMENT, {subjectUUID: person.uuid, programName: "Mother"}));
+        stoppedAndPoppedBack();
+    });
+
+    it("a chain's next enrolment for a person whose consent is given opens the enrolment", () => {
+        runChain(servicesWith(givenView()), chainOf(WorkItem.type.PROGRAM_ENROLMENT, {subjectUUID: person.uuid, programName: "Mother"}));
+        expect(TypedTransition.transitions[0].resetStack.length).toBe(2);
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
+    });
+
+    it("a chain's next visit for a withdrawn household member stops", () => {
+        runChain(servicesWith(withdrawnView()), chainOf(WorkItem.type.ENCOUNTER, {subjectUUID: person.uuid, encounterType: "Home visit"}));
+        stoppedAndPoppedBack();
+    });
+
+    it("a programme visit a rule queued with no person named is refused through its enrolment", () => {
+        runChain(servicesWith(withdrawnView()), chainOf(WorkItem.type.PROGRAM_ENCOUNTER, {programEnrolmentUUID: enrolment.uuid, encounterType: "ANC"}));
+        stoppedAndPoppedBack();
+    });
+
+    it("a chain's edit of a withdrawn person's registration stops", () => {
+        runChain(servicesWith(withdrawnView()), chainOf(WorkItem.type.REGISTRATION, {uuid: person.uuid, subjectTypeName: "Person"}));
+        stoppedAndPoppedBack();
+    });
+
+    it("a SHARE item still runs", () => {
+        const view = servicesWith(withdrawnView());
+        runChain(view, chainOf(WorkItem.type.SHARE, {subjectUUID: person.uuid, format: "pdf"}));
+        expect(TypedTransition.transitions).toEqual([{resetStack: []}]);
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
+        expect(view.consentService.findByUUID).not.toHaveBeenCalled();
+    });
+});
+
+describe("undo exit (#2288)", () => {
+    const tab = (statuses) => {
+        const {context} = fakeView(statuses);
+        const base = context.getService;
+        context.getService = (k) => (k === ProgramEnrolmentService ? {getAllNonExitedEnrolmentsForSubject: () => []} : base(k));
+        const view = Object.assign(Object.create(SubjectDashboardProgramsTab.prototype), {context, dispatchAction: jest.fn()});
+        Object.defineProperty(view, "state", {value: {enrolment: {...enrolment, program: {uuid: "prog", displayName: "Mother", allowMultipleEnrolments: false}}}});
+        Object.defineProperty(view, "I18n", {value: {t: (k) => k}});
+        return view;
+    };
+    beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
+    afterEach(() => Alert.alert.mockRestore());
+
+    it("undo exit on a withdrawn person shows the refusal and saves nothing", () => {
+        const view = tab({[person.uuid]: WITHDRAWN});
+        SubjectDashboardProgramsTab.prototype.joinProgram.call(view);
+        expect(ToastAndroid.show).toHaveBeenCalledWith(MESSAGE, ToastAndroid.LONG);
+        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(view.dispatchAction).not.toHaveBeenCalled();
+    });
+
+    it("undo exit asks as today for a person whose consent is given", () => {
+        SubjectDashboardProgramsTab.prototype.joinProgram.call(tab({[person.uuid]: GIVEN}));
+        expect(Alert.alert).toHaveBeenCalled();
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
     });
 });
