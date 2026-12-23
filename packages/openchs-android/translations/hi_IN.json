@@ -576,6 +576,9 @@
     "consentBannerWithdrawn": "{{date}} को सहमति वापस ली गई। {{name}} के लिए नए फ़ॉर्म और बदलाव दर्ज नहीं किए जा सकते। पहले से दर्ज जानकारी संस्था की हटाने की प्रक्रिया तक रखी जाती है।",
     "consentDateBeforeLatestRecord": "तारीख {{date}} या उसके बाद की होनी चाहिए, जो पिछली सहमति या वापसी की तारीख है।",
     "consentNotTakenOnSave": "सहमति नहीं ली गई। पंजीकरण फिर से शुरू करें।",
-    "registrationNotSaved": "पंजीकरण सेव नहीं हो सका। कृपया फिर से कोशिश करें।"
+    "registrationNotSaved": "पंजीकरण सेव नहीं हो सका। कृपया फिर से कोशिश करें।",
+    "consentChangeExitTitle": "सहमति बदलना बंद करें?",
+    "consentChangeExitMessage": "पंजीकरण और उसकी पहले वाली सहमति बनी रहेगी।",
+    "consentExitButton": "डेटा दर्ज करना बंद करें"
   }
 }

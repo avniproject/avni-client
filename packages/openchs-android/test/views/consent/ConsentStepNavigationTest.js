@@ -128,6 +128,12 @@ describe("a blocked minor", () => {
         ConsentSignerView.prototype.onBlockedExit.call(view);
         leftTheStep(view);
     });
+
+    it("offers a way out named as an action, not a question", () => {
+        const view = fakeView({blockedMessageKey: "consentParentOptionOff"});
+        const button = ConsentSignerView.prototype.renderBlocked.call(view).props.children[1];
+        expect(button.props.children).toBe("consentExitButton");
+    });
 });
 
 describe("changing the consent from the registration", () => {
@@ -138,6 +144,17 @@ describe("changing the consent from the registration", () => {
         pressYes();
         leftTheStep(view, kept);
         expect(TypedTransition.calls.find((c) => c.resetStack).pushed).toEqual([]);
+    });
+
+    it("asking before leaving says the registration and its consent are kept", () => {
+        const view = fakeView({mode: "change", originalDraft: {observations: []}});
+        [ConsentSignerView, ConsentFormView, ConsentConfirmView].forEach((View) => {
+            Alert.alert.mockClear();
+            View.prototype.onHeaderBack.call(view);
+            expect(Alert.alert.mock.calls[0].slice(0, 2)).toEqual(["consentChangeExitTitle", "consentChangeExitMessage"]);
+            View.prototype.onHardwareBackPress.call(view);
+            expect(Alert.alert.mock.calls[1].slice(0, 2)).toEqual(["consentChangeExitTitle", "consentChangeExitMessage"]);
+        });
     });
 
     it("Home ends the registration too, so the files the registration held go when nothing else keeps them", () => {

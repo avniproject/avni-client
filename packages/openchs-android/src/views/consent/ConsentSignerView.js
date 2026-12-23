@@ -105,7 +105,7 @@ class ConsentSignerView extends ConsentStepScreen {
             <View style={{marginVertical: 24}}>
                 <Text style={{fontSize: Fonts.Medium, color: Colors.ValidationError}}>{this.I18n.t(this.state.blockedMessageKey)}</Text>
                 <Button style={{marginTop: 24, backgroundColor: Colors.ActionButtonColor}} onPress={() => this.onBlockedExit()}>
-                    {this.I18n.t("consentExitTitle")}
+                    {this.I18n.t("consentExitButton")}
                 </Button>
             </View>
         );

@@ -153,5 +153,8 @@
   "consentBannerWithdrawn": "Consent withdrawn on {{date}}. New forms and edits can't be recorded for {{name}}. Information already recorded is kept until the organisation's deletion process.",
   "consentDateBeforeLatestRecord": "The date must be on or after {{date}}, the date of the latest consent or withdrawal.",
   "consentNotTakenOnSave": "Consent was not taken. Start the registration again.",
-  "registrationNotSaved": "The registration could not be saved. Please try again."
+  "registrationNotSaved": "The registration could not be saved. Please try again.",
+  "consentChangeExitTitle": "Stop changing the consent?",
+  "consentChangeExitMessage": "The registration and the consent it had are kept.",
+  "consentExitButton": "Exit data capture"
 }

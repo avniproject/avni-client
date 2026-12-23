@@ -32,6 +32,8 @@ export const CONSENT_STEP_KEYS = [
     "consentBannerWithdrawn", "consentDateBeforeLatestRecord",
     // A save refused for want of a consent.
     "consentNotTakenOnSave",
+    // Leaving a change of consent, and the blocked page's way out.
+    "consentChangeExitTitle", "consentChangeExitMessage", "consentExitButton",
 ];
 
 // The values each filled-in message needs, in every language.

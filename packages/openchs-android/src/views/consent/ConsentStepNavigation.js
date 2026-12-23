@@ -43,9 +43,12 @@ export function leaveConsentStep(view) {
     TypedTransition.from(view).resetStack(CONSENT_SCREENS);
 }
 
-// "Exit data capture?" before leaving, from Does not agree, header back and hardware back alike.
+// "Exit data capture?" before leaving, from Does not agree, header back and hardware back alike. Leaving a change of
+// consent goes back to the registration, which keeps everything and the consent it had, and the question says so.
 export function confirmLeaveConsentStep(view) {
-    AvniAlert(view.I18n.t("consentExitTitle"), view.I18n.t("consentExitMessage"), () => leaveConsentStep(view), view.I18n, true);
+    const changing = _.get(view, "state.mode") === CONSENT_MODE.change;
+    const [title, message] = changing ? ["consentChangeExitTitle", "consentChangeExitMessage"] : ["consentExitTitle", "consentExitMessage"];
+    AvniAlert(view.I18n.t(title), view.I18n.t(message), () => leaveConsentStep(view), view.I18n, true);
 }
 
 // The consent screens are replaced by the register view in one move, so no later resetStack leaves them behind.
