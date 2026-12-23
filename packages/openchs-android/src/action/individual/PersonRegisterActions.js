@@ -64,7 +64,9 @@ export class PersonRegisterActions {
         }
 
         const newState = IndividualRegistrationState.createLoadState(form, state.genders, individual, action.workLists, minLevelTypeUUIDs, saveDrafts, groupAffiliationState, isNewEntity, group);
-        if (action.isDraftEntity) newState.consentDraft = PersonRegisterActions.getDraftConsent(action.individualUUID, context);
+        // The consent step (#2285) hands its consent over; otherwise a resumed draft's own, when it can be resumed.
+        if (!_.isNil(action.consentDraft)) newState.consentDraft = action.consentDraft;
+        else if (action.isDraftEntity) newState.consentDraft = PersonRegisterActions.getDraftConsent(action.individualUUID, context);
         PersonRegisterActions.setAgeState(newState);
 
         // Defer the wizard fast-forward chain past any in-flight slide animation, so its post-render async work

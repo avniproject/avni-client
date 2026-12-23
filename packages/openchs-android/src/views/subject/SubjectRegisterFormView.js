@@ -23,6 +23,7 @@ import UserInfoService from "../../service/UserInfoService";
 import Timer from "../common/Timer";
 import BackgroundTimer from "react-native-background-timer";
 import {WorkItem} from 'avni-models';
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 
 @Path('/SubjectRegisterFormView')
 class SubjectRegisterFormView extends AbstractComponent {
@@ -93,7 +94,10 @@ class SubjectRegisterFormView extends AbstractComponent {
     }
 
     onAppHeaderBack(saveDraftOn) {
-        const onYesPress = () => CHSNavigator.navigateToFirstPage(this, [SubjectRegisterView, SubjectRegisterFormView]);
+        const onYesPress = () => {
+            discardConsentEvidenceIfUnkept(this, this.state.subject);
+            CHSNavigator.navigateToFirstPage(this, [SubjectRegisterView, SubjectRegisterFormView]);
+        };
         AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n);
     }
 

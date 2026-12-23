@@ -70,3 +70,74 @@ describe("the registration screens hand the consent to the save", () => {
         expect(registerCalls(read("RuleEvaluationService.js"))).toEqual([".register(individual, nextScheduledVisits)"]);
     });
 });
+
+describe("the registration opens with the consent just taken (#2285)", () => {
+    const {InteractionManager} = require("react-native");
+    const {SubjectType, WorkItem, WorkList, WorkLists, Individual} = require("openchs-models");
+    const FormMappingService = require("../../../src/service/FormMappingService").default;
+    const IdentifierAssignmentService = require("../../../src/service/IdentifierAssignmentService").default;
+    const GroupSubjectService = require("../../../src/service/GroupSubjectService").default;
+    const OrganisationConfigService = require("../../../src/service/OrganisationConfigService").default;
+    const DraftConfigService = require("../../../src/service/DraftConfigService").default;
+    const EntityService = require("../../../src/service/EntityService").default;
+    const ConsentService = require("../../../src/service/consent/ConsentService").default;
+
+    const handed = {publishedNoticeUuid: "n-1", noticeLanguage: "en", signer: "SELF", observations: []};
+    const resumed = {publishedNoticeUuid: "n-0", noticeLanguage: "en", signer: "SELF", observations: []};
+    const st = () => {
+        const subjectType = SubjectType.create("Person", false, false, SubjectType.types.Person);
+        subjectType.uuid = "st-1";
+        return subjectType;
+    };
+    const form = {numberOfPages: 1, nonVoidedFormElementGroups: () => [], getFormElementGroups: () => []};
+    const loadContext = ({resumes = resumed} = {}) => {
+        const draftSubject = {constructIndividual: () => { const p = Individual.createEmptySubjectInstance(); p.subjectType = st(); return p; }, totalMembers: 1};
+        const consentService = {consentDraftForResume: jest.fn(() => resumes)};
+        const services = new Map([
+            [IndividualService, {findByUUID: jest.fn()}],
+            [DraftSubjectService, {findByUUID: jest.fn(() => draftSubject)}],
+            [FormMappingService, {findRegistrationForm: () => form}],
+            [IdentifierAssignmentService, {populateIdentifiers: jest.fn()}],
+            [GroupSubjectService, {populateGroups: jest.fn()}],
+            [OrganisationConfigService, {getCustomRegistrationLocationsForSubjectType: () => null}],
+            [DraftConfigService, {shouldSaveDraft: () => true, isDraftEnabled: () => true}],
+            [EntityService, {findByKey: () => st(), getAll: () => []}],
+            [ConsentService, consentService],
+        ]);
+        return {consentService, get: (k) => services.get(k)};
+    };
+    const workLists = () => new WorkLists(new WorkList("w", [new WorkItem("1", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"})]));
+    const loadPerson = (action, context) => PersonRegisterActions.onLoad(PersonRegisterActions.getInitialState(context), {workLists: workLists(), ...action}, context);
+    const loadSubject = (action, context) => SubjectRegisterActions.onLoad(SubjectRegisterActions.getInitialState(context), {workLists: workLists(), ...action}, context);
+
+    beforeEach(() => jest.spyOn(InteractionManager, "runAfterInteractions").mockImplementation(() => {}));
+    afterEach(() => InteractionManager.runAfterInteractions.mockRestore());
+
+    it("a new person's and a new subject's registration load the consent they were handed", () => {
+        expect(loadPerson({consentDraft: handed}, loadContext()).consentDraft).toBe(handed);
+        expect(loadSubject({consentDraft: handed}, loadContext()).consentDraft).toBe(handed);
+    });
+
+    it("a consent handed over wins over the null a resumed draft gives when its consent cannot be resumed", () => {
+        const person = loadContext({resumes: null});
+        expect(loadPerson({isDraftEntity: true, individualUUID: "d-1", consentDraft: handed}, person).consentDraft).toBe(handed);
+        const subject = loadContext({resumes: null});
+        expect(loadSubject({isDraftEntity: true, subjectUUID: "d-1", consentDraft: handed}, subject).consentDraft).toBe(handed);
+    });
+
+    it("a resumed draft with no consent handed over keeps its own", () => {
+        expect(loadPerson({isDraftEntity: true, individualUUID: "d-1"}, loadContext()).consentDraft).toBe(resumed);
+        expect(loadSubject({isDraftEntity: true, subjectUUID: "d-1"}, loadContext()).consentDraft).toBe(resumed);
+    });
+
+    it("a new registration with nothing handed over has no consent", () => {
+        expect(loadPerson({}, loadContext()).consentDraft).toBeNull();
+        expect(loadSubject({}, loadContext()).consentDraft).toBeNull();
+    });
+
+    it("both register views pass the consent from their route to the load", () => {
+        const read = (file) => fs.readFileSync(path.join(__dirname, "../../../src/views", file), "utf8");
+        expect(read("individual/PersonRegisterView.js")).toMatch(/consentDraft: params\.consentDraft/);
+        expect(read("subject/SubjectRegisterView.js")).toMatch(/consentDraft: params\.consentDraft/);
+    });
+});

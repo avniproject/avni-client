@@ -60,7 +60,9 @@ export class SubjectRegisterActions {
             group = context.get(IndividualService).findByUUID(action.groupSubjectUUID);
         }
 
-        const consentDraft = action.isDraftEntity ? SubjectRegisterActions.getDraftConsent(action.subjectUUID, context) : null;
+        // The consent step (#2285) hands its consent over; otherwise a resumed draft's own, when it can be resumed.
+        const consentDraft = !_.isNil(action.consentDraft) ? action.consentDraft
+            : (action.isDraftEntity ? SubjectRegisterActions.getDraftConsent(action.subjectUUID, context) : null);
         if (_.isNil(firstGroupWithAtLeastOneVisibleElement)) {
             const emptyFormState = SubjectRegistrationState.createOnLoadForEmptyForm(subject, form, isNewEntity, action.workLists, minLevelTypeUUIDs, isSaveDraftOn, groupAffiliationState, group);
             emptyFormState.consentDraft = consentDraft;

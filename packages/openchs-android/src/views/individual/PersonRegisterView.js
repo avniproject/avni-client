@@ -30,6 +30,8 @@ import SingleSelectMediaFormElement from "../form/formElement/SingleSelectMediaF
 import StaticFormElement from "../viewmodel/StaticFormElement";
 import EntityService from "../../service/EntityService";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
+import TypedTransition from "../../framework/routing/TypedTransition";
 
 @Path('/personRegister')
 class PersonRegisterView extends AbstractComponent {
@@ -97,6 +99,7 @@ class PersonRegisterView extends AbstractComponent {
                 isDraftEntity: params.isDraftEntity,
                 pageNumber: params.pageNumber,
                 taskUuid: params.taskUuid,
+                consentDraft: params.consentDraft,
                 onCompletion: (newState) => {
                     this.dispatchAction(Actions.USE_THIS_STATE, {state: newState});
                 }
@@ -118,8 +121,18 @@ class PersonRegisterView extends AbstractComponent {
         return SubjectRegisterView.canLoad(args, parent);
     }
 
+    // Hardware back still just goes back; a consent nothing keeps loses its files on the way (#2285).
+    onHardwareBackPress() {
+        discardConsentEvidenceIfUnkept(this, this.state.individual);
+        TypedTransition.from(this).goBack();
+        return true;
+    }
+
     onAppHeaderBack(saveDraftOn) {
-        const onYesPress = () => CHSNavigator.navigateToFirstPage(this, [PersonRegisterView]);
+        const onYesPress = () => {
+            discardConsentEvidenceIfUnkept(this, this.state.individual);
+            CHSNavigator.navigateToFirstPage(this, [PersonRegisterView]);
+        };
         AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n);
     }
 
