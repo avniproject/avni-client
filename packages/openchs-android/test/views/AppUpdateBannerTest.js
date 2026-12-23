@@ -18,7 +18,8 @@ jest.mock('react-native-file-viewer', () => ({}));
 import React from "react";
 import {StyleSheet, Text, TouchableOpacity} from "react-native";
 import TestRenderer, {act} from "react-test-renderer";
-import {AppUpdateStrip, APP_UPDATE_BANNER_HEIGHT, showAppUpdateBanner} from "../../src/views/AppUpdateBanner";
+import ServiceContext from "../../src/framework/context/ServiceContext";
+import AppUpdateBanner, {AppUpdateStrip, APP_UPDATE_BANNER_HEIGHT, showAppUpdateBanner} from "../../src/views/AppUpdateBanner";
 
 const I18n = {t: (key) => key};
 
@@ -92,5 +93,18 @@ describe("where the strip shows", () => {
 
     it("does not show without an update", () => {
         expect(showAppUpdateBanner({...tabs, home: true, appUpdateState: 'none', showGuide: false})).toBe(false);
+    });
+});
+
+describe("AppUpdateBanner on mount", () => {
+    it("tells the update service the strip is on screen", () => {
+        const appUpdateService = {logShown: jest.fn(), update: jest.fn(), restart: jest.fn(), getI18n: () => I18n};
+        const store = {subscribe: jest.fn(() => jest.fn()), getState: () => ({})};
+        const context = {getService: () => appUpdateService, getStore: () => store, getDB: jest.fn()};
+        act(() => {
+            TestRenderer.create(
+                <ServiceContext.Provider value={context}><AppUpdateBanner appUpdateState="available"/></ServiceContext.Provider>);
+        });
+        expect(appUpdateService.logShown).toHaveBeenCalledTimes(1);
     });
 });

@@ -17,6 +17,8 @@ export const AppUpdateStates = {
 };
 
 export const CHECK_INTERVAL_MS = 30 * 60 * 1000;
+// A download that shows no progress for this long gives the Update button back.
+export const STALL_TIMEOUT_MS = 10 * 60 * 1000;
 
 // Play's constants: UpdateAvailability and InstallStatus.
 const UPDATE_AVAILABLE = 2;
@@ -47,6 +49,9 @@ class AppUpdateService extends BaseService {
         this.flexibleAllowed = false;
         this.lastCheckedAt = null;
         this.shownLogged = false;
+        this.downloadedLogged = false;
+        this.stallTimer = null;
+        this.published = false;
     }
 
     init() {
@@ -75,7 +80,11 @@ class AppUpdateService extends BaseService {
             const info = await native.checkForUpdate();
             this.flexibleAllowed = !!(info && info.flexibleAllowed);
             const {state, progress} = mapInfo(info);
-            this._setState(state, progress);
+            // The same download, no further on than at the last check, has stalled: offer Update again.
+            const stalled = state === AppUpdateStates.downloading && this.state === AppUpdateStates.downloading
+                && this._percent(progress) === this._percent(this.progress);
+            if (stalled) this._setState(AppUpdateStates.available, null);
+            else this._setState(state, progress);
         } catch (e) {
             General.logDebug('AppUpdateService', `Update check failed: ${e && e.message}`);
             this._setState(AppUpdateStates.none, null);
@@ -85,6 +94,8 @@ class AppUpdateService extends BaseService {
     async update() {
         const native = this._native();
         if (!native) return;
+        // Only an offered update can be started; anything else (not from Play, nothing newer) shows no button.
+        if (this.state !== AppUpdateStates.available) return;
         this._log(firebaseEvents.APP_UPDATE_TAPPED);
         try {
             if (!this.flexibleAllowed) {
@@ -111,14 +122,21 @@ class AppUpdateService extends BaseService {
     async restart() {
         const native = this._native();
         if (!native) return false;
-        if (this.getService('syncService').syncLock) return false;
+        // Held through completeUpdate, so a background sync cannot start between the check and the restart.
+        const syncService = this.getService('syncService');
+        const lockId = syncService.acquireLock();
+        if (!lockId) return false;
         this._log(firebaseEvents.APP_UPDATE_RESTART);
         try {
             const completed = await native.completeUpdate();
-            if (!completed) await this.check({force: true});
+            if (!completed) {
+                syncService.releaseLock(lockId);
+                await this.check({force: true});
+            }
             return true;
         } catch (e) {
             General.logDebug('AppUpdateService', `Restart failed: ${e && e.message}`);
+            syncService.releaseLock(lockId);
             return true;
         }
     }
@@ -131,7 +149,6 @@ class AppUpdateService extends BaseService {
                 this._setState(AppUpdateStates.downloading, progressOf(event.bytesDownloaded, event.totalBytes));
                 break;
             case 'DOWNLOADED':
-                if (this.state !== AppUpdateStates.downloaded) this._log(firebaseEvents.APP_UPDATE_DOWNLOADED);
                 this._setState(AppUpdateStates.downloaded, null);
                 break;
             case 'FAILED':
@@ -146,18 +163,44 @@ class AppUpdateService extends BaseService {
         }
     }
 
+    _percent(progress) {
+        return _.isNil(progress) ? null : Math.floor(progress * 100);
+    }
+
+    // Publishes only when the state or the whole percent changes: a download event arrives many times a second,
+    // and each publish re-renders the landing view, which may sit under an open form.
     _setState(state, progress) {
+        const changed = !this.published || state !== this.state || this._percent(progress) !== this._percent(this.progress);
         this.state = state;
         this.progress = progress;
-        if (state !== AppUpdateStates.none && !this.shownLogged) {
-            this.shownLogged = true;
-            this._log(firebaseEvents.APP_UPDATE_SHOWN);
+        if (state === AppUpdateStates.downloaded && !this.downloadedLogged) {
+            this.downloadedLogged = true;
+            this._log(firebaseEvents.APP_UPDATE_DOWNLOADED);
         }
-        this._publish();
+        if (changed) this._watchForStall();
+        if (changed) this._publish();
+    }
+
+    _watchForStall() {
+        if (this.stallTimer) clearTimeout(this.stallTimer);
+        this.stallTimer = null;
+        if (this.state !== AppUpdateStates.downloading) return;
+        this.stallTimer = setTimeout(() => {
+            this.stallTimer = null;
+            if (this.state === AppUpdateStates.downloading) this._setState(AppUpdateStates.available, null);
+        }, STALL_TIMEOUT_MS);
+    }
+
+    // Called by the strip when it is on screen; once per session, and only while there is something to show.
+    logShown() {
+        if (this.shownLogged || this.state === AppUpdateStates.none) return;
+        this.shownLogged = true;
+        this._log(firebaseEvents.APP_UPDATE_SHOWN);
     }
 
     _publish() {
         if (!this.reduxStore) return;
+        this.published = true;
         try {
             this.dispatchAction(LandingViewActionsNames.ON_APP_UPDATE_STATE_CHANGE, {
                 appUpdateState: this.state,

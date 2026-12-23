@@ -89,6 +89,11 @@ class AppUpdateBanner extends AbstractComponent {
         });
     }
 
+    // Mounted only where the strip shows, so this is the moment it is actually visible.
+    onViewDidMount() {
+        this.getService("appUpdateService").logShown();
+    }
+
     componentWillUnmount() {
         if (this.unsubscribeSync) this.unsubscribeSync();
         super.componentWillUnmount();

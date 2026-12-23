@@ -56,7 +56,17 @@ const AVAILABLE = {updateAvailability: 2, installStatus: 0, flexibleAllowed: tru
 const NOT_AVAILABLE = {updateAvailability: 1, installStatus: 0, flexibleAllowed: false, bytesDownloaded: 0, totalBytes: 0};
 
 const makeService = (syncLock) => {
-    const syncService = {syncLock};
+    const syncService = {
+        syncLock,
+        acquireLock: jest.fn(() => {
+            if (syncService.syncLock) return undefined;
+            syncService.syncLock = 'update-lock';
+            return syncService.syncLock;
+        }),
+        releaseLock: jest.fn((id) => {
+            if (syncService.syncLock === id) syncService.syncLock = undefined;
+        }),
+    };
     const service = new AppUpdateService(null, {getService: () => syncService});
     const dispatched = [];
     service.setReduxStore({dispatch: (action) => dispatched.push(action)});
@@ -68,7 +78,9 @@ const lastState = (dispatched) => {
     return updates.length ? updates[updates.length - 1].appUpdateState : undefined;
 };
 
+// The stall timer must never run for real: it would keep the test process open for ten minutes.
 beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     mockAppStateListeners.length = 0;
     native.checkForUpdate.mockResolvedValue(NOT_AVAILABLE);
@@ -124,13 +136,11 @@ describe('check', () => {
         errorSpy.mockRestore();
     });
 
-    it('logs the shown event once per session when an update is offered', async () => {
+    it('moves to available when an update is offered', async () => {
         native.checkForUpdate.mockResolvedValue(AVAILABLE);
         const {service, dispatched} = makeService();
         await service.check({force: true});
-        await service.check({force: true});
         expect(lastState(dispatched)).toBe(AppUpdateStates.available);
-        expect(logEvent.mock.calls.filter(([name]) => name === 'app_update_shown')).toHaveLength(1);
     });
 
     it('makes one native call for two checks from the app coming back within 30 minutes', async () => {
@@ -235,5 +245,124 @@ describe('restart', () => {
         const {service} = makeService(undefined);
         await service.restart();
         expect(native.checkForUpdate).toHaveBeenCalledTimes(1);
+    });
+});
+
+const updates = (dispatched) => dispatched.filter((a) => a.type === LandingViewActionsNames.ON_APP_UPDATE_STATE_CHANGE);
+
+describe('a phone that is not on Play', () => {
+    it('shows nothing and never opens the Play page when the native side says no update', async () => {
+        native.checkForUpdate.mockResolvedValue({...NOT_AVAILABLE, flexibleAllowed: false});
+        const {service, dispatched} = makeService();
+        await service.check();
+        await service.update();
+        expect(lastState(dispatched)).toBe(AppUpdateStates.none);
+        expect(native.openStoreListing).not.toHaveBeenCalled();
+        expect(native.startFlexibleUpdate).not.toHaveBeenCalled();
+    });
+});
+
+describe('progress publishing', () => {
+    it('publishes once for three downloading events inside the same whole percent', () => {
+        const {service, dispatched} = makeService();
+        service.init();
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 1000, totalBytes: 100000});
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 1100, totalBytes: 100000});
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 1200, totalBytes: 100000});
+        expect(updates(dispatched)).toHaveLength(1);
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 2100, totalBytes: 100000});
+        expect(updates(dispatched)).toHaveLength(2);
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADED', bytesDownloaded: 100000, totalBytes: 100000});
+        expect(updates(dispatched)).toHaveLength(3);
+    });
+});
+
+describe('restart and the sync lock', () => {
+    it('holds the lock while the update completes, so a background sync cannot start', async () => {
+        let resolveComplete;
+        native.completeUpdate.mockReturnValue(new Promise((r) => { resolveComplete = r; }));
+        const {service, syncService} = makeService(undefined);
+        const pending = service.restart();
+        expect(syncService.acquireLock).toHaveBeenCalledTimes(1);
+        expect(syncService.acquireLock()).toBeUndefined();
+        resolveComplete(true);
+        expect(await pending).toBe(true);
+    });
+
+    it('releases the lock when completing the update fails', async () => {
+        native.completeUpdate.mockRejectedValue(new Error('no'));
+        const {service, syncService} = makeService(undefined);
+        await service.restart();
+        expect(syncService.syncLock).toBeUndefined();
+    });
+
+    it('releases the lock when Play refuses to install', async () => {
+        native.completeUpdate.mockResolvedValue(false);
+        const {service, syncService} = makeService(undefined);
+        await service.restart();
+        expect(syncService.syncLock).toBeUndefined();
+    });
+});
+
+describe('a download that never moves', () => {
+    it('puts the Update button back when no progress arrives within 10 minutes', () => {
+        const {service, dispatched} = makeService();
+        service.init();
+        service.flexibleAllowed = true;
+        mockDeviceListeners.AppUpdateStatus({status: 'PENDING', bytesDownloaded: 0, totalBytes: 0});
+        expect(lastState(dispatched)).toBe(AppUpdateStates.downloading);
+        jest.advanceTimersByTime(10 * 60 * 1000 + 1);
+        expect(lastState(dispatched)).toBe(AppUpdateStates.available);
+    });
+
+    it('does not put it back while progress keeps arriving', () => {
+        const {service, dispatched} = makeService();
+        service.init();
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 1, totalBytes: 100});
+        jest.advanceTimersByTime(9 * 60 * 1000);
+        mockDeviceListeners.AppUpdateStatus({status: 'DOWNLOADING', bytesDownloaded: 2, totalBytes: 100});
+        jest.advanceTimersByTime(9 * 60 * 1000);
+        expect(lastState(dispatched)).toBe(AppUpdateStates.downloading);
+    });
+
+    it('puts the Update button back when a re-check shows the same stalled progress', async () => {
+        native.checkForUpdate.mockResolvedValue({updateAvailability: 3, installStatus: 1, flexibleAllowed: true, bytesDownloaded: 0, totalBytes: 0});
+        const {service, dispatched} = makeService();
+        await service.check({force: true});
+        expect(lastState(dispatched)).toBe(AppUpdateStates.downloading);
+        await service.check({force: true});
+        expect(lastState(dispatched)).toBe(AppUpdateStates.available);
+    });
+});
+
+describe('analytics', () => {
+    it('does not log shown just because an update is offered', async () => {
+        native.checkForUpdate.mockResolvedValue(AVAILABLE);
+        const {service} = makeService();
+        await service.check({force: true});
+        expect(logEvent.mock.calls.filter(([name]) => name === 'app_update_shown')).toHaveLength(0);
+    });
+
+    it('logs shown once per session when the strip reports it is visible', async () => {
+        native.checkForUpdate.mockResolvedValue(AVAILABLE);
+        const {service} = makeService();
+        await service.check({force: true});
+        service.logShown();
+        service.logShown();
+        expect(logEvent.mock.calls.filter(([name]) => name === 'app_update_shown')).toHaveLength(1);
+    });
+
+    it('does not log shown when there is no update', () => {
+        const {service} = makeService();
+        service.logShown();
+        expect(logEvent).not.toHaveBeenCalled();
+    });
+
+    it('logs download finished once when a check maps straight to downloaded', async () => {
+        native.checkForUpdate.mockResolvedValue({updateAvailability: 3, installStatus: 11, flexibleAllowed: true, bytesDownloaded: 10, totalBytes: 10});
+        const {service} = makeService();
+        await service.check({force: true});
+        await service.check({force: true});
+        expect(logEvent.mock.calls.filter(([name]) => name === 'app_update_downloaded')).toHaveLength(1);
     });
 });
