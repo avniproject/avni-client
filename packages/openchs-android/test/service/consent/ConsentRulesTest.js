@@ -103,3 +103,22 @@ describe("ConsentRules", () => {
         expect(isMinorSelfSigner({dateOfBirth: null, getAgeInYears: () => 0}, {signer: SIGNER.self, consentDate: new Date()})).toBe(false);
     });
 });
+
+describe("Change consent after the age recheck", () => {
+    const {offersChangeConsent, validateSignerAge} = require("../../../src/service/consent/ConsentRules");
+    const child = {dateOfBirth: new Date("2015-01-01"), getAgeInYears: () => 11};
+    const selfSigned = {signer: SIGNER.self, consentDate: new Date("2026-12-23")};
+
+    it("is offered when a parent or guardian may consent", () => {
+        expect(offersChangeConsent(validateSignerAge(child, selfSigned, {minor: true}))).toBe(true);
+    });
+
+    it("is hidden when the parent option is off, since no change of who consents can pass", () => {
+        expect(offersChangeConsent(validateSignerAge(child, selfSigned, {minor: false}))).toBe(false);
+    });
+
+    it("the registration page shows the button only when it is offered", () => {
+        const source = require("fs").readFileSync(require("path").join(__dirname, "../../../src/views/individual/PersonRegisterView.js"), "utf8");
+        expect(source).toMatch(/\{offersChangeConsent\(result\) &&\s*<Button[\s\S]*?onPress=\{\(\) => this\.onChangeConsent\(\)\}/);
+    });
+});

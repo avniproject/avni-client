@@ -32,7 +32,7 @@ import EntityService from "../../service/EntityService";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
 import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 import {openConsentChange} from "../consent/ConsentStepNavigation";
-import {CONSENT_KEYS} from "../../service/consent/ConsentRules";
+import {CONSENT_KEYS, offersChangeConsent} from "../../service/consent/ConsentRules";
 import {Button} from "native-base";
 import Colors from "../primitives/Colors";
 import TypedTransition from "../../framework/routing/TypedTransition";
@@ -143,8 +143,9 @@ class PersonRegisterView extends AbstractComponent {
         return (
             <React.Fragment>
                 <ValidationErrorMessage validationResult={result}/>
-                <Button style={{marginTop: 8, alignSelf: "flex-start", backgroundColor: Colors.ActionButtonColor}}
-                        onPress={() => this.onChangeConsent()}>{this.I18n.t("consentChange")}</Button>
+                {offersChangeConsent(result) &&
+                    <Button style={{marginTop: 8, alignSelf: "flex-start", backgroundColor: Colors.ActionButtonColor}}
+                            onPress={() => this.onChangeConsent()}>{this.I18n.t("consentChange")}</Button>}
             </React.Fragment>
         );
     }

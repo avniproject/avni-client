@@ -123,3 +123,8 @@ export function validateSignerAge(person, consentDraft, options) {
     if (!isMinorSelfSigner(person, consentDraft)) return ValidationResult.successful(CONSENT_KEYS.signerAge);
     return ValidationResult.failure(CONSENT_KEYS.signerAge, options && options.minor ? MINOR_NEEDS_GUARDIAN : PARENT_OPTION_OFF);
 }
+
+// Change consent helps only when a parent or guardian may consent; with that option off no change of who consents passes.
+export function offersChangeConsent(ageResult) {
+    return !_.isNil(ageResult) && !ageResult.success && ageResult.messageKey === MINOR_NEEDS_GUARDIAN;
+}
