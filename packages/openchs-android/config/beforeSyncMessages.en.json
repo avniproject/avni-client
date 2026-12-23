@@ -75,5 +75,11 @@
   "doingNothing": "Idle",
   "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support.",
   "deleteDraftConfirmationTitle": "Delete this draft?",
-  "deleteDraftConfirmationMessage": "The answers saved in this draft will be lost. This cannot be undone."
+  "deleteDraftConfirmationMessage": "The answers saved in this draft will be lost. This cannot be undone.",
+  "appUpdateAvailable": "A new version of the app is available",
+  "appUpdateButton": "Update",
+  "appUpdateDownloading": "Downloading update…",
+  "appUpdateDownloaded": "Update downloaded",
+  "appUpdateRestart": "Restart",
+  "appUpdateWaitForSync": "Restart after sync finishes"
 }

@@ -434,6 +434,12 @@
     "guidedCaptureMisconfigured": "ಮಾರ್ಗದರ್ಶನ ಸೆಟ್-ಅಪ್‌ನಲ್ಲಿ ಸಮಸ್ಯೆ ಇದೆ. ಈ ಫೋಟೋಗೆ ಕ್ಯಾಪ್ಚರ್ ನಿಲ್ಲಿಸಲಾಗಿದೆ — ದಯವಿಟ್ಟು ನಿಮ್ಮ ಮೇಲ್ವಿಚಾರಕರಿಗೆ ತಿಳಿಸಿ.",
     "Retake": "ಮತ್ತೆ ತೆಗೆಯಿರಿ",
     "Use photo": "ಫೋಟೋ ಬಳಸಿ",
-    "Open settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ"
+    "Open settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ",
+    "appUpdateAvailable": "ಆ್ಯಪ್‌ನ ಹೊಸ ಆವೃತ್ತಿ ಲಭ್ಯವಿದೆ",
+    "appUpdateButton": "ಅಪ್‌ಡೇಟ್ ಮಾಡಿ",
+    "appUpdateDownloading": "ಅಪ್‌ಡೇಟ್ ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
+    "appUpdateDownloaded": "ಅಪ್‌ಡೇಟ್ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ",
+    "appUpdateRestart": "ಮರುಪ್ರಾರಂಭಿಸಿ",
+    "appUpdateWaitForSync": "ಸಿಂಕ್ ಮುಗಿದ ನಂತರ ಮರುಪ್ರಾರಂಭಿಸಿ"
   }
 }

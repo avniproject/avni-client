@@ -426,6 +426,12 @@
     "guidedCaptureMisconfigured": "માર્ગદર્શન સેટ-અપમાં સમસ્યા છે. આ ફોટો માટે કૅપ્ચર થોભાવ્યું છે — કૃપા કરીને તમારા સુપરવાઈઝરને જાણ કરો.",
     "Retake": "ફરીથી લો",
     "Use photo": "ફોટો વાપરો",
-    "Open settings": "સેટિંગ્સ ખોલો"
+    "Open settings": "સેટિંગ્સ ખોલો",
+    "appUpdateAvailable": "એપનું નવું વર્ઝન ઉપલબ્ધ છે",
+    "appUpdateButton": "અપડેટ કરો",
+    "appUpdateDownloading": "અપડેટ ડાઉનલોડ થઈ રહ્યું છે…",
+    "appUpdateDownloaded": "અપડેટ ડાઉનલોડ થઈ ગયું",
+    "appUpdateRestart": "ફરી શરૂ કરો",
+    "appUpdateWaitForSync": "સિંક પૂરું થયા પછી ફરી શરૂ કરો"
   }
 }

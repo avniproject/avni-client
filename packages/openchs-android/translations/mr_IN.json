@@ -423,6 +423,12 @@
     "guidedCaptureMisconfigured": "मार्गदर्शन सेट-अपमध्ये समस्या आहे. या फोटोसाठी कॅप्चर थांबवले आहे — कृपया आपल्या पर्यवेक्षकांना कळवा.",
     "Retake": "पुन्हा घ्या",
     "Use photo": "फोटो वापरा",
-    "Open settings": "सेटिंग्ज उघडा"
+    "Open settings": "सेटिंग्ज उघडा",
+    "appUpdateAvailable": "ॲपची नवीन आवृत्ती उपलब्ध आहे",
+    "appUpdateButton": "अपडेट करा",
+    "appUpdateDownloading": "अपडेट डाउनलोड होत आहे…",
+    "appUpdateDownloaded": "अपडेट डाउनलोड झाले",
+    "appUpdateRestart": "पुन्हा सुरू करा",
+    "appUpdateWaitForSync": "सिंक पूर्ण झाल्यावर पुन्हा सुरू करा"
   }
 }

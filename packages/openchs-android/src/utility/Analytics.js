@@ -130,5 +130,10 @@ export const firebaseEvents = {
     LOG_OUT: 'logout',
     FORCED_LOGIN_PROMPT: 'forced_login_prompt',
     SUMMARY_PRESSED: 'summary_pressed',
-    QUICK_FORM_EDIT: 'quick_form_edit'
+    QUICK_FORM_EDIT: 'quick_form_edit',
+    APP_UPDATE_SHOWN: 'app_update_shown',
+    APP_UPDATE_TAPPED: 'app_update_tapped',
+    APP_UPDATE_DOWNLOADED: 'app_update_downloaded',
+    APP_UPDATE_RESTART: 'app_update_restart',
+    APP_UPDATE_FAILED: 'app_update_failed'
 };
