@@ -195,6 +195,61 @@ describe("ConsentService.buildWithdrawal", () => {
     });
 });
 
+describe("ConsentService.withdrawalFieldsFor (#2287)", () => {
+    const st = subjectType(CONSENT_ON);
+    const signed = (uuid, date, signer) => {
+        const c = consent(uuid, "v1", date);
+        c.signer = signer;
+        return c;
+    };
+    const fieldsFor = (p, now) => build().service.withdrawalFieldsFor(p, now);
+
+    it("a consent the person gave themself is withdrawn at the person's request", () => {
+        const fields = fieldsFor(person(st, "2027-01-10", [signed("c1", "2027-02-01", "SELF")]));
+        expect(fields.requestedBy).toBe("PERSON");
+        expect(fields.consentUuid).toBe("c1");
+    });
+
+    it("a parent's consent for a minor is withdrawn at the parent or guardian's request", () => {
+        expect(fieldsFor(person(st, "2027-01-10", [signed("c1", "2027-02-01", "PARENT_OR_GUARDIAN_OF_MINOR")])).requestedBy).toBe("PARENT_OR_GUARDIAN");
+    });
+
+    it("a disability guardian's consent is withdrawn at the parent or guardian's request", () => {
+        expect(fieldsFor(person(st, "2027-01-10", [signed("c1", "2027-02-01", "GUARDIAN_OF_PERSON_WITH_DISABILITY")])).requestedBy).toBe("PARENT_OR_GUARDIAN");
+    });
+
+    it("a consent with no signer recorded counts as the person's own", () => {
+        const fields = fieldsFor(person(st, "2027-01-10", [signed("c1", "2027-02-01", null)]));
+        expect(fields.requestedBy).toBe("PERSON");
+        expect(fields.consentUuid).toBe("c1");
+    });
+
+    it("a direct withdrawal names no consent and is the person's own", () => {
+        const fields = fieldsFor(person(st, "2026-01-10"));
+        expect(fields.consentUuid).toBeNull();
+        expect(fields.requestedBy).toBe("PERSON");
+    });
+
+    it("names the newest consent by entered date", () => {
+        const fields = fieldsFor(person(st, "2026-01-10", [signed("c-jan", "2027-01-01", "SELF"), signed("c-mar", "2027-03-01", "PARENT_OR_GUARDIAN_OF_MINOR")]));
+        expect(fields.consentUuid).toBe("c-mar");
+        expect(fields.requestedBy).toBe("PARENT_OR_GUARDIAN");
+    });
+
+    it("names no consent when the latest record is already a withdrawal", () => {
+        const fields = fieldsFor(person(st, "2026-01-10", [signed("c1", "2027-01-01", "PARENT_OR_GUARDIAN_OF_MINOR")], [withdrawal("w1", "c1", "2027-02-01")]));
+        expect(fields.consentUuid).toBeNull();
+        expect(fields.requestedBy).toBe("PERSON");
+    });
+
+    it("is made in person to the field worker and dated now", () => {
+        const now = new Date(2026, 11, 23, 10);
+        const fields = fieldsFor(person(st, "2026-01-10"), now);
+        expect(fields.method).toBe("FIELD_WORKER");
+        expect(fields.withdrawalDate).toBe(now);
+    });
+});
+
 describe("ConsentService.discardUnsavedEvidence (#2285)", () => {
     const fs = require("react-native-fs");
     const {Concept, Observation, PrimitiveValue} = require("openchs-models");

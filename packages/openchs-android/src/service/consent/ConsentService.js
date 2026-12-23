@@ -10,8 +10,13 @@ import {ENGLISH} from "../../utility/NoticeLanguage";
 import General from "../../utility/General";
 import UpdateMode from "../../repository/UpdateMode";
 import ConsentDraft, {CONSENT_DRAFT_FIELDS} from "./ConsentDraft";
+import {SIGNER} from "./ConsentRules";
 
 const NEEDS_SYNC = "needsSync";
+
+// The values the server stores for who asked for a withdrawal and how it was made (#2287).
+export const WITHDRAWAL_REQUESTED_BY = Object.freeze({person: "PERSON", parentOrGuardian: "PARENT_OR_GUARDIAN"});
+export const WITHDRAWAL_METHOD_FIELD_WORKER = "FIELD_WORKER";
 const SOURCE_APP = "app";
 
 const setAudit = (record, userInfo) => {
@@ -126,6 +131,22 @@ class ConsentService extends BaseService {
         withdrawal.voided = false;
         setAudit(withdrawal, this.getUserInfo() || {});
         return withdrawal;
+    }
+
+    // What the withdrawal screen records (#2287): today, in person to the field worker, naming the person's current
+    // consent. A guardian's consent is withdrawn at the parent or guardian's request. A consent with no signer (paper,
+    // an outside system) counts as the person's own, as does a direct withdrawal with no consent.
+    withdrawalFieldsFor(individual, now = new Date()) {
+        const {status, current} = this.statusFor(individual);
+        const consent = status !== ConsentStatus.statuses.Withdrawn && !_.isNil(current) ? current : null;
+        const signer = _.get(consent, "signer");
+        const byGuardian = !_.isNil(signer) && signer !== SIGNER.self;
+        return {
+            consentUuid: _.isNil(consent) ? null : consent.uuid,
+            withdrawalDate: now,
+            requestedBy: byGuardian ? WITHDRAWAL_REQUESTED_BY.parentOrGuardian : WITHDRAWAL_REQUESTED_BY.person,
+            method: WITHDRAWAL_METHOD_FIELD_WORKER,
+        };
     }
 
     // Never asks whether registration may start, and never waits for a sync.
