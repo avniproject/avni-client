@@ -477,6 +477,7 @@
     "consentSaveConsentTitle": "ही संमती सेव्ह करायची?",
     "consentSaveConsentMessage": "या व्यक्तीची संमती आता सेव्ह होईल.",
     "consentSavedMsg": "संमती सेव्ह झाली",
+    "consentSaveFailed": "संमती सेव्ह होऊ शकली नाही, आणि काहीही सेव्ह झाले नाही. कृपया संमती पुन्हा घ्या.",
     "consentVersion": "सूचनेची आवृत्ती",
     "consentUnknownVersion": "अज्ञात आवृत्ती",
     "consentGivenBy": "कोणी दिली",

@@ -488,6 +488,7 @@
     "consentSaveConsentTitle": "ಈ ಸಮ್ಮತಿಯನ್ನು ಉಳಿಸಬೇಕೆ?",
     "consentSaveConsentMessage": "ಈ ವ್ಯಕ್ತಿಯ ಸಮ್ಮತಿ ಈಗ ಉಳಿಸಲ್ಪಡುತ್ತದೆ.",
     "consentSavedMsg": "ಸಮ್ಮತಿ ಉಳಿಸಲಾಗಿದೆ",
+    "consentSaveFailed": "ಸಮ್ಮತಿಯನ್ನು ಉಳಿಸಲು ಆಗಲಿಲ್ಲ, ಮತ್ತು ಏನನ್ನೂ ಉಳಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಸಮ್ಮತಿಯನ್ನು ಮತ್ತೆ ಪಡೆಯಿರಿ.",
     "consentVersion": "ಸೂಚನೆಯ ಆವೃತ್ತಿ",
     "consentUnknownVersion": "ಅಜ್ಞಾತ ಆವೃತ್ತಿ",
     "consentGivenBy": "ನೀಡಿದವರು",

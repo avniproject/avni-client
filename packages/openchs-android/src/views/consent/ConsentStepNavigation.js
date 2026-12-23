@@ -9,6 +9,7 @@ import {CONSENT_NOTICE_NOT_SYNCED} from "../../service/consent/RegistrationGate"
 import {ENGLISH} from "../../utility/NoticeLanguage";
 import {styleFor} from "./ConsentStatusStyle";
 import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
+import General from "../../utility/General";
 
 // How the consent step (#2285) is entered, left and handed over. The screens are named by path (ConsentPaths), so the
 // navigation does not import the screens (they import it).
@@ -123,11 +124,22 @@ export function returnToProfile(view, individualUUID) {
     }, true)]);
 }
 
+// Capture consent ends without saving: the step's files are deleted, its screens close, and the user is told why.
+function leaveCaptureUnsaved(view, messageKey) {
+    leaveConsentStep(view);
+    view.showError(view.I18n.t(messageKey));
+}
+
 // Capture consent's last step: "Save this consent?", then the consent is saved at once and the profile reopens.
-// No saves nothing and leaves the page as it was.
+// No saves nothing and leaves the page as it was. A save that fails writes nothing (it is one write) and leaves the step.
 export function confirmCapturedConsent(view, consentDraft, {individual}) {
     AvniAlert(view.I18n.t("consentSaveConsentTitle"), view.I18n.t("consentSaveConsentMessage"), () => {
-        view.context.getService("consentService").saveConsent(individual, consentDraft);
+        try {
+            view.context.getService("consentService").saveConsent(individual, consentDraft);
+        } catch (e) {
+            General.logError("ConsentStepNavigation", e);
+            return leaveCaptureUnsaved(view, "consentSaveFailed");
+        }
         returnToProfile(view, individual.uuid);
     }, view.I18n, true);
 }

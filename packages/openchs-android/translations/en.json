@@ -814,6 +814,7 @@
     "consentSaveConsentTitle": "Save this consent?",
     "consentSaveConsentMessage": "The consent will be saved for this person now.",
     "consentSavedMsg": "Consent saved",
+    "consentSaveFailed": "The consent could not be saved, and nothing was saved. Please take the consent again.",
     "consentVersion": "Notice version",
     "consentUnknownVersion": "Unknown version",
     "consentGivenBy": "Given by",

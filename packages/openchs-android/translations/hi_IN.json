@@ -553,6 +553,7 @@
     "consentSaveConsentTitle": "यह सहमति सेव करें?",
     "consentSaveConsentMessage": "इस व्यक्ति की सहमति अभी सेव हो जाएगी।",
     "consentSavedMsg": "सहमति सेव हो गई",
+    "consentSaveFailed": "सहमति सेव नहीं हो सकी, और कुछ भी सेव नहीं हुआ। कृपया सहमति फिर से लें।",
     "consentVersion": "सूचना का संस्करण",
     "consentUnknownVersion": "अज्ञात संस्करण",
     "consentGivenBy": "किसने दी",

@@ -480,6 +480,7 @@
     "consentSaveConsentTitle": "આ સંમતિ સેવ કરવી છે?",
     "consentSaveConsentMessage": "આ વ્યક્તિની સંમતિ હમણાં સેવ થશે.",
     "consentSavedMsg": "સંમતિ સેવ થઈ",
+    "consentSaveFailed": "સંમતિ સેવ થઈ શકી નહીં, અને કંઈ પણ સેવ થયું નથી. કૃપા કરીને સંમતિ ફરીથી લો.",
     "consentVersion": "સૂચનાની આવૃત્તિ",
     "consentUnknownVersion": "અજાણી આવૃત્તિ",
     "consentGivenBy": "કોણે આપી",

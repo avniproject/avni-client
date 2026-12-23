@@ -32,6 +32,8 @@ export const CONSENT_STEP_KEYS = [
     "consentBannerWithdrawn", "consentDateBeforeLatestRecord",
     // A save refused for want of a consent.
     "consentNotTakenOnSave",
+    // Capture consent ending unsaved.
+    "consentSaveFailed",
     // Leaving a change of consent, and the blocked page's way out.
     "consentChangeExitTitle", "consentChangeExitMessage", "consentExitButton",
     // The sync message before a registration on a subject type whose notice is not on the phone (#2278).

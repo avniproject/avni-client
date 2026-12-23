@@ -489,6 +489,7 @@
     "consentSaveConsentTitle": "இந்த ஒப்புதலைச் சேமிக்கவா?",
     "consentSaveConsentMessage": "இந்த நபரின் ஒப்புதல் இப்போது சேமிக்கப்படும்.",
     "consentSavedMsg": "ஒப்புதல் சேமிக்கப்பட்டது",
+    "consentSaveFailed": "ஒப்புதலைச் சேமிக்க முடியவில்லை, எதுவும் சேமிக்கப்படவில்லை. தயவுசெய்து ஒப்புதலை மீண்டும் பெறவும்.",
     "consentVersion": "அறிவிப்பின் பதிப்பு",
     "consentUnknownVersion": "தெரியாத பதிப்பு",
     "consentGivenBy": "அளித்தவர்",

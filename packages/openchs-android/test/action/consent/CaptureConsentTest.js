@@ -220,6 +220,20 @@ describe("saving a captured consent", () => {
         expect(stack[0].queryParams).toEqual({individualUUID: "p1", backFunction, enrolmentUUID: "e1", tab: 1, message: "consentSavedMsg", openConsent: true});
     });
 
+    it("when the save fails, says so in the user's language, deletes the step's files and leaves without opening the profile as saved", () => {
+        const answers = [{concept: {uuid: "photo"}}];
+        const {view, consentService, navigator} = fakeConfirmView([route("/GenericDashboardView", {individualUUID: "p1"}), ...CONSENT_ROUTES]);
+        consentService.saveConsent.mockImplementation(() => { throw new Error("disk full"); });
+        view.showError = jest.fn();
+        view.state = {mode: "profile", consent: {observations: answers}};
+        view.onConfirmed({...draft, observations: answers}, {mode: "profile", individual: person});
+        expect(() => answer("yes")).not.toThrow();
+        expect(view.showError).toHaveBeenCalledWith("consentSaveFailed");
+        expect(consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers, []);
+        expect(navigator.immediatelyResetRouteStack).not.toHaveBeenCalled();
+        expect(TypedTransition.calls).toEqual([{resetStack: ["/consentNotice", "/consentSigner", "/consentForm", "/consentConfirm"], pushed: []}]);
+    });
+
     it("labels the last button Save consent on the profile", () => {
         expect(ConsentConfirmView.continueLabelKey("profile")).toBe("consentSaveConsent");
         expect(ConsentConfirmView.continueLabelKey("registration")).toBe("consentContinueToRegister");
