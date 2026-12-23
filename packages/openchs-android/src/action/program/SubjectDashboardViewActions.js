@@ -117,6 +117,11 @@ export default class SubjectDashboardViewActions {
         };
     }
 
+    // The section has opened for the request; it is forgotten, so going back to the profile tab does not open it again.
+    static onConsentOpened(state) {
+        return {...state, consentOpenRequest: null};
+    }
+
     static onProgramClick(state) {
         const newState = SubjectDashboardViewActions.reset(state);
         return {
@@ -149,6 +154,7 @@ export const Names = SubjectDashboardViewActions.Names = {
     ON_LOAD: `${ActionPrefix}.ON_LOAD`,
     ON_PROFILE_CLICK: `${ActionPrefix}.ON_PROFILE_CLICK`,
     ON_CONSENT_CLICK: `${ActionPrefix}.ON_CONSENT_CLICK`,
+    ON_CONSENT_OPENED: `${ActionPrefix}.ON_CONSENT_OPENED`,
     REFRESH_CONSENT: `${ActionPrefix}.REFRESH_CONSENT`,
     ON_PROGRAM_CLICK: `${ActionPrefix}.ON_PROGRAM_CLICK`,
     ON_HISTORY_CLICK: `${ActionPrefix}.ON_HISTORY_CLICK`,
@@ -159,6 +165,7 @@ SubjectDashboardViewActions.Map = new Map([
     [Names.ON_LOAD, SubjectDashboardViewActions.onLoad],
     [Names.ON_PROFILE_CLICK, SubjectDashboardViewActions.onProfileClick],
     [Names.ON_CONSENT_CLICK, SubjectDashboardViewActions.onConsentClick],
+    [Names.ON_CONSENT_OPENED, SubjectDashboardViewActions.onConsentOpened],
     [Names.REFRESH_CONSENT, SubjectDashboardViewActions.refreshConsent],
     [SyncTelemetryActionNames.SYNC_COMPLETED, SubjectDashboardViewActions.refreshConsent],
     [Names.ON_PROGRAM_CLICK, SubjectDashboardViewActions.onProgramClick],

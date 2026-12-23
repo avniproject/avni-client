@@ -128,6 +128,22 @@ describe("ConsentSection", () => {
         expect(lines(render({contextActions: []}))).not.toContain("consentCapture");
     });
 
+    it("says once that it has opened for a request, so a later return to the tab does not open it again", () => {
+        const onOpened = jest.fn();
+        const renderer = TestRenderer.create(<ConsentSection statusResult={{status: statuses.Given, current: parentConsent}} history={[]} I18n={I18n}
+                                                             isSynced={() => true} versionLabelFor={() => null} contextActions={[]}
+                                                             openRequest={1} onOpened={onOpened}/>);
+        expect(onOpened).toHaveBeenCalledTimes(1);
+        const props = renderer.root.findByType(ConsentSection).props;
+        act(() => renderer.update(<ConsentSection {...props} openRequest={null}/>));
+        expect(onOpened).toHaveBeenCalledTimes(1);
+        act(() => renderer.update(<ConsentSection {...props} openRequest={1}/>));
+        expect(onOpened).toHaveBeenCalledTimes(2);
+        const folded = jest.fn();
+        TestRenderer.create(<ConsentSection {...props} openRequest={null} onOpened={folded}/>);
+        expect(folded).not.toHaveBeenCalled();
+    });
+
     it("stays folded until asked to open, and opens on each new request", () => {
         const renderer = render({openRequest: null});
         expect(lines(renderer)).not.toContain("consentVersion");
@@ -212,6 +228,7 @@ describe("where the profile tab puts them", () => {
         expect(at(/this\.renderProfileOrVoided\(individual\)\}/)).toBeLessThan(at(/this\.renderConsent\(consent\)/));
         expect(tab).toMatch(/openRequest=\{this\.props\.params\.openConsentRequest\}/);
         expect(tab).toMatch(/consentProfileProps\(this, individual, this\.props\.params\.consent\)/);
+        expect(tab).toMatch(/onOpened=\{\(\) => this\.dispatchAction\(SubjectDashboardActions\.ON_CONSENT_OPENED\)\}/);
     });
 
     it("the dashboard passes each request to open the section down to the tab", () => {

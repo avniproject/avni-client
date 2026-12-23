@@ -50,6 +50,7 @@ import FormShareActionSheetController from "../common/FormShareActionSheetContro
 import ConsentSection from "../consent/ConsentSection";
 import ConsentStatusBanner from "../consent/ConsentStatusBanner";
 import {consentProfileProps} from "../consent/ConsentProfile";
+import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
 import {ConsentStatus} from "openchs-models";
 
 class SubjectDashboardProfileTab extends AbstractComponent {
@@ -407,7 +408,8 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         return (
             <View style={styles.container}>
                 <ConsentSection {...consent.section} I18n={this.I18n}
-                                openRequest={this.props.params.openConsentRequest}/>
+                                openRequest={this.props.params.openConsentRequest}
+                                onOpened={() => this.dispatchAction(SubjectDashboardActions.ON_CONSENT_OPENED)}/>
             </View>
         );
     }

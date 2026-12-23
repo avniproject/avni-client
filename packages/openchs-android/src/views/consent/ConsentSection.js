@@ -40,6 +40,8 @@ class ConsentSection extends React.Component {
         versionLabelFor: PropTypes.func.isRequired,
         contextActions: PropTypes.array.isRequired,
         openRequest: PropTypes.number,
+        // Told each time the section opens for a request, so the dashboard can forget it.
+        onOpened: PropTypes.func,
     };
 
     constructor(props) {
@@ -47,10 +49,19 @@ class ConsentSection extends React.Component {
         this.state = {expanded: !_.isNil(props.openRequest)};
     }
 
+    componentDidMount() {
+        if (!_.isNil(this.props.openRequest)) this.opened();
+    }
+
     componentDidUpdate(prevProps) {
-        if (!_.isNil(this.props.openRequest) && this.props.openRequest !== prevProps.openRequest && !this.state.expanded) {
-            this.setState({expanded: true});
+        if (!_.isNil(this.props.openRequest) && this.props.openRequest !== prevProps.openRequest) {
+            if (!this.state.expanded) this.setState({expanded: true});
+            this.opened();
         }
+    }
+
+    opened() {
+        if (_.isFunction(this.props.onOpened)) this.props.onOpened();
     }
 
     t(key, params) {

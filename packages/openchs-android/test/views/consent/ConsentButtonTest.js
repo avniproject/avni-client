@@ -165,6 +165,13 @@ describe("the dashboard opening the Consent section", () => {
         expect(SubjectDashboardViewActions.refreshConsent(before, {}, context)).toBe(before);
     });
 
+    it("forgets the request once the section has opened, and a later tap opens it again", () => {
+        const opened = SubjectDashboardViewActions.onConsentOpened({individualProfile: true, consentOpenRequest: 2});
+        expect(opened).toEqual({individualProfile: true, consentOpenRequest: null});
+        expect(SubjectDashboardViewActions.Map.get(DashboardActions.ON_CONSENT_OPENED)).toBe(SubjectDashboardViewActions.onConsentOpened);
+        expect(SubjectDashboardViewActions.onConsentClick(opened).consentOpenRequest).toBe(1);
+    });
+
     it("opens the section when the dashboard is opened with openConsent, and not otherwise", () => {
         const context = dashboardContext();
         expect(SubjectDashboardViewActions.onLoad({}, {individualUUID: "p1", tab: 1, openConsent: true}, context))
