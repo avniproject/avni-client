@@ -27,7 +27,7 @@ jest.mock("../../../src/utility/Analytics", () => ({logEvent: jest.fn(), firebas
 import {Alert} from "react-native";
 import {SubjectType} from "openchs-models";
 import TypedTransition from "../../../src/framework/routing/TypedTransition";
-import {CONSENT_PATHS, consentStepRoute, handOffToRegistration, finishConsentChange, changeConsentRoute} from "../../../src/views/consent/ConsentStepNavigation";
+import {CONSENT_PATHS, consentStepRoute, handOffToRegistration, finishConsentChange, changeConsentRoute, openWithdrawal} from "../../../src/views/consent/ConsentStepNavigation";
 import ConsentNoticeView from "../../../src/views/consent/ConsentNoticeView";
 import ConsentSignerView from "../../../src/views/consent/ConsentSignerView";
 import ConsentFormView from "../../../src/views/consent/ConsentFormView";
@@ -246,5 +246,12 @@ describe("the route into the step", () => {
             queryParams: {mode: "registration", subjectTypeUUID: "st-1", registerParams: params}});
         view.consentService.isConsentRequired.mockReturnValue(false);
         expect(consentStepRoute(view.context, subjectType(), params)).toBeNull();
+    });
+});
+
+describe("Withdraw consent from the profile (#2287)", () => {
+    it("opens the withdrawal screen for the person, by its path", () => {
+        openWithdrawal({}, {uuid: "p1"});
+        expect(TypedTransition.calls).toEqual([{with: {individualUUID: "p1"}}, {to: "/consentWithdrawal", isTyped: true}]);
     });
 });

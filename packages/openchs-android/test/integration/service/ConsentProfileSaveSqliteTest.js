@@ -1,6 +1,6 @@
 /**
  * avni-client#2278: a consent or withdrawal saved from the profile counts at once, before any sync, on the
- * SQLite database. A withdrawal never waits for a notice or a sync.
+ * SQLite database. A withdrawal never waits for a notice or a sync. avni-client#2287: the withdrawal screen's fields.
  *
  * Run: npx jest --selectProjects integration --testPathPattern ConsentProfileSaveSqliteTest
  */
@@ -44,6 +44,7 @@ describe("profile consent and withdrawal saves on SQLite", () => {
         services.set("userInfoService", {getUserInfo: () => ({userUUID: "u1", name: "worker"})});
         services.set("clinicMediaService", {isFromAnotherPhone: () => false, recordOwnMedia: () => {}});
         services.set(PrivilegeService, {hasAllPrivileges: () => true});
+        services.set("FormMappingService", {findConsentForm: () => null});
         const mediaQueueService = new MediaQueueService(proxy, context);
         services.set("mediaQueueService", mediaQueueService);
         noticeService = new PublishedConsentNoticeService(proxy, context);
@@ -134,5 +135,24 @@ describe("profile consent and withdrawal saves on SQLite", () => {
         expect(personNow().firstName).toBe("Asha");
         expect(personNow().consents.length).toBe(1);
         expect(personNow().consentWithdrawals.length).toBe(1);
+    });
+
+    it("a withdrawal with the screen's fields is stored as asked by the parent or guardian, in person, and Withdraw is then not offered", () => {
+        notice("v1", {});
+        const draft = {...ConsentDraft.start(noticeService.documentFor(noticeService.getLive({uuid: "st"}), "en")), signer: "PARENT_OR_GUARDIAN_OF_MINOR"};
+        consentService.saveConsent(personNow(), draft);
+        const consentUuid = personNow().consents[0].uuid;
+        const profileBefore = personNow();
+        expect(consentService.profileFor(profileBefore).canWithdraw).toBe(true);
+        const shown = noticeService.withdrawalDocumentFor({uuid: "st"}, "en");
+
+        consentService.saveWithdrawal(personNow(), consentService.buildWithdrawal(personNow(), consentService.withdrawalFieldsFor(personNow()), shown));
+
+        const stored = rawDb.executeSync("SELECT requested_by, method, consent_uuid, published_notice_uuid FROM consent_withdrawal").rows;
+        expect(stored).toEqual([{requested_by: "PARENT_OR_GUARDIAN", method: "FIELD_WORKER", consent_uuid: consentUuid, published_notice_uuid: "v1"}]);
+        expect(consentService.statusFor(personNow()).status).toBe("Withdrawn");
+        expect(consentService.canWithdraw(personNow())).toBe(false);
+        expect(consentService.profileFor(profileBefore).canWithdraw).toBe(false);
+        expect(consentService.profileFor(profileBefore).statusResult.status).toBe("Withdrawn");
     });
 });

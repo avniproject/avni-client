@@ -197,6 +197,11 @@ describe("ConsentService.profileFor, read once when the dashboard loads or refre
     it("is null when the person is no longer on the phone", () => {
         expect(setUp(null).service.profileFor(person())).toBeNull();
     });
+    it("says whether Withdraw consent may be offered (#2287), from the person read afresh", () => {
+        expect(setUp(person([consent("c1", "2027-02-01")])).service.profileFor(person()).canWithdraw).toBe(true);
+        expect(setUp(person([consent("c1", "2027-02-01")], [withdrawal("w1", "2027-03-01")])).service.profileFor(person([consent("c1", "2027-02-01")])).canWithdraw).toBe(false);
+        expect(setUp(person([consent("c1", "2027-02-01")]), {mayRecord: false}).service.profileFor(person()).canWithdraw).toBe(false);
+    });
 });
 
 describe("a voided person", () => {
@@ -223,5 +228,13 @@ describe("a voided person", () => {
         expect(service.profileFor(p).canCapture).toBe(false);
         expect(service.profileFor(p).voided).toBe(true);
         expect(service.captureStillAllowed(p, {consentDate: new Date("2027-03-02")})).toBe(false);
+    });
+
+    it("is never offered Withdraw consent (#2287)", () => {
+        const p = voidedPerson();
+        const service = setUp(p);
+        expect(service.canWithdraw(person())).toBe(true);
+        expect(service.canWithdraw(p)).toBe(false);
+        expect(service.profileFor(p).canWithdraw).toBe(false);
     });
 });

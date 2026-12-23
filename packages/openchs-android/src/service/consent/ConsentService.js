@@ -267,8 +267,9 @@ class ConsentService extends BaseService {
         return _.includes(privilegeService.allowedEntityTypeUUIDListForCriteria(criteria, "subjectTypeUuid"), _.get(subjectType, "uuid"));
     }
 
+    // Never for a voided person (#2287), as for capture.
     canWithdraw(individual) {
-        return this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canWithdraw(this._records(individual));
+        return individual.voided !== true && this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canWithdraw(this._records(individual));
     }
 
     // Never for a voided person (#2286).
@@ -297,6 +298,7 @@ class ConsentService extends BaseService {
             history,
             voided: person.voided === true,
             canCapture: person.voided !== true && this.hasEditOrRegister(person.subjectType) && ConsentStatus.canCaptureConsent(statusResult.status),
+            canWithdraw: this.canWithdraw(person),
             versionLabels,
             syncedUUIDs: records.filter((record) => this.isSynced(record)).map((record) => record.uuid),
             form: this.getService("FormMappingService").findConsentForm(person.subjectType),

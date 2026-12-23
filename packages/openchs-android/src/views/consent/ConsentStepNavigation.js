@@ -4,7 +4,7 @@ import PersonRegisterView from "../individual/PersonRegisterView";
 import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
-import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT, SUBJECT_DASHBOARD, WITHDRAWAL_PATH} from "./ConsentPaths";
+import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT, SUBJECT_DASHBOARD, WITHDRAWAL_PATH, WITHDRAWAL_SCREEN} from "./ConsentPaths";
 import {CONSENT_NOTICE_NOT_SYNCED} from "../../service/consent/RegistrationGate";
 import {ENGLISH} from "../../utility/NoticeLanguage";
 import {styleFor} from "./ConsentStatusStyle";
@@ -89,6 +89,11 @@ export function openCaptureConsent(view, individual) {
     const document = noticeService.documentFor(noticeService.getLive(individual.subjectType), ENGLISH);
     if (_.isNil(document)) return view.handleError({syncRequiredError: CONSENT_NOTICE_NOT_SYNCED});
     openConsentStep(view, captureConsentRoute(individual));
+}
+
+// Withdraw consent from the profile (#2287). Never asks for a sync: the screen works with no notice on the phone.
+export function openWithdrawal(view, individual) {
+    TypedTransition.from(view).with({individualUUID: individual.uuid}).to(WITHDRAWAL_SCREEN, true);
 }
 
 // The profile tab with its Consent section open, on the dashboard already showing.

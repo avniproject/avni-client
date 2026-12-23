@@ -8,7 +8,7 @@ jest.doMock("native-base", () => {
     const RN = require("react-native");
     return {__esModule: true, View: RN.View, Text: RN.Text};
 });
-jest.mock("../../../src/views/consent/ConsentStepNavigation", () => ({openCaptureConsent: jest.fn()}));
+jest.mock("../../../src/views/consent/ConsentStepNavigation", () => ({openCaptureConsent: jest.fn(), openWithdrawal: jest.fn()}));
 jest.mock("../../../src/views/common/Observations", () => ({__esModule: true, default: () => null}));
 jest.mock("../../../src/views/common/ObservationsSectionTitle", () => {
     const React = require("react");
@@ -167,8 +167,8 @@ describe("what the profile tab gives the section and the banner", () => {
     const {consentActions, consentProfileProps} = require("../../../src/views/consent/ConsentProfile");
     const person = {uuid: "p1", nameString: "Asha", subjectType: {uuid: "st"}};
     const outdated = {uuid: "c1", publishedNoticeUuid: "v1", consentDate: new Date("2027-02-01")};
-    const read = ({canCapture = true, status = statuses.Missing, current = null} = {}) => ({
-        individualUUID: "p1", statusResult: {status, current}, history: [], canCapture,
+    const read = ({canCapture = true, canWithdraw = false, status = statuses.Missing, current = null} = {}) => ({
+        individualUUID: "p1", statusResult: {status, current}, history: [], canCapture, canWithdraw,
         versionLabels: {v1: "2027.1"}, syncedUUIDs: ["c1"], form: {name: "Consent form"},
     });
     const fakeTab = () => {
@@ -183,6 +183,24 @@ describe("what the profile tab gives the section and the banner", () => {
         expect(actions.map((a) => a.labelKey)).toEqual(["consentCapture"]);
         actions[0].onPressFunc();
         expect(require("../../../src/views/consent/ConsentStepNavigation").openCaptureConsent).toHaveBeenCalledWith(tab, person);
+    });
+
+    it("offers Withdraw consent only when the consent read on load allows it (#2287)", () => {
+        const given = {status: statuses.Given, current: outdated, canCapture: false};
+        expect(consentActions(fakeTab(), person, read({...given, canWithdraw: false}))).toEqual([]);
+        const tab = fakeTab();
+        const actions = consentActions(tab, person, read({...given, canWithdraw: true}));
+        expect(actions.map((a) => a.labelKey)).toEqual(["consentWithdraw"]);
+        actions[0].onPressFunc();
+        expect(require("../../../src/views/consent/ConsentStepNavigation").openWithdrawal).toHaveBeenCalledWith(tab, person);
+        expect(consentActions(fakeTab(), person, read({status: statuses.Outdated, current: outdated, canCapture: true, canWithdraw: true})).map((a) => a.labelKey))
+            .toEqual(["consentCapture", "consentWithdraw"]);
+    });
+
+    it("never offers Withdraw consent where consent is off, nor to a voided person", () => {
+        expect(consentActions(fakeTab(), person, read({status: statuses.NotApplicable, canCapture: false, canWithdraw: true}))).toEqual([]);
+        const voided = {...person, voided: true};
+        expect(consentProfileProps(fakeTab(), voided, read({status: statuses.Given, current: outdated, canCapture: false, canWithdraw: true})).section.contextActions).toEqual([]);
     });
 
     it("gives the banner the reason, and the section the status, history and Consent form, without reading anything", () => {
