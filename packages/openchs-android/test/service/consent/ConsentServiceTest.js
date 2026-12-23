@@ -194,3 +194,47 @@ describe("ConsentService.buildWithdrawal", () => {
         expect(entered.withdrawalDate).toEqual(new Date("2027-05-30"));
     });
 });
+
+describe("ConsentService.discardUnsavedEvidence (#2285)", () => {
+    const fs = require("react-native-fs");
+    const {Concept, Observation, PrimitiveValue} = require("openchs-models");
+    const MediaQueueService = require("../../../src/service/MediaQueueService").default;
+    const FileSystem = require("../../../src/model/FileSystem").default;
+    const General = require("../../../src/utility/General").default;
+    const mediaObservation = (datatype, fileName) => {
+        const concept = Concept.create(`q-${fileName}`, datatype);
+        concept.uuid = `c-${fileName}`;
+        return Observation.create(concept, new PrimitiveValue(fileName, datatype));
+    };
+    const withMedia = () => {
+        const mediaQueueService = Object.create(MediaQueueService.prototype);
+        const services = new Map([["mediaQueueService", mediaQueueService]]);
+        return new ConsentService(null, {getService: (k) => services.get(k)});
+    };
+
+    beforeEach(() => { fs.unlink = jest.fn(() => Promise.resolve()); });
+
+    it("deletes each photo and audio file of the answers", async () => {
+        await withMedia().discardUnsavedEvidence([mediaObservation(Concept.dataType.Image, "a.jpg"), mediaObservation(Concept.dataType.Audio, "b.mp3")]);
+        expect(fs.unlink.mock.calls.map((c) => c[0])).toEqual([`${FileSystem.getImagesDir()}/a.jpg`, `${FileSystem.getAudioDir()}/b.mp3`]);
+    });
+
+    it("keeps the files a draft still points at", async () => {
+        const kept = mediaObservation(Concept.dataType.Image, "a.jpg");
+        await withMedia().discardUnsavedEvidence([kept, mediaObservation(Concept.dataType.Image, "c.jpg")], [kept]);
+        expect(fs.unlink.mock.calls.map((c) => c[0])).toEqual([`${FileSystem.getImagesDir()}/c.jpg`]);
+    });
+
+    it("never throws on a missing file, and logs it", async () => {
+        fs.unlink = jest.fn(() => Promise.reject(new Error("no such file")));
+        const warn = jest.spyOn(General, "logWarn").mockImplementation(() => {});
+        await expect(withMedia().discardUnsavedEvidence([mediaObservation(Concept.dataType.Image, "a.jpg")])).resolves.toBeDefined();
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it("does nothing with no answers", async () => {
+        await withMedia().discardUnsavedEvidence(null);
+        expect(fs.unlink).not.toHaveBeenCalled();
+    });
+});

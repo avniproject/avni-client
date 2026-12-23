@@ -117,7 +117,9 @@ class ConsentFormActions {
         if (_.isNil(newState.consent.consentDate)) newState.consent.consentDate = moment().startOf("day").toDate();
         newState.page = CONSENT_PAGE.signer;
         ConsentFormActions._applySigner(newState);
-        return ConsentFormActions._refresh(newState);
+        ConsentFormActions._refresh(newState);
+        if (_.isFunction(action.cb)) action.cb(newState);
+        return newState;
     }
 
     static onUnder18(state, action) {

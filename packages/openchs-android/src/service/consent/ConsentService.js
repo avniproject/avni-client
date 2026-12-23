@@ -1,4 +1,5 @@
 import _ from "lodash";
+import fs from "react-native-fs";
 import {Concept, Consent, ConsentStatus, ConsentWithdrawal, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
 import Service from "../../framework/bean/Service";
 import BaseService from "../BaseService";
@@ -141,6 +142,25 @@ class ConsentService extends BaseService {
             ObservationsHolder.convertObsForSave(record.observations);
             this.getRepository(schemaName).create({uuid: record.uuid, observations: record.observations}, UpdateMode.Modified);
         });
+    }
+
+    // Photos and recordings taken on the consent step are files on the phone before anything is saved (#2285). Leaving the
+    // step deletes them, except those a draft still points at (`keep`). A file already gone is logged, never thrown.
+    discardUnsavedEvidence(observations, keep = []) {
+        const mediaQueueService = this.getService("mediaQueueService");
+        const filesOf = (answers) => {
+            const holder = new Consent();
+            holder.observations = _.toArray(answers || []);
+            return mediaQueueService.mediaItems(holder, Consent.schema.name);
+        };
+        const kept = new Set(filesOf(keep).map((item) => item.fileName));
+        const toDelete = filesOf(observations).filter((item) => !kept.has(item.fileName));
+        return Promise.all(toDelete.map((item) => {
+            const path = `${mediaQueueService.getDirByType(item)}/${item.fileName}`;
+            return Promise.resolve()
+                .then(() => fs.unlink(path))
+                .catch((e) => General.logWarn("ConsentService", `Could not delete consent evidence ${item.fileName}: ${e.message}`));
+        }));
     }
 
     // The consent kept in a draft registration, or null when the consent step must ask again: no consent was taken,
