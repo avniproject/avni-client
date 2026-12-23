@@ -40,6 +40,7 @@ import AvniIcon from "../common/AvniIcon";
 import {Actions as IGHActions} from "../../action/individual/IndividualGeneralHistoryActions";
 import {ProgramEnrolmentDashboardActionsNames as PEDActions} from "../../action/program/ProgramEnrolmentDashboardActions";
 import Perf from "../../utility/perf";
+import ConsentSummaryBlock from "../consent/ConsentSummaryBlock";
 
 @Path('/SystemRecommendationView')
 class SystemRecommendationView extends AbstractComponent {
@@ -61,7 +62,9 @@ class SystemRecommendationView extends AbstractComponent {
         isRejectedEntity: PropTypes.bool,
         entityApprovalStatus: PropTypes.object,
         affiliatedGroups: PropTypes.array,
-        enrolmentUUID: PropTypes.string
+        enrolmentUUID: PropTypes.string,
+        // The consent a new registration carries (#2285), shown folded at the top and saved with the person.
+        consentDraft: PropTypes.object
     };
 
     static defaultProps = {
@@ -240,6 +243,7 @@ class SystemRecommendationView extends AbstractComponent {
                         <View style={{flexDirection: 'column'}}>
                             {!_.isNil(this.props.individual) && this.profile()}
                             <View style={{flexDirection: 'column', marginHorizontal: Distances.ContentDistanceFromEdge}}>
+                                <ConsentSummaryBlock consentDraft={this.props.consentDraft} I18n={this.I18n}/>
                                 {displayScrollButton &&
                                     <Button style={{alignSelf: "flex-end", backgroundColor: Colors.AccentColor}}
                                             leftIcon={<AvniIcon type="MaterialIcons" name="arrow-circle-down" color={Colors.TextOnPrimaryColor} style={{fontSize: 20}}/>}

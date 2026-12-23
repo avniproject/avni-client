@@ -28,7 +28,7 @@ class Mixin {
                     state.individual.observations, Actions.SAVE, onSaveCallback, headerMessage, null,
                     nextScheduledVisits, state.form, state.workListState, null, state.saveDrafts,
                     popVerificationVew, state.individual.isRejectedEntity(), state.individual.latestEntityApprovalStatus,
-                    undefined, state.getAffiliatedGroups());
+                    undefined, state.getAffiliatedGroups(), null, state.consentDraft);
             },
             movedNext: (state) => {
                 if (state.wizard.isFirstFormPage())

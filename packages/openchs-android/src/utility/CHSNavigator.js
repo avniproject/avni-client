@@ -322,7 +322,7 @@ class CHSNavigator {
         );
     }
 
-    static navigateToSystemsRecommendationView(source, decisions, validationErrors, individual, observations, saveActionName, onSaveCallback, headerMessage, checklists, nextScheduledVisits, form, workListState, message, isSaveDraftOn, popVerificationVew, isRejectedEntity, entityApprovalStatus, onPreviousCallback, affiliatedGroups = {}, enrolmentUUID = null) {
+    static navigateToSystemsRecommendationView(source, decisions, validationErrors, individual, observations, saveActionName, onSaveCallback, headerMessage, checklists, nextScheduledVisits, form, workListState, message, isSaveDraftOn, popVerificationVew, isRejectedEntity, entityApprovalStatus, onPreviousCallback, affiliatedGroups = {}, enrolmentUUID = null, consentDraft = null) {
         TypedTransition.from(source).with({
             form,
             decisions,
@@ -341,7 +341,8 @@ class CHSNavigator {
             entityApprovalStatus,
             onPreviousCallback,
             affiliatedGroups,
-            enrolmentUUID
+            enrolmentUUID,
+            consentDraft
         }).to(SystemRecommendationView, true, popVerificationVew);
     }
 
