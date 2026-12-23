@@ -616,6 +616,7 @@ class CustomDashboardView extends AbstractComponent {
                         />
                         {this.renderCards()}
                     </>}
+                    {this.props.bottomInset > 0 && <View style={{height: this.props.bottomInset}}/>}
                 </ScrollView>
             </CHSContainer>
         );

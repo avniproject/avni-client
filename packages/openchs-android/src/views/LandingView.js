@@ -21,6 +21,7 @@ import _ from "lodash";
 import Colors from "./primitives/Colors";
 import RegisterView from "./RegisterView";
 import HiddenWhileKeyboardOpen, {useKeyboardOpen} from "./common/HiddenWhileKeyboardOpen";
+import AppUpdateBanner, {APP_UPDATE_BANNER_HEIGHT, showAppUpdateBanner} from "./AppUpdateBanner";
 import AbstractComponent from "../framework/view/AbstractComponent";
 import MCIIcon from "react-native-vector-icons/MaterialCommunityIcons";
 import EntypoIcon from "react-native-vector-icons/Entypo";
@@ -98,6 +99,8 @@ class LandingView extends AbstractComponent {
 
     onViewDidMount() {
         this.stopResumingCamp = resumeClinicCampWhenOpened(this.context.getService('clinicHubService'), this.I18n);
+        // Not awaited: the check asks Play, and must never hold up the dashboard or a sync.
+        this.context.getService('appUpdateService').check();
     }
 
     componentWillUnmount() {
@@ -317,6 +320,11 @@ class LandingView extends AbstractComponent {
 
     static barIconStyle = {color: Colors.bottomBarIconColor, opacity: 0.8, alignSelf: 'center', fontSize: 33};
 
+    // Room under the last card for the update strip, when it shows.
+    appUpdateBottomInset() {
+        return this.state.appUpdateState && this.state.appUpdateState !== 'none' && !this.state.showRegisterGuide ? APP_UPDATE_BANNER_HEIGHT : 0;
+    }
+
     renderCustomDashboard(startSync) {
         return (
             <CustomDashboardView
@@ -329,6 +337,7 @@ class LandingView extends AbstractComponent {
                 routePath={LandingView.path()}
                 onSearch={() => this.dispatchAction(Actions.ON_SEARCH_CLICK)}
                 showSearch={true}
+                bottomInset={this.appUpdateBottomInset()}
             />
         );
     }
@@ -349,7 +358,7 @@ class LandingView extends AbstractComponent {
 
     render() {
 
-        const {previouslySelectedSubjectTypeUUID, register, search, menu, home, dashboard, secondaryDashboard, secondaryDashboardSelected} = this.state;
+        const {previouslySelectedSubjectTypeUUID, register, search, menu, home, dashboard, secondaryDashboard, secondaryDashboardSelected, appUpdateState, appUpdateProgress} = this.state;
 
         const displayRegister = this.context.getService(PrivilegeService).displayRegisterButton();
         const startSync = _.isNil(this.props.menuProps) ? false : this.props.menuProps.startSync;
@@ -446,6 +455,7 @@ class LandingView extends AbstractComponent {
                         customDashboardType={CustomDashboardType.Secondary}
                         routePath={LandingView.path()}
                         onSearch={() => this.dispatchAction(Actions.ON_SEARCH_CLICK)}
+                        bottomInset={this.appUpdateBottomInset()}
                     />;
                 }.bind(this)())}
 
@@ -482,6 +492,17 @@ class LandingView extends AbstractComponent {
                         </CopilotProvider>
                     )}</SafeAreaInsetsContext.Consumer>
                 ) : bottomBarContent}
+                {showAppUpdateBanner({home, secondaryDashboardSelected, appUpdateState, showGuide}) &&
+                    <HiddenWhileKeyboardOpen>
+                        <AppUpdateBanner appUpdateState={appUpdateState}
+                                         appUpdateProgress={appUpdateProgress}
+                                         style={{
+                                             position: 'absolute',
+                                             bottom: LandingView.layoutConstants.bottomBarHeight,
+                                             height: APP_UPDATE_BANNER_HEIGHT,
+                                             width: '100%'
+                                         }}/>
+                    </HiddenWhileKeyboardOpen>}
             </CHSContainer>
         );
     }
