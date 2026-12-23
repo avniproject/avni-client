@@ -38,6 +38,7 @@ import EncounterService from "./EncounterService";
 import EntityService from "./EntityService";
 import * as rulesConfig from "rules-config";
 import {ActionEligibilityResponse} from "rules-config";
+import {dataEntryRefusal} from "./consent/ConsentGuard";
 import moment from "moment";
 import GroupSubjectService from "./GroupSubjectService";
 import ProgramService from "./program/ProgramService";
@@ -324,6 +325,9 @@ class RuleEvaluationService extends BaseService {
     }
 
     runEditFormRule(form, entity, entityName) {
+        // A person who withdrew consent gets no edits (#2288), whatever the organisation's rule says, and the rule is not run.
+        const refusal = dataEntryRefusal(entity, (name) => this.getService(name));
+        if (!_.isNil(refusal)) return ActionEligibilityResponse.createDisallowedResponse(refusal);
         if (_.isEmpty(form.editFormRule)) {
             return ActionEligibilityResponse.createAllowedResponse();
         } else {
