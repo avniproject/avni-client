@@ -146,10 +146,18 @@ describe("profile consent and withdrawal saves on SQLite", () => {
         expect(consentService.profileFor(profileBefore).canWithdraw).toBe(true);
         const shown = noticeService.withdrawalDocumentFor({uuid: "st"}, "en");
 
-        consentService.saveWithdrawal(personNow(), consentService.buildWithdrawal(personNow(), consentService.withdrawalFieldsFor(personNow()), shown));
+        const now = new Date(2027, 5, 10, 14, 30, 5);
+        consentService.saveWithdrawal(personNow(), consentService.buildWithdrawal(personNow(), consentService.withdrawalFieldsFor(personNow(), now), shown, now));
 
         const stored = rawDb.executeSync("SELECT requested_by, method, consent_uuid, published_notice_uuid FROM consent_withdrawal").rows;
         expect(stored).toEqual([{requested_by: "PARENT_OR_GUARDIAN", method: "FIELD_WORKER", consent_uuid: consentUuid, published_notice_uuid: "v1"}]);
+        const row = rawDb.executeSync("SELECT withdrawal_date, saved_date_time, notice_language, source, voided, created_by, created_by_uuid, last_modified_by, last_modified_by_uuid FROM consent_withdrawal").rows[0];
+        expect(new Date(row.withdrawal_date)).toEqual(new Date(2027, 5, 10));
+        expect(new Date(row.saved_date_time)).toEqual(now);
+        expect(row.notice_language).toBe("en");
+        expect(row.source).toBe("app");
+        expect(row.voided).toBe(0);
+        expect([row.created_by, row.created_by_uuid, row.last_modified_by, row.last_modified_by_uuid]).toEqual(["worker", "u1", "worker", "u1"]);
         expect(consentService.statusFor(personNow()).status).toBe("Withdrawn");
         expect(consentService.canWithdraw(personNow())).toBe(false);
         expect(consentService.profileFor(profileBefore).canWithdraw).toBe(false);
