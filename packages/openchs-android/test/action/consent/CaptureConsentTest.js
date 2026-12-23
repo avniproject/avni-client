@@ -210,6 +210,16 @@ describe("saving a captured consent", () => {
             queryParams: {individualUUID: "p1", tab: 1, message: "consentSavedMsg", openConsent: true}});
     });
 
+    it("keeps the replaced dashboard's back action and enrolment, so back still goes where it went before", () => {
+        const backFunction = jest.fn();
+        const {view, navigator} = fakeConfirmView([route("/GenericDashboardView", {individualUUID: "p1", backFunction, enrolmentUUID: "e1"}), ...CONSENT_ROUTES]);
+        view.onConfirmed(draft, {mode: "profile", individual: person});
+        answer("yes");
+        const [stack] = navigator.immediatelyResetRouteStack.mock.calls[0];
+        expect(stack).toHaveLength(1);
+        expect(stack[0].queryParams).toEqual({individualUUID: "p1", backFunction, enrolmentUUID: "e1", tab: 1, message: "consentSavedMsg", openConsent: true});
+    });
+
     it("labels the last button Save consent on the profile", () => {
         expect(ConsentConfirmView.continueLabelKey("profile")).toBe("consentSaveConsent");
         expect(ConsentConfirmView.continueLabelKey("registration")).toBe("consentContinueToRegister");
