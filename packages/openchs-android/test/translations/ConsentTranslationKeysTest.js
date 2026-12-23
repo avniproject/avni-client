@@ -73,4 +73,11 @@ describe("the consent step's words", () => {
         const notListed = [...named].filter((key) => !CONSENT_STEP_KEYS.includes(key) && key !== "consentService" && key !== "consentDraft" && key !== "consentNoticeNotSynced");
         expect(notListed).toEqual([]);
     });
+
+    it("are in English before the first sync, as the English file has them, so a phone never shows a key", () => {
+        const beforeSync = JSON.parse(fs.readFileSync(path.join(__dirname, "../../config/beforeSyncMessages.en.json"), "utf8"));
+        const english = read("en");
+        const keys = [...CONSENT_STEP_KEYS, "consentNoticeNotSynced"];
+        expect(keys.filter((key) => beforeSync[key] !== english[key])).toEqual([]);
+    });
 });
