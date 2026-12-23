@@ -162,3 +162,39 @@ describe("ConsentService.captureStillAllowed, checked just before a captured con
         expect(withFresh(null).captureStillAllowed(opened, {consentDate: new Date("2027-03-02")})).toBe(false);
     });
 });
+
+describe("ConsentService.profileFor, read once when the dashboard loads or refreshes", () => {
+    const setUp = (fresh, {queued = [], mayRecord = true} = {}) => {
+        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), findByUuid: jest.fn((uuid) => (uuid === "v1" ? {versionLabel: "2027.1"} : null))};
+        const formMapping = {findConsentForm: jest.fn(() => ({name: "Consent form"}))};
+        const services = new Map([[PublishedConsentNoticeService, noticeService], ["FormMappingService", formMapping]]);
+        const service = new ConsentService(null, {getService: (k) => services.get(k)});
+        jest.spyOn(service, "findByUUID").mockImplementation(() => fresh);
+        jest.spyOn(service, "hasEditOrRegister").mockImplementation(() => mayRecord);
+        jest.spyOn(service, "findAll").mockImplementation(() => ({filtered: (q, value) => queued.filter((row) => row.entityUUID === value)}));
+        return {service, noticeService, formMapping};
+    };
+
+    it("reads the person afresh and gives the status, history, capture permission, version names, sync state and Consent form", () => {
+        const stale = person();
+        const fresh = person([consent("c1", "2027-02-01")], [withdrawal("w1", "2027-03-01")]);
+        const {service} = setUp(fresh, {queued: [{entityUUID: "w1"}]});
+        const profile = service.profileFor(stale);
+        expect(service.findByUUID).toHaveBeenCalledWith("p", "Individual");
+        expect(profile.individualUUID).toBe("p");
+        expect(profile.statusResult.status).toBe(ConsentStatus.statuses.Withdrawn);
+        expect(kinds(profile.history)).toEqual(["withdrawal:w1", "consent:c1"]);
+        expect(profile.canCapture).toBe(true);
+        expect(profile.versionLabels).toEqual({v1: "2027.1"});
+        expect(profile.syncedUUIDs).toEqual(["c1"]);
+        expect(profile.form).toEqual({name: "Consent form"});
+    });
+
+    it("offers no capture when the user may not record consent", () => {
+        expect(setUp(person(), {mayRecord: false}).service.profileFor(person()).canCapture).toBe(false);
+    });
+
+    it("is null when the person is no longer on the phone", () => {
+        expect(setUp(null).service.profileFor(person())).toBeNull();
+    });
+});

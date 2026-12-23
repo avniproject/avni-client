@@ -453,7 +453,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         const {individual, editFormRuleResponse, isRelationshipTypePresent, displayIndicator, subjectProgramEligibilityStatuses} = this.state;
         const relativesFeatureToggle = individual.isPerson() && isRelationshipTypePresent;
         const groupSubjectToggle = individual.subjectType.isGroup();
-        const consent = consentProfileProps(this, individual);
+        const consent = consentProfileProps(this, individual, this.props.params.consent);
         return (
             <View style={{backgroundColor: Colors.WhiteContentBackground, marginTop: 10}}>
                 <View style={{marginHorizontal: 10}}>

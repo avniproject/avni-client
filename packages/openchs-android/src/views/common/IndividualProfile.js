@@ -31,8 +31,6 @@ import GlificScheduledAndSentMsgsView from '../glific/GlificScheduledAndSentMsgs
 import deferPastInteractions from "../../utility/deferPastInteractions";
 import Perf from "../../utility/perf";
 import {profileHeadingSuffix, programProfileHeadingText} from "./IndividualProfileHeading";
-import IndividualService from "../../service/IndividualService";
-import ConsentService from "../../service/consent/ConsentService";
 import ConsentStatusButton from "../consent/ConsentStatusButton";
 import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
 
@@ -44,8 +42,9 @@ class IndividualProfile extends AbstractComponent {
         hideEnrol: PropTypes.bool,
         textColor: PropTypes.string,
         displayOnly: PropTypes.bool.isRequired,
-        // Only the subject dashboard passes it, so the beneficiary dashboard and the wizards never show Consent (#2286).
-        showConsent: PropTypes.bool
+        // The person's consent as the subject dashboard read it (ConsentService.profileFor). Only that dashboard passes
+        // it, so the beneficiary dashboard and the wizards never show Consent (#2286).
+        consent: PropTypes.object
     };
 
     static viewContext = {
@@ -87,14 +86,12 @@ class IndividualProfile extends AbstractComponent {
 
     }
 
-    // The status is worked out on each render and never kept (#2286). The person is read afresh because the copy the
-    // header was given can be stale on SQLite (see displayedIndividual).
+    // The status the dashboard read on load, focus or the end of a sync (#2286); drawing reads nothing.
     renderConsentButton() {
-        if (this.props.showConsent !== true) return null;
-        const person = this.getService(IndividualService).findByUUID(this.props.individual.uuid) || this.props.individual;
-        const {status} = this.getService(ConsentService).statusFor(person);
-        return <ConsentStatusButton status={status} I18n={this.I18n}
-                                    onPress={() => onConsentStatusPress(this, person, status)}/>;
+        const consent = this.props.consent;
+        if (_.isNil(consent)) return null;
+        return <ConsentStatusButton status={consent.statusResult.status} I18n={this.I18n}
+                                    onPress={() => onConsentStatusPress(this, this.props.individual, consent)}/>;
     }
 
     renderWhatsappButton(individualUUID) {
@@ -464,7 +461,7 @@ class IndividualProfile extends AbstractComponent {
             || nextProps.displayOnly !== this.props.displayOnly
             || nextProps.programsAvailable !== this.props.programsAvailable
             || nextProps.hideEnrol !== this.props.hideEnrol
-            || nextProps.showConsent !== this.props.showConsent
+            || nextProps.consent !== this.props.consent
             || !General.objectsShallowEquals(nextState, this.state);
     }
 

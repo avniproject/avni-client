@@ -254,6 +254,32 @@ class ConsentService extends BaseService {
         return this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canCaptureConsent(this.statusFor(individual).status);
     }
 
+    // Everything the profile shows about a person's consent (#2286), read once when the dashboard loads, regains focus
+    // or a sync ends, and reused on every draw. The person is read afresh: the copy a screen holds can be stale on SQLite.
+    // Null when the person is no longer on the phone.
+    profileFor(individual) {
+        const person = this.findByUUID(individual.uuid, Individual.schema.name);
+        if (_.isNil(person)) return null;
+        const statusResult = this.statusFor(person);
+        const history = this.historyFor(person);
+        const records = _.uniqBy(_.compact([statusResult.current, ...history.map(({record}) => record)]), "uuid");
+        const noticeService = this._noticeService();
+        const versionLabels = {};
+        _.uniq(_.compact(records.map((record) => record.publishedNoticeUuid))).forEach((uuid) => {
+            const notice = noticeService.findByUuid(uuid);
+            if (!_.isNil(notice)) versionLabels[uuid] = notice.versionLabel;
+        });
+        return {
+            individualUUID: person.uuid,
+            statusResult,
+            history,
+            canCapture: this.hasEditOrRegister(person.subjectType) && ConsentStatus.canCaptureConsent(statusResult.status),
+            versionLabels,
+            syncedUUIDs: records.filter((record) => this.isSynced(record)).map((record) => record.uuid),
+            form: this.getService("FormMappingService").findConsentForm(person.subjectType),
+        };
+    }
+
     // Asked again just before a captured consent is saved (#2286), on the person read afresh: a sync during the step
     // may have brought in a consent, a withdrawal or a change to what this user may do, and the date entered must not
     // be before the latest record.

@@ -97,11 +97,12 @@ export function openConsentSection(view) {
 }
 
 // The header's Consent button: a pending person goes to Capture consent when this user may record it. Anyone else,
-// and a person whose consent is given or withdrawn, gets the Consent section.
-export function onConsentStatusPress(view, individual, status) {
-    const style = styleFor(status);
+// and a person whose consent is given or withdrawn, gets the Consent section. `consent` is what the dashboard read
+// (ConsentService.profileFor), so a tap reads nothing again.
+export function onConsentStatusPress(view, individual, consent) {
+    const style = styleFor(_.get(consent, "statusResult.status"));
     if (_.isNil(style)) return;
-    if (style.pending && view.context.getService("consentService").canCaptureConsent(individual)) return openCaptureConsent(view, individual);
+    if (style.pending && consent.canCapture === true) return openCaptureConsent(view, individual);
     openConsentSection(view);
 }
 

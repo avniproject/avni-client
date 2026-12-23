@@ -120,13 +120,13 @@ class SubjectDashboardView extends AbstractComponent {
                                            viewContext={IndividualProfile.viewContext.NonWizard}
                                            programsAvailable={this.state.programsAvailable}
                                            hideEnrol={this.state.hideEnrol}
-                                           showConsent={true}
+                                           consent={this.state.consent}
                         />
                     </View>
                         {this.state.individualProfile && (
                             <SubjectDashboardProfileTab
                                 params={{individualUUID: individualUUID, displayGeneralInfoInProfileTab: this.state.displayGeneralInfoInProfileTab,
-                                    openConsentRequest: this.state.consentOpenRequest}}/>
+                                    openConsentRequest: this.state.consentOpenRequest, consent: this.state.consent}}/>
                         )}
                         {this.state.program && (
                             <SubjectDashboardProgramsTab

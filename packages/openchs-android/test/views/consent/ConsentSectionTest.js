@@ -150,33 +150,46 @@ describe("ConsentStatusBanner", () => {
 describe("what the profile tab gives the section and the banner", () => {
     const {consentActions, consentProfileProps} = require("../../../src/views/consent/ConsentProfile");
     const person = {uuid: "p1", nameString: "Asha", subjectType: {uuid: "st"}};
-    const fakeTab = ({canCapture, status = statuses.Missing}) => {
-        const consentService = {
-            canCaptureConsent: jest.fn(() => canCapture),
-            statusFor: jest.fn(() => ({status, current: null})),
-            historyFor: jest.fn(() => []),
-            isSynced: jest.fn(() => true),
-        };
-        const noticeService = {findByUuid: () => null, getLive: () => ({uuid: "v1"}), documentFor: () => ({language: "en"})};
-        const services = {consentService, publishedConsentNoticeService: noticeService, FormMappingService: {findConsentForm: () => ({name: "Consent form"})}};
-        return {context: {getService: (k) => services[k], navigator: () => ({})}, I18n, handleError: jest.fn()};
+    const outdated = {uuid: "c1", publishedNoticeUuid: "v1", consentDate: new Date("2027-02-01")};
+    const read = ({canCapture = true, status = statuses.Missing, current = null} = {}) => ({
+        individualUUID: "p1", statusResult: {status, current}, history: [], canCapture,
+        versionLabels: {v1: "2027.1"}, syncedUUIDs: ["c1"], form: {name: "Consent form"},
+    });
+    const fakeTab = () => {
+        const getService = jest.fn(() => { throw new Error("the profile tab must not read anything when it draws"); });
+        return {context: {getService, navigator: () => ({})}, I18n, handleError: jest.fn()};
     };
 
-    it("offers Capture consent only when the person's status and the user's privileges allow it", () => {
-        expect(consentActions(fakeTab({canCapture: false}), person)).toEqual([]);
-        const tab = fakeTab({canCapture: true});
-        const actions = consentActions(tab, person);
+    it("offers Capture consent only when the consent read on load allows it", () => {
+        expect(consentActions(fakeTab(), person, read({canCapture: false}))).toEqual([]);
+        const tab = fakeTab();
+        const actions = consentActions(tab, person, read({canCapture: true}));
         expect(actions.map((a) => a.labelKey)).toEqual(["consentCapture"]);
         actions[0].onPressFunc();
         expect(require("../../../src/views/consent/ConsentStepNavigation").openCaptureConsent).toHaveBeenCalledWith(tab, person);
     });
 
-    it("gives the banner the reason, and the section the status, history and Consent form", () => {
-        const props = consentProfileProps(fakeTab({canCapture: true}), person);
+    it("gives the banner the reason, and the section the status, history and Consent form, without reading anything", () => {
+        const props = consentProfileProps(fakeTab(), person, read());
         expect(props.banner).toBe(`consentBannerMissing${JSON.stringify({name: "Asha"})}`);
         expect(props.section.statusResult).toEqual({status: statuses.Missing, current: null});
         expect(props.section.form).toEqual({name: "Consent form"});
         expect(props.section.contextActions.map((a) => a.labelKey)).toEqual(["consentCapture"]);
+    });
+
+    it("names versions and sync state from what was read", () => {
+        const props = consentProfileProps(fakeTab(), person, read({status: statuses.Outdated, current: outdated}));
+        expect(props.section.versionLabelFor("v1")).toBe("2027.1");
+        expect(props.section.versionLabelFor("gone")).toBeNull();
+        expect(props.section.isSynced({uuid: "c1"})).toBe(true);
+        expect(props.section.isSynced({uuid: "c2"})).toBe(false);
+        expect(props.banner).toContain("2027.1");
+    });
+
+    it("shows nothing until the dashboard has read the consent", () => {
+        const props = consentProfileProps(fakeTab(), person, undefined);
+        expect(props.banner).toBeNull();
+        expect(props.statusResult.status).toBe(statuses.NotApplicable);
     });
 });
 
@@ -190,6 +203,7 @@ describe("where the profile tab puts them", () => {
         expect(at(/<ConsentStatusBanner/)).toBeLessThan(at(/<NewFormButton/));
         expect(at(/this\.renderProfileOrVoided\(individual\)\}/)).toBeLessThan(at(/this\.renderConsent\(consent\)/));
         expect(tab).toMatch(/openRequest=\{this\.props\.params\.openConsentRequest\}/);
+        expect(tab).toMatch(/consentProfileProps\(this, individual, this\.props\.params\.consent\)/);
     });
 
     it("the dashboard passes each request to open the section down to the tab", () => {

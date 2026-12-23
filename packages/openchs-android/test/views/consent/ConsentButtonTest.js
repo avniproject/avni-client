@@ -73,29 +73,31 @@ describe("ConsentStatusButton", () => {
     });
 });
 
+const profile = (status, canCapture = true) => ({statusResult: {status, current: null}, canCapture});
+
 describe("tapping the Consent button", () => {
-    it("a pending person opens Capture consent, on the profile, for a user who may record it", () => {
+    it("a pending person opens Capture consent, on the profile, for a user who may record it, from the profile read on load", () => {
         [statuses.Missing, statuses.Outdated, statuses.RegisteredBeforeConsent].forEach((status) => {
             TypedTransition.calls.splice(0);
             const view = fakeView();
-            onConsentStatusPress(view, person, status);
-            expect(view.consentService.canCaptureConsent).toHaveBeenCalledWith(person);
+            onConsentStatusPress(view, person, profile(status));
+            expect(view.consentService.canCaptureConsent).not.toHaveBeenCalled();
             expect(TypedTransition.calls).toEqual([{with: {mode: "profile", individualUUID: "p1"}}, {to: "/consentNotice", isTyped: true}]);
             expect(view.dispatchAction).not.toHaveBeenCalled();
         });
     });
 
     it("a pending person opens the Consent section for a user who may only view them, never Capture consent", () => {
-        const view = fakeView({canCapture: false});
-        onConsentStatusPress(view, person, statuses.Missing);
+        const view = fakeView();
+        onConsentStatusPress(view, person, profile(statuses.Missing, false));
         expect(openedCapture()).toBe(false);
         expect(view.dispatchAction).toHaveBeenCalledWith(DashboardActions.ON_CONSENT_CLICK);
     });
 
     it("given and withdrawn open the Consent section, even for a user who may capture a withdrawn person's consent", () => {
         [statuses.Given, statuses.Withdrawn].forEach((status) => {
-            const view = fakeView({canCapture: true});
-            onConsentStatusPress(view, person, status);
+            const view = fakeView();
+            onConsentStatusPress(view, person, profile(status, true));
             expect(openedCapture()).toBe(false);
             expect(view.dispatchAction).toHaveBeenCalledWith(DashboardActions.ON_CONSENT_CLICK);
         });
@@ -103,7 +105,7 @@ describe("tapping the Consent button", () => {
 
     it("asks for a sync, and opens nothing, when the live notice is not on the phone", () => {
         const view = fakeView({document: null});
-        onConsentStatusPress(view, person, statuses.Missing);
+        onConsentStatusPress(view, person, profile(statuses.Missing));
         expect(view.handleError).toHaveBeenCalledWith({syncRequiredError: "consentNoticeNotSynced"});
         expect(TypedTransition.calls).toEqual([]);
     });
@@ -118,14 +120,53 @@ describe("the dashboard opening the Consent section", () => {
         expect(SubjectDashboardViewActions.onConsentClick(first).consentOpenRequest).toBe(2);
     });
 
-    it("opens the section when the dashboard is opened with openConsent, and not otherwise", () => {
+    const ConsentService = require("../../../src/service/consent/ConsentService").default;
+    const dashboardContext = (profileFor = jest.fn((individual) => ({individualUUID: individual.uuid, statusResult: {status: statuses.Missing}}))) => {
         const services = new Map([
             [require("../../../src/service/UserInfoService").default, {getUserSettings: () => ({})}],
             [require("../../../src/service/program/ProgramService").default, {programsAvailable: true}],
-            [require("../../../src/service/IndividualService").default, {findByUUID: () => ({subjectType: {}})}],
+            [require("../../../src/service/IndividualService").default, {findByUUID: (uuid) => ({uuid, subjectType: {}})}],
             [require("../../../src/service/PrivilegeService").default, {displayProgramTab: () => true, hasAnyGeneralEncounters: () => false}],
+            [ConsentService, {profileFor}],
         ]);
-        const context = {get: (k) => services.get(k)};
+        return {get: (k) => services.get(k), profileFor};
+    };
+
+    it("reads the person's consent once on load, for the header, the banner and the section to share", () => {
+        const context = dashboardContext();
+        const state = SubjectDashboardViewActions.onLoad({}, {individualUUID: "p1", tab: 1}, context);
+        expect(context.profileFor).toHaveBeenCalledTimes(1);
+        expect(state.consent).toEqual({individualUUID: "p1", statusResult: {status: statuses.Missing}});
+    });
+
+    it("reads it again when the dashboard regains focus, for the person it shows", () => {
+        const context = dashboardContext(jest.fn(() => ({individualUUID: "p1", statusResult: {status: statuses.Withdrawn}})));
+        const before = {individualUUID: "p1", consent: {individualUUID: "p1", statusResult: {status: statuses.Missing}}};
+        const after = SubjectDashboardViewActions.refreshConsent(before, {individualUUID: "p1"}, context);
+        expect(after.consent.statusResult.status).toBe(statuses.Withdrawn);
+        expect(after).not.toBe(before);
+        expect(SubjectDashboardViewActions.refreshConsent(before, {individualUUID: "someone else"}, context)).toBe(before);
+    });
+
+    it("reads it again when a sync ends, and does nothing before a dashboard has loaded", () => {
+        const {SyncTelemetryActionNames} = require("../../../src/action/SyncTelemetryActions");
+        expect(SubjectDashboardViewActions.Map.get(SyncTelemetryActionNames.SYNC_COMPLETED)).toBe(SubjectDashboardViewActions.refreshConsent);
+        expect(SubjectDashboardViewActions.Map.get(DashboardActions.REFRESH_CONSENT)).toBe(SubjectDashboardViewActions.refreshConsent);
+        const context = dashboardContext(jest.fn(() => ({individualUUID: "p1", statusResult: {status: statuses.Given}})));
+        expect(SubjectDashboardViewActions.refreshConsent({individualUUID: "p1"}, {}, context).consent.statusResult.status).toBe(statuses.Given);
+        const empty = {};
+        expect(SubjectDashboardViewActions.refreshConsent(empty, {}, context)).toBe(empty);
+        expect(context.profileFor).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps what it had when the read fails, rather than breaking the sync or the screen", () => {
+        const context = dashboardContext(jest.fn(() => { throw new Error("closed"); }));
+        const before = {individualUUID: "p1", consent: {individualUUID: "p1"}};
+        expect(SubjectDashboardViewActions.refreshConsent(before, {}, context)).toBe(before);
+    });
+
+    it("opens the section when the dashboard is opened with openConsent, and not otherwise", () => {
+        const context = dashboardContext();
         expect(SubjectDashboardViewActions.onLoad({}, {individualUUID: "p1", tab: 1, openConsent: true}, context))
             .toEqual(expect.objectContaining({individualProfile: true, consentOpenRequest: 1}));
         expect(SubjectDashboardViewActions.onLoad({consentOpenRequest: 3}, {individualUUID: "p1", tab: 1}, context).consentOpenRequest).toBeNull();
