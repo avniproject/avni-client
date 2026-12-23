@@ -30,6 +30,12 @@ import SingleSelectMediaFormElement from "../form/formElement/SingleSelectMediaF
 import StaticFormElement from "../viewmodel/StaticFormElement";
 import EntityService from "../../service/EntityService";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
+import {openConsentChange} from "../consent/ConsentStepNavigation";
+import {CONSENT_KEYS, offersChangeConsent} from "../../service/consent/ConsentRules";
+import {Button} from "native-base";
+import Colors from "../primitives/Colors";
+import TypedTransition from "../../framework/routing/TypedTransition";
 
 @Path('/personRegister')
 class PersonRegisterView extends AbstractComponent {
@@ -97,6 +103,7 @@ class PersonRegisterView extends AbstractComponent {
                 isDraftEntity: params.isDraftEntity,
                 pageNumber: params.pageNumber,
                 taskUuid: params.taskUuid,
+                consentDraft: params.consentDraft,
                 onCompletion: (newState) => {
                     this.dispatchAction(Actions.USE_THIS_STATE, {state: newState});
                 }
@@ -118,8 +125,36 @@ class PersonRegisterView extends AbstractComponent {
         return SubjectRegisterView.canLoad(args, parent);
     }
 
+    // Hardware back still just goes back; a consent nothing keeps loses its files on the way (#2285).
+    onHardwareBackPress() {
+        discardConsentEvidenceIfUnkept(this, this.state.individual);
+        TypedTransition.from(this).goBack();
+        return true;
+    }
+
+    // Change consent (#2285): back to who consents, with the consent taken; the registration keeps everything entered.
+    onChangeConsent() {
+        openConsentChange(this, {subjectType: this.state.individual.subjectType, individual: this.state.individual, consentDraft: this.state.consentDraft});
+    }
+
+    renderConsentAgeCheck() {
+        const result = AbstractDataEntryState.getValidationError(this.state, CONSENT_KEYS.signerAge);
+        if (_.isNil(result) || result.success) return null;
+        return (
+            <React.Fragment>
+                <ValidationErrorMessage validationResult={result}/>
+                {offersChangeConsent(result) &&
+                    <Button style={{marginTop: 8, alignSelf: "flex-start", backgroundColor: Colors.ActionButtonColor}}
+                            onPress={() => this.onChangeConsent()}>{this.I18n.t("consentChange")}</Button>}
+            </React.Fragment>
+        );
+    }
+
     onAppHeaderBack(saveDraftOn) {
-        const onYesPress = () => CHSNavigator.navigateToFirstPage(this, [PersonRegisterView]);
+        const onYesPress = () => {
+            discardConsentEvidenceIfUnkept(this, this.state.individual);
+            CHSNavigator.navigateToFirstPage(this, [PersonRegisterView]);
+        };
         AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n);
     }
 
@@ -132,7 +167,8 @@ class PersonRegisterView extends AbstractComponent {
             <CHSContainer>
                 <CHSContent>
                     <AppHeader title={title}
-                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}/>
+                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}
+                               beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.individual)}/>
                     <ScrollView keyboardShouldPersistTaps="handled"
                         ref={this.scrollRef} style={{
                         marginTop: Distances.ScaledVerticalSpacingDisplaySections,
@@ -155,6 +191,7 @@ class PersonRegisterView extends AbstractComponent {
                             isShown={this.state.isAllowedProfilePicture}
                             actionName={Actions.REGISTRATION_SET_PROFILE_PICTURE}/>
                         <DateOfBirthAndAgeFormElement state={this.state}/>
+                        {this.renderConsentAgeCheck()}
                         <ValidationErrorMessage validationResult={AbstractDataEntryState.getValidationError(this.state, HouseholdState.validationKeys.RELATIVE_AGE)}/>
                         <GenderFormElement state={this.state}/>
                         <ValidationErrorMessage validationResult={AbstractDataEntryState.getValidationError(this.state, HouseholdState.validationKeys.RELATIVE_GENDER)}/>

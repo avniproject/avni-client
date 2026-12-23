@@ -1,6 +1,6 @@
 import BaseService from "./BaseService";
 import Service from "../framework/bean/Service";
-import {Concept, Encounter, Individual, MediaQueue, ProgramEncounter, ProgramEnrolment} from 'openchs-models';
+import {Concept, Consent, ConsentWithdrawal, Encounter, Individual, MediaQueue, ProgramEncounter, ProgramEnrolment} from 'openchs-models';
 import General from "../utility/General";
 import _ from 'lodash';
 import {get, post, isHttpRequestSuccessful} from '../framework/http/requests';
@@ -285,6 +285,10 @@ class MediaQueueService extends BaseService {
                 break;
             case ProgramEnrolment.schema.name:
                 this.getService(ProgramEnrolmentService).updateObservations(entity);
+                break;
+            case Consent.schema.name:
+            case ConsentWithdrawal.schema.name:
+                this.getService("consentService").updateObservations(entity, mediaQueueItem.entityName);
                 break;
             default:
                 throw new Error(`Unknown entityName '${mediaQueueItem.entityName}' on MediaQueue item ${mediaQueueItem.uuid}`);

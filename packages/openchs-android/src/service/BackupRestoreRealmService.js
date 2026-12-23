@@ -28,6 +28,7 @@ import FormMappingService from "./FormMappingService";
 import UserInfoService from './UserInfoService';
 import moment from "moment";
 import FileLoggerService from '../utility/FileLoggerService';
+import SqliteMigrationService, {BACKENDS} from './SqliteMigrationService';
 import AvniError from "../framework/errorHandling/AvniError";
 import toAvniError from "../framework/errorHandling/toAvniError";
 
@@ -234,6 +235,8 @@ export default class BackupRestoreRealmService extends BaseService {
                             General.logDebug("BackupRestoreRealmService", "Backing up local database before replacing");
                             cb(89, "restoringDb");
                         })
+                        // Before the file is replaced, so a restore cut short is never taken for this user's own Realm.
+                        .then(() => SqliteMigrationService.forgetRetainedBackend(BACKENDS.REALM))
                         .then(() => fs.exists(REALM_FILE_FULL_PATH))
                         .then(async (exists) => {
                             if (exists) {

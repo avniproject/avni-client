@@ -51,9 +51,43 @@ import AttendanceSheetView from "../views/attendance/AttendanceSheetView";
 import RosterView from "../views/attendance/RosterView";
 import DidntHappenPickerView from "../views/attendance/DidntHappenPickerView";
 import CalendarService from "../service/CalendarService";
+import {refuseIfWithdrawn} from "../service/consent/ConsentGuard";
 import {ReportCard} from "avni-models";
 import {subjectDashboardParams} from "./SubjectDashboardRoute";
+import {allowsNewRegistration} from "../service/consent/RegistrationGate";
+import {consentStepRoute, openConsentStep} from "../views/consent/ConsentStepNavigation";
+// Registers the consent step's screens with the router.
+import "../views/consent/ConsentNoticeView";
+import "../views/consent/WithdrawalNoticeView";
 
+
+// A person who withdrew consent gets no new form and no edit (#2288): each screen that adds or changes a person's data
+// refuses on open, with a toast, and opens nothing. Viewing and Capture consent never come through here.
+const refused = (source, record) => refuseIfWithdrawn(record, (name) => source.context.getService(name));
+
+// The people a queued form would add data for (#2288). A new registration has no one yet; a share adds nothing. A
+// programme visit a rule queued may name only its enrolment, or only itself.
+const peopleOfWorkItem = (workItem, context) => {
+    const p = workItem.parameters || {};
+    switch (workItem.type) {
+        case WorkItem.type.SHARE:
+            return [];
+        case WorkItem.type.REGISTRATION:
+            return _.isNil(p.uuid) ? [] : [{uuid: p.uuid}];
+        case WorkItem.type.REMOVE_MEMBER: {
+            const membership = context.getService(GroupSubjectService).findByUUID(p.groupSubjectUUID);
+            return _.isNil(membership) ? [] : _.compact([membership.groupSubject, membership.memberSubject]);
+        }
+        case WorkItem.type.PROGRAM_ENCOUNTER: {
+            if (!_.isEmpty(p.subjectUUID)) return [{uuid: p.subjectUUID}];
+            if (!_.isEmpty(p.programEnrolmentUUID)) return _.compact([context.getService(ProgramEnrolmentService).findByUUID(p.programEnrolmentUUID)]);
+            if (!_.isEmpty(p.uuid)) return _.compact([context.getService(ProgramEncounterService).findByUUID(p.uuid)]);
+            return [];
+        }
+        default:
+            return _.compact([p.subjectUUID, p.groupSubjectUUID]).map((uuid) => ({uuid}));
+    }
+};
 
 class CHSNavigator {
     static navigateToLoginView(source, allowSkipLogin, backFunction) {
@@ -68,6 +102,7 @@ class CHSNavigator {
     }
 
     static navigateToProgramEnrolmentView(source, enrolment, workLists, editing = false, pageNumber) {
+        if (refused(source, enrolment)) return;
         if (ProgramEnrolmentView.canLoad({enrolment}, source)) {
             TypedTransition.from(source).with({
                 enrolment: enrolment,
@@ -105,6 +140,8 @@ class CHSNavigator {
     static navigateToMarkAttendance(source, groupSubject, attendanceType, date, onActionCompletion) {
         const from = TypedTransition.from(source);
         if (attendanceType) {
+            // The roster saves for the group; the sheet below only shows it, and refuses its own marking (#2288).
+            if (refused(source, groupSubject)) return;
             const dayStatus = source.context.getService(CalendarService).dayStatusFor(groupSubject, date);
             from.with({
                 groupSubject,
@@ -157,10 +194,12 @@ class CHSNavigator {
     }
 
     static navigateToExitProgram(source, enrolment, workLists, editing = false, pageNumber) {
+        if (refused(source, enrolment)) return;
         TypedTransition.from(source).with({enrolment, workLists, editing, pageNumber}).to(ProgramExitView);
     }
 
     static navigateToStartEncounterPage(source, enrolmentUUID, allowedEncounterTypeUuids) {
+        if (refused(source, source.context.getService(ProgramEnrolmentService).findByUUID(enrolmentUUID))) return;
         TypedTransition.from(source).with({
             enrolmentUUID: enrolmentUUID,
             allowedEncounterTypeUuids: allowedEncounterTypeUuids
@@ -172,6 +211,7 @@ class CHSNavigator {
     }
 
     static navigateToProgramEncounterView(source, programEncounter, editing = false, encounterTypeName, enrolmentUUID, message, backFn, onSaveCallback, pageNumber) {
+        if (refused(source, programEncounter)) return;
         TypedTransition.from(source).with({
             programEncounter: programEncounter,
             editing,
@@ -185,10 +225,12 @@ class CHSNavigator {
     }
 
     static navigateToChecklistItemView(source, checklistItem) {
+        if (refused(source, checklistItem)) return;
         TypedTransition.from(source).with({checklistItem: checklistItem}).to(ChecklistItemView);
     }
 
     static navigateToProgramEncounterCancelView(source, programEncounter, editing = false, pageNumber, onSaveCallback) {
+        if (refused(source, programEncounter)) return;
         TypedTransition.from(source).with({
             programEncounter: programEncounter,
             editing,
@@ -209,6 +251,8 @@ class CHSNavigator {
         const workItem = workLists.getCurrentWorkItem();
         const uuid = workItem.parameters.uuid;
         const subjectTypeName = workItem.parameters.subjectTypeName;
+        // Only an edit names a person already on the phone; a new registration has no uuid yet.
+        if (!_.isNil(uuid) && refused(source, {uuid})) return;
         const subjectType = source.context.getService(EntityService).findByKey('name', subjectTypeName, SubjectType.schema.name);
         const params = {
             subjectUUID: uuid,
@@ -218,11 +262,19 @@ class CHSNavigator {
             editing: !_.isNil(uuid),
             workLists,
         };
+        // On a subject type with consent on, a new registration opens the consent step first (#2285), after the gate.
+        const openConsentFirst = () => {
+            if (params.editing) return false;
+            const route = consentStepRoute(source.context, subjectType, params);
+            if (_.isNil(route)) return false;
+            openConsentStep(source, route);
+            return true;
+        };
         if (subjectType.isPerson()) {
             if (PersonRegisterView.canLoad({uuid, subjectTypeName}, source)) {
                 if (pageNumber > 0 && canMoveToNextView) {
                     TypedTransition.from(source).with({...params, pageNumber: pageNumber + 1}).to(PersonRegisterFormView)
-                } else {
+                } else if (!openConsentFirst()) {
                     TypedTransition.from(source).with({...params}).to(PersonRegisterView)
                 }
             }
@@ -230,7 +282,7 @@ class CHSNavigator {
             if (SubjectRegisterView.canLoad({uuid, subjectTypeName}, source)) {
                 if (pageNumber > 0 && canMoveToNextView) {
                     TypedTransition.from(source).with({...params, pageNumber: pageNumber + 1}).to(SubjectRegisterFormView)
-                } else {
+                } else if (!openConsentFirst()) {
                     TypedTransition.from(source).with({...params}).to(SubjectRegisterView)
                 }
             }
@@ -238,6 +290,7 @@ class CHSNavigator {
     }
 
     static navigateToIndividualEncounterLandingView(source, individualUUID, encounter, editing = false, pageNumber, onSaveCallback) {
+        if (refused(source, _.isNil(encounter) ? {uuid: individualUUID} : encounter)) return;
         const params = {
             encounter: encounter,
             individualUUID: individualUUID,
@@ -310,7 +363,7 @@ class CHSNavigator {
         );
     }
 
-    static navigateToSystemsRecommendationView(source, decisions, validationErrors, individual, observations, saveActionName, onSaveCallback, headerMessage, checklists, nextScheduledVisits, form, workListState, message, isSaveDraftOn, popVerificationVew, isRejectedEntity, entityApprovalStatus, onPreviousCallback, affiliatedGroups = {}, enrolmentUUID = null) {
+    static navigateToSystemsRecommendationView(source, decisions, validationErrors, individual, observations, saveActionName, onSaveCallback, headerMessage, checklists, nextScheduledVisits, form, workListState, message, isSaveDraftOn, popVerificationVew, isRejectedEntity, entityApprovalStatus, onPreviousCallback, affiliatedGroups = {}, enrolmentUUID = null, consentDraft = null) {
         TypedTransition.from(source).with({
             form,
             decisions,
@@ -329,7 +382,8 @@ class CHSNavigator {
             entityApprovalStatus,
             onPreviousCallback,
             affiliatedGroups,
-            enrolmentUUID
+            enrolmentUUID,
+            consentDraft
         }).to(SystemRecommendationView, true, popVerificationVew);
     }
 
@@ -364,6 +418,7 @@ class CHSNavigator {
     }
 
     static navigateToAddRelativeView(source, individual, onSaveCallback) {
+        if (refused(source, individual)) return;
         TypedTransition.from(source).with({
             individual: individual,
             onSaveCallback: onSaveCallback
@@ -371,6 +426,7 @@ class CHSNavigator {
     }
 
     static navigateToAddMemberView(source, individual) {
+        if (refused(source, individual)) return;
         TypedTransition.from(source).with({
             groupSubject: individual,
         }).to(AddNewMemberView, true);
@@ -451,20 +507,33 @@ class CHSNavigator {
             return;
         }
 
+        // A queued form for a person who withdrew consent stops the chain, with the refusal, and pops back (#2288).
+        const getService = (name) => context.getService(name);
+        if (_.some(peopleOfWorkItem(nextWorkItem, context), (record) => refuseIfWithdrawn(record, getService))) {
+            TypedTransition.from(recommendationsView).resetStack(toBePoped);
+            return;
+        }
+
         switch (nextWorkItem.type) {
             case WorkItem.type.REGISTRATION: {
                 const uuid = nextWorkItem.parameters.uuid;
                 const subjectType = context.getService(EntityService).findByKey('name', nextWorkItem.parameters.subjectTypeName, SubjectType.schema.name);
+                if (_.isNil(uuid) && !allowsNewRegistration(subjectType, context, recommendationsView)) {
+                    TypedTransition.from(recommendationsView).resetStack(toBePoped);
+                    break;
+                }
                 const target = subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView;
+                const registerParams = {
+                    subjectUUID: uuid,
+                    individualUUID: uuid,
+                    editing: !_.isNil(uuid),
+                    workLists: workListState.workLists,
+                    message: message
+                };
+                const consentRoute = _.isNil(uuid) ? consentStepRoute(context, subjectType, registerParams) : null;
                 TypedTransition.from(recommendationsView)
                     .resetStack(toBePoped, [
-                        TypedTransition.createRoute(target, {
-                            subjectUUID: uuid,
-                            individualUUID: uuid,
-                            editing: !_.isNil(uuid),
-                            workLists: workListState.workLists,
-                            message: message
-                        })
+                        _.isNil(consentRoute) ? TypedTransition.createRoute(target, registerParams) : consentRoute
                     ]);
                 break;
             }

@@ -28,6 +28,7 @@ public class ConfigModule extends ReactContextBaseJavaModule {
         final Map<String, Object> constants = new HashMap<>();
         constants.put("BUILD_TYPE", BuildConfig.BUILD_TYPE);
         constants.put("IS_PRODUCTION_BUILD", BuildConfig.BUILD_TYPE.equals("release"));
+        constants.put("EDGE_TO_EDGE_ENFORCED", MainActivity.isEdgeToEdgeEnforced(getReactApplicationContext()));
         return constants;
     }
 

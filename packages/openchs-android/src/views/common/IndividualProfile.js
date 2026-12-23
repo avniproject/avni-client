@@ -31,6 +31,9 @@ import GlificScheduledAndSentMsgsView from '../glific/GlificScheduledAndSentMsgs
 import deferPastInteractions from "../../utility/deferPastInteractions";
 import Perf from "../../utility/perf";
 import {profileHeadingSuffix, programProfileHeadingText} from "./IndividualProfileHeading";
+import ConsentStatusButton from "../consent/ConsentStatusButton";
+import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 class IndividualProfile extends AbstractComponent {
     static propTypes = {
@@ -39,7 +42,10 @@ class IndividualProfile extends AbstractComponent {
         programsAvailable: PropTypes.bool,
         hideEnrol: PropTypes.bool,
         textColor: PropTypes.string,
-        displayOnly: PropTypes.bool.isRequired
+        displayOnly: PropTypes.bool.isRequired,
+        // The person's consent as the subject dashboard read it (ConsentService.profileFor). Only that dashboard passes
+        // it, so the beneficiary dashboard and the wizards never show Consent (#2286).
+        consent: PropTypes.object
     };
 
     static viewContext = {
@@ -81,6 +87,14 @@ class IndividualProfile extends AbstractComponent {
 
     }
 
+    // The status the dashboard read on load, focus or the end of a sync (#2286); drawing reads nothing.
+    renderConsentButton() {
+        const consent = this.props.consent;
+        if (_.isNil(consent)) return null;
+        return <ConsentStatusButton status={consent.statusResult.status} I18n={this.I18n}
+                                    onPress={() => onConsentStatusPress(this, this.props.individual, consent)}/>;
+    }
+
     renderWhatsappButton(individualUUID) {
         const number = this.getMobileNoFromObservation();
         const {enableMessaging} = this.getService(OrganisationConfigService).getSettings();
@@ -115,6 +129,8 @@ class IndividualProfile extends AbstractComponent {
     }
 
     captureLocation = _.debounce(() => {
+        // A person who withdrew consent gets no new location (#2288); refused before the phone looks for one.
+        if (refuseIfWithdrawn(this.props.individual, (name) => this.context.getService(name))) return;
         this.dispatchAction(Actions.TOGGLE_PROGRESS_INDICATOR, {displayProgressIndicator: true});
         
         setTimeout(() => {
@@ -320,7 +336,8 @@ class IndividualProfile extends AbstractComponent {
             this.renderSubjectLocationIcon(),
             this.renderCommentIcon(),
             this.renderCallButton(),
-            this.renderWhatsappButton(this.props.individual.uuid)
+            this.renderWhatsappButton(this.props.individual.uuid),
+            this.renderConsentButton()
         ];
         
         const icons = allIcons.filter(icon => icon !== null);
@@ -447,6 +464,7 @@ class IndividualProfile extends AbstractComponent {
             || nextProps.displayOnly !== this.props.displayOnly
             || nextProps.programsAvailable !== this.props.programsAvailable
             || nextProps.hideEnrol !== this.props.hideEnrol
+            || nextProps.consent !== this.props.consent
             || !General.objectsShallowEquals(nextState, this.state);
     }
 

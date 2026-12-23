@@ -80,6 +80,7 @@ const JSON_UUID_ARRAY_LIST_PROPERTIES = new Set([
     "ReportCard.standardReportCardInputEncounterTypes",
     "TaskType.metadataSearchFields",
     "AttendanceRecord.reasonConceptUUIDs",
+    "PublishedConsentNotice.completeLanguages",
 ]);
 
 function realmTypeToSql(realmType) {

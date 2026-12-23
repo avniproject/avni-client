@@ -180,6 +180,17 @@ describe('ResetSyncService — a catchment reset must not re-arm itself (#2115)'
             expect(state.clearedSchemas).not.toContain('ResetSync');
         });
 
+        it('drops the kept SQLite observation and point counts, which describe the wiped data', () => {
+            const SqliteCounts = require('../../src/service/SqliteCounts').default;
+            const forget = jest.spyOn(SqliteCounts, 'forget').mockResolvedValue();
+            const {service} = buildService({resetSyncs: [makeResetSync('reset-1')], checkpoints: catchmentCheckpoints()});
+
+            service.resetSync();
+
+            expect(forget).toHaveBeenCalledTimes(1);
+            forget.mockRestore();
+        });
+
         it('marks the reset migrated, because the wipe is what satisfies it', () => {
             const {service, state} = buildService({
                 resetSyncs: [makeResetSync('reset-1')],

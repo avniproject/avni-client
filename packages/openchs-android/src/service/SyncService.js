@@ -6,6 +6,8 @@ import EntitySyncStatusService from "./EntitySyncStatusService";
 import SettingsService from "./SettingsService";
 
 import {
+    Consent,
+    ConsentWithdrawal,
     EntityApprovalStatus,
     EntityMetaData,
     EntitySyncStatus,
@@ -54,6 +56,7 @@ import {pruneConceptMedia} from "../task/PruneMedia";
 import FileSystem from "../model/FileSystem";
 import {jsonArrayListPropFor} from "../framework/db/SchemaGenerator";
 import LastSyncCompleted from "./LastSyncCompleted";
+import SqliteCounts from "./SqliteCounts";
 import OrganisationConfigService from "./OrganisationConfigService";
 import {SHAREABLE_ENTITIES} from "../framework/clinicsharing/ClinicSharingConstants";
 
@@ -72,6 +75,9 @@ function transformResourceToEntity(entityMetaData, entityResources) {
         return acc; // since error is IgnorableSyncError, return accumulator as is
     }
 }
+
+// The server keeps the first copy of these and ignores repeats, so one is sent only once its photos are up.
+const SENT_AFTER_THEIR_MEDIA = [Consent.schema.name, ConsentWithdrawal.schema.name];
 
 @Service("syncService")
 class SyncService extends BaseService {
@@ -147,6 +153,7 @@ class SyncService extends BaseService {
         const updatedSyncSource = this.getUpdatedSyncSource(syncSource);
         const isOnlyUploadRequired = updatedSyncSource === SyncService.syncSources.ONLY_UPLOAD_BACKGROUND_JOB;
         const appInfo = await this.metricsService.getAppInfo();
+        const sqliteAtStart = !!this.db.isSqlite;
         // Down for the duration of this sync. A sync the app never finishes writes no telemetry
         // row at all, so without this the previous sync's "complete" would stand as the newest
         // answer and the catchment upload would read a dead device as healthy (#2141).
@@ -156,7 +163,8 @@ class SyncService extends BaseService {
         // block a healthy phone from an hour after each full sync until the next.
         if (!isOnlyUploadRequired) await LastSyncCompleted.clear();
         this.dispatchAction(SyncTelemetryActions.START_SYNC, {connectionInfo, syncSource: updatedSyncSource, appInfo});
-        const syncCompleted = () => Promise.resolve(this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED))
+        const syncCompleted = () => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, appInfoAtEnd ? {appInfo: appInfoAtEnd} : undefined))
             .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
             .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
             .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
@@ -168,6 +176,16 @@ class SyncService extends BaseService {
             .then(() => {
                 return updatedSyncSource;
             });
+        // Once the data is in, even if a step after it fails; after optimize when that runs. Not awaited.
+        const countAfterSync = () => {
+            try {
+                if (!isOnlyUploadRequired) this.metricsService.refreshSqliteCounts();
+            } catch (e) {
+                General.logWarn("SyncService", `Could not start the observation count: ${e.message}`);
+            }
+        };
+        const syncCompletedThenCount = () => syncCompleted()
+            .then((result) => { countAfterSync(); return result; }, (e) => { countAfterSync(); throw e; });
 
         // Even blank dataServerSync with no data in or out takes quite a while.
         // Don't do it twice if no image sync required
@@ -179,7 +197,24 @@ class SyncService extends BaseService {
         } else {
             promise = Promise.resolve();
         }
-        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompleted);
+        // The caller records a failed sync. A failure during the move goes back to the old database; one after its commit stays on the new one.
+        const handAppInfoToFailure = (e) => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => appInfoAtEnd && this.dispatchAction(SyncTelemetryActions.APP_INFO_REFRESHED, {appInfo: appInfoAtEnd}))
+            .catch((x) => General.logWarn("SyncService", `Could not hand the app info to the failed sync: ${x.message}`))
+            .then(() => { throw e; });
+        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired))
+            .then(syncCompletedThenCount, handAppInfoToFailure);
+    }
+
+    // A first sync can move the phone from Realm to SQLite; the app info read at its start then describes the old database.
+    async appInfoIfBackendChanged(sqliteAtStart) {
+        try {
+            if (!!this.db.isSqlite === sqliteAtStart) return null;
+            return await this.metricsService.getAppInfo();
+        } catch (e) {
+            General.logWarn("SyncService", `Could not check or re-read the app info at the end of the sync: ${e.message}`);
+            return null;
+        }
     }
 
     /*
@@ -753,7 +788,46 @@ class SyncService extends BaseService {
     pushData(allTxEntityMetaData, afterEachEntityTypePushed) {
         const readDurations = {};
         const entitiesToPost = this._queuedParentsFirst(allTxEntityMetaData, readDurations);
-        return this._withoutHeldUploads(entitiesToPost).then((toPost) => this._postQueued(toPost, readDurations, afterEachEntityTypePushed));
+        return this._withoutRecordsAwaitingMedia(entitiesToPost)
+            .then((toPost) => this._withoutHeldUploads(toPost))
+            .then((toPost) => this._postQueued(toPost, readDurations, afterEachEntityTypePushed));
+    }
+
+    // Left in the upload queue, so it still counts as unsent and a reset or backend switch waits for it (INV-014, INV-029).
+    // A photo whose file is gone never uploads, so it does not hold its record back.
+    async _withoutRecordsAwaitingMedia(entitiesToPost) {
+        if (!_.some(entitiesToPost, ({metaData}) => SENT_AFTER_THEIR_MEDIA.includes(metaData.entityName))) return entitiesToPost;
+        const mediaQueueService = this.getService(MediaQueueService);
+        const queuedMedia = _.groupBy(mediaQueueService.findAll().map((item) => item.clone()), "entityUUID");
+        const withMedia = async (uuid) => {
+            const present = await Promise.all(_.map(queuedMedia[uuid], (item) => mediaQueueService.mediaExists(item)));
+            return _.some(present);
+        };
+        const heldConsents = new Set();
+        for (const group of entitiesToPost) {
+            if (group.metaData.entityName !== Consent.schema.name) continue;
+            for (const entity of group.entities) {
+                if (await withMedia(entity.resource.uuid)) heldConsents.add(entity.resource.uuid);
+            }
+        }
+        const awaitingMedia = async ({resource}, entityName) =>
+            await withMedia(resource.uuid) || (entityName === ConsentWithdrawal.schema.name && heldConsents.has(resource.consentUuid));
+        const toPost = [];
+        for (const group of entitiesToPost) {
+            if (!SENT_AFTER_THEIR_MEDIA.includes(group.metaData.entityName)) {
+                toPost.push(group);
+                continue;
+            }
+            const entities = [];
+            for (const entity of group.entities) {
+                if (await awaitingMedia(entity, group.metaData.entityName)) continue;
+                entities.push(entity);
+            }
+            const waiting = group.entities.length - entities.length;
+            if (waiting > 0) General.logInfo("SyncService", `Keeping ${waiting} ${group.metaData.entityName} back until their media is uploaded`);
+            if (!_.isEmpty(entities)) toPost.push({...group, entities});
+        }
+        return toPost;
     }
 
     _queuedParentsFirst(allTxEntityMetaData, readDurations = {}) {
@@ -770,7 +844,8 @@ class SyncService extends BaseService {
     // Tried apart from the main upload, so a refusal leaves the reset waiting instead of failing the sync.
     async _tryHeldUploads(allTxEntityMetaData) {
         if (this._clinicSharingEnabled()) {
-            const toTry = await this.getService('clinicHoldBackService').heldToTry(this._queuedParentsFirst(allTxEntityMetaData));
+            const queued = await this._withoutRecordsAwaitingMedia(this._queuedParentsFirst(allTxEntityMetaData));
+            const toTry = await this.getService('clinicHoldBackService').heldToTry(queued);
             if (!_.isEmpty(toTry)) {
                 try {
                     await this._postQueued(toTry, {}, _.noop);
@@ -891,6 +966,7 @@ class SyncService extends BaseService {
         // Kept outside both databases too, so the wipe alone leaves it standing and the next
         // user could publish a never-synced database as the catchment dump (#2141).
         await LastSyncCompleted.clear();
+        await SqliteCounts.forget();
         // Clinic sharing keeps its own files: a hub cursor, parked records and holds from the previous data.
         await this.getService('clinicSpokeService').clearState();
         await this.getService('clinicHubService').clearLedger();
@@ -1064,6 +1140,11 @@ class SyncService extends BaseService {
             return null;
         }
 
+        // Realm is kept as the fallback, so the phone needs room for both. SQLite data the user left counts towards it.
+        if (desired === BACKENDS.SQLITE && !(await this._roomForSqlite(migrationService))) {
+            return null;
+        }
+
         General.logInfo("SyncService",
             `Mid-sync migration: switching ${state.activeBackend} → ${desired} before transactional data sync`);
         statusMessageCallBack('switchingBackendMessage');
@@ -1081,6 +1162,23 @@ class SyncService extends BaseService {
 
         General.logInfo("SyncService", `Mid-sync migration switch complete — continuing sync on ${desired}`);
         return leg;
+    }
+
+    // A phone whose space cannot be measured is not moved either.
+    async _roomForSqlite(migrationService) {
+        let short;
+        try {
+            short = await migrationService.spaceShortForSqlite();
+        } catch (e) {
+            General.logWarn("SyncService", `Backend migration is due but free space could not be measured: ${e.message}`);
+            await migrationService.recordBlocked("Free space could not be measured; migration deferred");
+            return false;
+        }
+        if (!short) return true;
+        General.logWarn("SyncService",
+            `Backend migration is due but the phone has ${short.freeSpace} bytes free and needs ${short.needed}; syncing on the current backend`);
+        await migrationService.recordBlocked("Not enough free space to keep both databases; migration deferred");
+        return false;
     }
 
     // Nothing else reopens the committed backend after launch fails to, so the user's own sync
@@ -1163,8 +1261,10 @@ class SyncService extends BaseService {
             {schemaName: 'IndividualRelationshipType', depth: 1, skipLists: true},
             {schemaName: 'GroupRole', depth: 1, skipLists: true},
             {schemaName: 'Concept', depth: 2, skipLists: false},
-            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
+            // Form before ChecklistItemDetail: a checklist item's form would otherwise resolve to the previous
+            // build's Form and run its old rules until the next sync.
             {schemaName: 'Form', depth: 3, skipLists: false},
+            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
         ];
 
         const start = Date.now();

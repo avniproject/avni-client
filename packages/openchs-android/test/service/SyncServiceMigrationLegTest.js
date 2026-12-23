@@ -70,6 +70,7 @@ function buildMigrationService({activeBackend, groupsName}) {
         commitLeg: jest.fn(async (leg) => { service.state.activeBackend = leg.target; }),
         abandonOpenLeg: jest.fn(async () => {}),
         recordBlocked: jest.fn(async () => {}),
+        spaceShortForSqlite: jest.fn(async () => null),
         openCommittedBackend: jest.fn(async () => {}),
     };
     // The app runs on the committed backend unless a test says otherwise.
@@ -384,5 +385,66 @@ describe('the switch commits once, after the whole sync (#2120)', () => {
         await expect(manualSync(svc)).rejects.toBe(networkDown);
 
         expect(migrationService.commitLeg).not.toHaveBeenCalled();
+    });
+});
+
+describe('room on the phone for both databases', () => {
+    beforeEach(() => mockGlobalContext.switchBackend.mockClear());
+
+    it('does not move a phone without room for SQLite beside Realm, and syncs it on Realm', async () => {
+        const migrationService = buildMigrationService({activeBackend: 'realm', groupsName: 'sqlite'});
+        migrationService.spaceShortForSqlite.mockResolvedValue({freeSpace: 10, needed: 20});
+        const svc = buildSyncService(migrationService);
+
+        await manualSync(svc);
+
+        expect(migrationService.beginLeg).not.toHaveBeenCalled();
+        expect(mockGlobalContext.switchBackend).not.toHaveBeenCalled();
+        expect(migrationService.recordBlocked).toHaveBeenCalledWith("Not enough free space to keep both databases; migration deferred");
+        expect(svc.getTxData).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({entityName: 'ProgramEnrolment'})]), expect.anything(), expect.anything(), expect.anything());
+    });
+
+    it('does not move a phone whose free space cannot be measured', async () => {
+        const migrationService = buildMigrationService({activeBackend: 'realm', groupsName: 'sqlite'});
+        migrationService.spaceShortForSqlite.mockRejectedValue(new Error('statfs failed'));
+        const svc = buildSyncService(migrationService);
+
+        await manualSync(svc);
+
+        expect(migrationService.beginLeg).not.toHaveBeenCalled();
+        expect(migrationService.recordBlocked).toHaveBeenCalledWith("Free space could not be measured; migration deferred");
+    });
+
+    it('moves a phone with room', async () => {
+        const migrationService = buildMigrationService({activeBackend: 'realm', groupsName: 'sqlite'});
+        const svc = buildSyncService(migrationService);
+
+        await manualSync(svc);
+
+        expect(migrationService.spaceShortForSqlite).toHaveBeenCalled();
+        expect(migrationService.commitLeg).toHaveBeenCalledTimes(1);
+        expect(migrationService.recordBlocked).not.toHaveBeenCalled();
+    });
+
+    // Reuse is confirmed only once the leg is open, and what changed while away can be most of the data.
+    it('checks space even when the move goes back onto SQLite data the user left', async () => {
+        const migrationService = buildMigrationService({activeBackend: 'realm', groupsName: 'sqlite'});
+        migrationService.state.retainedBackend = 'sqlite';
+        migrationService.spaceShortForSqlite.mockResolvedValue({freeSpace: 10, needed: 20});
+        const svc = buildSyncService(migrationService);
+
+        await manualSync(svc);
+
+        expect(migrationService.beginLeg).not.toHaveBeenCalled();
+    });
+
+    it('does not check space for a move back to Realm', async () => {
+        const migrationService = buildMigrationService({activeBackend: 'sqlite', groupsName: 'realm'});
+        const svc = buildSyncService(migrationService);
+
+        await manualSync(svc);
+
+        expect(migrationService.spaceShortForSqlite).not.toHaveBeenCalled();
+        expect(migrationService.commitLeg).toHaveBeenCalledTimes(1);
     });
 });

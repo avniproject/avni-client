@@ -430,6 +430,10 @@ class CustomDashboardView extends AbstractComponent {
                 General.logDebug('CustomDashboardView', `onDoVisitAction - onSaveCallback is ${onSaveCallback ? 'custom (back to dashboard)' : 'null (default subject profile)'}`);
                 CHSNavigator.proceedEncounter(encounter, enrolmentOrIndividual, onSaveCallback, this);
             },
+            onNoPlannedVisit: () => {
+                this.dispatchAction(Actions.LOAD_INDICATOR, {loading: false});
+                ToastAndroid.show(this.I18n.t('noPlannedEncounters'), ToastAndroid.SHORT);
+            },
             onDoVisitListResults: (results, reportCard, displayName, onActionCompletion) => {
                 General.logDebug('CustomDashboardView', `onDoVisitListResults - ${results.length} results, onActionCompletion=${onActionCompletion}`);
                 const onSaveCallback = onActionCompletion === ReportCard.onActionCompletionTypes.goToSourceScreen
@@ -612,6 +616,7 @@ class CustomDashboardView extends AbstractComponent {
                         />
                         {this.renderCards()}
                     </>}
+                    {this.props.bottomInset > 0 && <View style={{height: this.props.bottomInset}}/>}
                 </ScrollView>
             </CHSContainer>
         );

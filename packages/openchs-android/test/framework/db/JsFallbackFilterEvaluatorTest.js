@@ -1617,6 +1617,62 @@ describe("JsFallbackFilterEvaluator", () => {
         });
     });
 
+    describe("text search matches Realm, as the SQL translation does", () => {
+        const people = [
+            makeEntity({name: "p1", observations: [makeObservation({conceptUuid: "c", valueJSON: '{"answer":"a-pos"}'})]}),
+            makeEntity({name: "p2", observations: [makeObservation({conceptUuid: "c", valueJSON: '{"answer":"b-neg"}'})]}),
+        ];
+        const names = (result) => result.map(e => e.name);
+
+        it("keeps a backslash in a quoted search value as part of the text, as Realm does", () => {
+            const query = 'SUBQUERY(observations, $o, $o.concept.uuid = \'c\' AND $o.valueJSON CONTAINS "\\"a-pos\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
+            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual([]);
+            const quoted = [makeEntity({name: "q", observations: [makeObservation({conceptUuid: "c", valueJSON: JSON.stringify({answer: 'say "hi"'})})]})];
+            const hi = 'SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"hi\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
+            expect(names(JsFallbackFilterEvaluator.apply(quoted, [{query: hi, args: []}], "Individual"))).toEqual(["q"]);
+        });
+
+        it("reads a quoted value with its backslashes kept", () => {
+            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\\\slash");
+            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it\\'s");
+        });
+
+        it("[c] folds only ASCII and Latin-1 letters, like Realm", () => {
+            const item = (name) => ({name});
+            const match = (cond, arg, name) => JsFallbackFilterEvaluator._evaluateAtomicCondition(item(name), cond, "$x", [arg], "T");
+            expect(match("$x.name CONTAINS[c] $0", "élo", "ÉLODIE")).toBe(true);
+            expect(match("$x.name CONTAINS[c] $0", "аня", "АНЯ")).toBe(false);
+            expect(match("$x.name CONTAINS[c] $0", "asha", "Asha")).toBe(true);
+            expect(match("$x.name CONTAINS $0", "asha", "Asha")).toBe(false);
+        });
+
+        it("a null search value is contained in, begins and ends every value, null included", () => {
+            const match = (cond, name) => JsFallbackFilterEvaluator._evaluateAtomicCondition({name}, cond, "$x", [null], "T");
+            for (const op of ["CONTAINS", "BEGINSWITH", "ENDSWITH[c]"]) {
+                expect(match(`$x.name ${op} $0`, "Asha")).toBe(true);
+                expect(match(`$x.name ${op} $0`, "null")).toBe(true);
+                expect(match(`$x.name ${op} $0`, null)).toBe(true);
+                expect(match(`$x.name ${op} null`, "Asha")).toBe(true);
+            }
+        });
+
+        it("an undefined search value matches every value, as Realm does", () => {
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $0", "$x", [undefined], "T")).toBe(true);
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: null}, "$x.name BEGINSWITH[c] $0", "$x", [undefined], "T")).toBe(true);
+        });
+
+        it("throws for a $N with no argument, as Realm and the SQL translation do", () => {
+            expect(() => JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toThrow(UnsupportedRealmQueryError);
+        });
+
+        it("ANY list CONTAINS uses the same rules", () => {
+            const rows = [makeEntity({name: "e1", media: [{url: "ÉTÉ.jpg"}]}), makeEntity({name: "e2", media: [{url: "x.jpg"}]})];
+            const run = (query, args) => names(JsFallbackFilterEvaluator.apply(rows, [{query, args}], "T"));
+            expect(run("ANY media.url CONTAINS[c] $0", ["été"])).toEqual(["e1"]);
+            expect(run("ANY media.url CONTAINS $0", [null])).toEqual(["e1", "e2"]);
+        });
+    });
+
     describe("a query keyword inside a quoted value is data (#2273)", () => {
         const people = [
             {uuid: "u1", encounters: [{name: "SUBQUERY(x"}], observations: [{concept: {name: "see @links"}}]},

@@ -11,6 +11,7 @@ import General from "../utility/General";
 import base64 from "base-64";
 import {randomBytes} from "react-native-randombytes";
 import GlobalContext from "../GlobalContext";
+import SqliteCounts from "./SqliteCounts";
 import {getGenericPassword} from "react-native-keychain";
 
 const CREDENTIAL_USERNAME = "avni-user";
@@ -41,18 +42,20 @@ export default class EncryptionService extends BaseService {
             General.logDebug("EncryptionService", "Db already encrypted");
             return;
         }
-        General.logDebug("EncryptionService", "Encryption started");
-        const key = await this.createKey();
-        try {
-            await this._rewriteDatabases(key);
-        } catch (e) {
-            // No file has been swapped yet — drop the key so both DBs keep opening as plaintext
-            await this.resetEncryptionKey();
-            throw e;
-        }
-        General.logDebug("EncryptionService", "Reinitializing the db");
-        await this._reinitializeDatabases();
-        General.logDebug("EncryptionService", "Encryption completed");
+        await SqliteCounts.withNoCountRunning(async () => {
+            General.logDebug("EncryptionService", "Encryption started");
+            const key = await this.createKey();
+            try {
+                await this._rewriteDatabases(key);
+            } catch (e) {
+                // No file has been swapped yet — drop the key so both DBs keep opening as plaintext
+                await this.resetEncryptionKey();
+                throw e;
+            }
+            General.logDebug("EncryptionService", "Reinitializing the db");
+            await this._reinitializeDatabases();
+            General.logDebug("EncryptionService", "Encryption completed");
+        });
     }
 
     async decryptDb() {
@@ -61,15 +64,17 @@ export default class EncryptionService extends BaseService {
             General.logDebug("EncryptionService", "Db already decrypted");
             return;
         }
-        General.logDebug("EncryptionService", "Decryption started");
-        await this._rewriteDatabases(null);
+        await SqliteCounts.withNoCountRunning(async () => {
+            General.logDebug("EncryptionService", "Decryption started");
+            await this._rewriteDatabases(null);
 
-        General.logDebug("EncryptionService", "Resetting the encryption key");
-        await this.resetEncryptionKey();
+            General.logDebug("EncryptionService", "Resetting the encryption key");
+            await this.resetEncryptionKey();
 
-        General.logDebug("EncryptionService", "Reinitializing the db");
-        await this._reinitializeDatabases();
-        General.logDebug("EncryptionService", "Decryption complete");
+            General.logDebug("EncryptionService", "Reinitializing the db");
+            await this._reinitializeDatabases();
+            General.logDebug("EncryptionService", "Decryption complete");
+        });
     }
 
     // Realm and SQLite must flip together — RealmFactory and SqliteFactory both read

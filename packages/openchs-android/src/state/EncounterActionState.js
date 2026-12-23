@@ -56,7 +56,8 @@ class EncounterActionState extends AbstractDataEntryState {
     }
 
     get staticFormElementIds() {
-        return this.wizard.isFirstFormPage() ? [AbstractEncounter.fieldKeys.ENCOUNTER_DATE_TIME] : [];
+        // A location failure that doesn't block Next still makes the last page skip decision and visit-schedule rules.
+        return this.wizard.isFirstFormPage() ? [AbstractEncounter.fieldKeys.ENCOUNTER_DATE_TIME, Encounter.validationKeys.ENCOUNTER_LOCATION] : [];
     }
 
     static createOnLoadState(encounter, form, isNewEntity, formElementGroup, filteredFormElements, formElementStatuses, workLists, messageDisplayed, context, action) {

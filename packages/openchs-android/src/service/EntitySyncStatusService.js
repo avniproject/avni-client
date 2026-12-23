@@ -2,6 +2,8 @@ import Service from "../framework/bean/Service";
 import BaseService from "./BaseService";
 import {
     Checklist,
+    Consent,
+    ConsentWithdrawal,
     ChecklistItem,
     Encounter,
     EntityMetaData,
@@ -165,6 +167,8 @@ class EntitySyncStatusService extends BaseService {
                 this.resetSync(ChecklistItem.schema.name, checklistDetailUUIDs);
                 this.resetSync(Checklist.schema.name, checklistDetailUUIDs);
                 this.resetSync(GroupSubject.schema.name, revokedPrivilegeUUIDs);
+                this.resetSync(Consent.schema.name, revokedPrivilegeUUIDs);
+                this.resetSync(ConsentWithdrawal.schema.name, revokedPrivilegeUUIDs);
                 break;
             }
             case 'ProgramEnrolment': {
@@ -200,6 +204,12 @@ class EntitySyncStatusService extends BaseService {
             }
             case 'GroupSubject': {
                 this.resetSync(GroupSubject.schema.name, revokedPrivilegeUUIDs);
+                break;
+            }
+            // Filed under the person's subject type, like the person
+            case 'Consent':
+            case 'ConsentWithdrawal': {
+                this.resetSync(entity.entityName, revokedPrivilegeUUIDs);
                 break;
             }
             case 'SubjectEntityApprovalStatus':

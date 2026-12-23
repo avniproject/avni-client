@@ -40,6 +40,8 @@ import AvniIcon from "../common/AvniIcon";
 import {Actions as IGHActions} from "../../action/individual/IndividualGeneralHistoryActions";
 import {ProgramEnrolmentDashboardActionsNames as PEDActions} from "../../action/program/ProgramEnrolmentDashboardActions";
 import Perf from "../../utility/perf";
+import ConsentSummaryBlock from "../consent/ConsentSummaryBlock";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 
 @Path('/SystemRecommendationView')
 class SystemRecommendationView extends AbstractComponent {
@@ -61,7 +63,9 @@ class SystemRecommendationView extends AbstractComponent {
         isRejectedEntity: PropTypes.bool,
         entityApprovalStatus: PropTypes.object,
         affiliatedGroups: PropTypes.array,
-        enrolmentUUID: PropTypes.string
+        enrolmentUUID: PropTypes.string,
+        // The consent a new registration carries (#2285), shown folded at the top and saved with the person.
+        consentDraft: PropTypes.object
     };
 
     static defaultProps = {
@@ -109,6 +113,9 @@ class SystemRecommendationView extends AbstractComponent {
                 this.I18n.t("voidedIndividualAlertMessage"));
         } else if (this.props.isRejectedEntity) {
             this.setState({showApprovalDialog: true});
+        } else if (!_.isNil(this.props.consentDraft)) {
+            // A new person and their consent are saved together (#2278), so the field worker confirms both (#2285).
+            AvniAlert(this.I18n.t('consentSaveTitle'), this.I18n.t('consentSaveMessage'), () => this.dispatchSaveAction(cb), this.I18n, true);
         } else {
             this.dispatchSaveAction(cb);
         }
@@ -121,7 +128,7 @@ class SystemRecommendationView extends AbstractComponent {
             nextScheduledVisits: this.props.nextScheduledVisits,
             message: this.props.message,
             cb,
-            error: (message) => this.showError(message),
+            error: (messageKey) => this.showError(this.I18n.t(messageKey)),
             ...otherParams
         });
     }
@@ -173,6 +180,7 @@ class SystemRecommendationView extends AbstractComponent {
         const wizardViews = [PersonRegisterView, PersonRegisterFormView, SystemRecommendationView, ProgramEncounterView, ProgramEncounterCancelView, ProgramExitView, NewVisitPageView,
             ProgramEnrolmentView, IndividualEncounterView, ChecklistItemView, SubjectRegisterView];
         const onYesPress = () => {
+            this.discardUnkeptConsent();
             // Check if this is a program encounter based on saveActionName
             const isProgramEncounter = this.props.saveActionName.startsWith('PEncA');
 
@@ -189,6 +197,11 @@ class SystemRecommendationView extends AbstractComponent {
             CHSNavigator.navigateToFirstPage(this, wizardViews);
         }
         isSaveDraftOn ? onYesPress() : AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n);
+    }
+
+    // A new person's consent leaves with the registration: its files go unless a draft keeps them (#2285).
+    discardUnkeptConsent() {
+        discardConsentEvidenceIfUnkept(this, this.props.individual, this.props.consentDraft);
     }
 
     doDisplayScrollButton() {
@@ -228,7 +241,8 @@ class SystemRecommendationView extends AbstractComponent {
                 <CHSContent>
                     <AppHeader title={this.props.headerMessage}
                                func={() => this.onAppHeaderBack(this.props.isSaveDraftOn)}
-                               displayHomePressWarning={!this.props.isSaveDraftOn}/>
+                               displayHomePressWarning={!this.props.isSaveDraftOn}
+                               beforeHome={() => this.discardUnkeptConsent()}/>
                     <DecisionMessage I18n={this.I18n} entityApprovalStatus={this.props.entityApprovalStatus}/>
                     {/* Measured here rather than on the container: doDisplayScrollButton compares this
                         against the y of a marker inside the scroll content, so it has to be the scroll
@@ -240,6 +254,7 @@ class SystemRecommendationView extends AbstractComponent {
                         <View style={{flexDirection: 'column'}}>
                             {!_.isNil(this.props.individual) && this.profile()}
                             <View style={{flexDirection: 'column', marginHorizontal: Distances.ContentDistanceFromEdge}}>
+                                <ConsentSummaryBlock consentDraft={this.props.consentDraft} I18n={this.I18n}/>
                                 {displayScrollButton &&
                                     <Button style={{alignSelf: "flex-end", backgroundColor: Colors.AccentColor}}
                                             leftIcon={<AvniIcon type="MaterialIcons" name="arrow-circle-down" color={Colors.TextOnPrimaryColor} style={{fontSize: 20}}/>}

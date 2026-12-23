@@ -78,6 +78,13 @@
       "when": 1794362706951,
       "tag": "0010_report_card_action_detail_approval_status",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797931567881,
+      "tag": "0011_consent_records_and_published_notices",
+      "breakpoints": true
     }
   ]
 }

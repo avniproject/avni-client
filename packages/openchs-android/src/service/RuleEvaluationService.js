@@ -38,6 +38,7 @@ import EncounterService from "./EncounterService";
 import EntityService from "./EntityService";
 import * as rulesConfig from "rules-config";
 import {ActionEligibilityResponse} from "rules-config";
+import {dataEntryRefusal} from "./consent/ConsentGuard";
 import moment from "moment";
 import GroupSubjectService from "./GroupSubjectService";
 import ProgramService from "./program/ProgramService";
@@ -324,6 +325,9 @@ class RuleEvaluationService extends BaseService {
     }
 
     runEditFormRule(form, entity, entityName) {
+        // A person who withdrew consent gets no edits (#2288), whatever the organisation's rule says, and the rule is not run.
+        const refusal = dataEntryRefusal(entity, (name) => this.getService(name));
+        if (!_.isNil(refusal)) return ActionEligibilityResponse.createDisallowedResponse(refusal);
         if (_.isEmpty(form.editFormRule)) {
             return ActionEligibilityResponse.createAllowedResponse();
         } else {
@@ -1124,14 +1128,19 @@ class RuleEvaluationService extends BaseService {
                 imports: getImports(this.globalRuleFunction)
             }, `reportCard:${reportCard.name}:${reportCard.uuid}`);
         } catch (error) {
-            General.logError("Rule-Failure", `DashboardCard report card rule failed for uuid: ${reportCard.uuid}, name: ${reportCard.name}`);
-            General.logError("Rule-Failure", error);
-            this.saveFailedRules(error, reportCard.uuid, '',
-                'ReportCard', reportCard.uuid, null, null);
-            return reportCard.nested ?
-                reportCard.createNestedErrorResults(this.I18n.t("Error"), `${this.I18n.t("queryExecutionError")}: ${_.get(error, "message", error)}`)
-                : ReportCardResult.create(this.I18n.t("Error"), this.I18n.t("queryExecutionError"), false, true);
+            return this.dashboardCardErrorResult(reportCard, error);
         }
+    }
+
+    // The tile, or the nested tiles, of a report card whose query failed. The failure is logged and saved as a rule failure.
+    dashboardCardErrorResult(reportCard, error) {
+        General.logError("Rule-Failure", `DashboardCard report card rule failed for uuid: ${reportCard.uuid}, name: ${reportCard.name}`);
+        General.logError("Rule-Failure", error);
+        this.saveFailedRules(error, reportCard.uuid, '',
+            'ReportCard', reportCard.uuid, null, null);
+        return reportCard.nested ?
+            reportCard.createNestedErrorResults(this.I18n.t("Error"), `${this.I18n.t("queryExecutionError")}: ${_.get(error, "message", error)}`)
+            : ReportCardResult.create(this.I18n.t("Error"), this.I18n.t("queryExecutionError"), false, true);
     }
 
     isOldStyleQueryResult(queryResult) {
@@ -1155,7 +1164,14 @@ class RuleEvaluationService extends BaseService {
     }
 
     getDashboardCardResult(reportCard, ruleInput) {
-        return this.toDashboardCardResult(reportCard, this.executeDashboardCardRule(reportCard, ruleInput));
+        const queryResult = this.executeDashboardCardRule(reportCard, ruleInput);
+        // On SQLite the query's results are read only when counted, so a query that cannot run throws here, not in
+        // the rule; Realm throws in the rule. Either way only this card shows the error.
+        try {
+            return this.toDashboardCardResult(reportCard, queryResult);
+        } catch (error) {
+            return this.dashboardCardErrorResult(reportCard, error);
+        }
     }
 
     runLineListFunction(reportCard, lineListFunction) {
@@ -1184,7 +1200,19 @@ class RuleEvaluationService extends BaseService {
 
     getDashboardCardQueryResult(reportCard, ruleInput) {
         const queryResult = this.executeDashboardCardRule(reportCard, ruleInput);
-        if (this.isOldStyleQueryResult(queryResult)) {//The result can either be an array or a RealmResultsProxy. We are looking for existence of the length key.
+        let oldStyle;
+        try {
+            oldStyle = this.isOldStyleQueryResult(queryResult);
+            // isOldStyleQueryResult recognises a SQLite collection without running it (#2075), so run it here, where a
+            // failure is caught. The list opened from it needs the rows anyway, and the run is kept for it.
+            if (isSqliteCollection(queryResult)) void queryResult.length;
+        } catch (error) {
+            // On SQLite a query that cannot run throws when its results are read. Nothing opens, as on Realm, where
+            // the rule throws and the error tile it gives back has no list.
+            this.dashboardCardErrorResult(reportCard, error);
+            return null;
+        }
+        if (oldStyle) {//The result can either be an array or a RealmResultsProxy. We are looking for existence of the length key.
             return queryResult;
         } else if (reportCard.nested) {
             const selectedCardItem = queryResult.reportCards.find((x, index) => reportCard.itemKey === reportCard.getCardId(index));

@@ -35,7 +35,7 @@ function buildSyncService(isInCamp) {
     svc.db = {isSqlite: false};
     svc.mediaQueueService = {isMediaUploadRequired: () => false};
     svc.entityQueueService = {getPresentEntities: () => []};
-    svc.metricsService = {getAppInfo: async () => ({})};
+    svc.metricsService = {getAppInfo: async () => ({}), refreshSqliteCounts: jest.fn()};
     svc.dispatchAction = jest.fn();
     svc.getService = jest.fn((name) => {
         if (name === 'clinicSpokeService') return {isInCamp};

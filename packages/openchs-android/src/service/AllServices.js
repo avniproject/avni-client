@@ -165,6 +165,9 @@ import './clinicsharing/ClinicHubService';
 import './clinicsharing/ClinicHoldBackService';
 import './clinicsharing/ClinicMediaService';
 import './clinicsharing/ClinicParkedRecordService';
+import './consent/PublishedConsentNoticeService';
+import './consent/ConsentService';
+import './AppUpdateService';
 
 // Export empty object to indicate module loaded
 export default {};

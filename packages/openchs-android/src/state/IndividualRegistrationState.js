@@ -9,6 +9,7 @@ import IndividualService from "../service/IndividualService";
 import {ValidationResult} from "openchs-models";
 import EntityService from "../service/EntityService";
 import TimerState from "./TimerState";
+import {CONSENT_KEYS, guardianOptions, validateSignerAge} from "../service/consent/ConsentRules";
 
 class IndividualRegistrationState extends AbstractDataEntryState {
     constructor(validationResults, formElementGroup, wizard, genders, age, ageProvidedInYears, individual, group, isNewEntity, filteredFormElements, individualSubjectType, workLists, timerState) {
@@ -18,6 +19,8 @@ class IndividualRegistrationState extends AbstractDataEntryState {
         this.ageProvidedInYears = ageProvidedInYears;
         this.individual = individual;
         this.group = group;
+        // The consent taken so far on this registration (#2278); null until the consent step fills it.
+        this.consentDraft = null;
         this.individualSubjectType = individualSubjectType;
         this.household = new HouseholdState(workLists);
     }
@@ -70,6 +73,7 @@ class IndividualRegistrationState extends AbstractDataEntryState {
         newState.minLevelTypeUUIDs = this.minLevelTypeUUIDs;
         newState.saveDrafts = this.saveDrafts;
         newState.groupAffiliation = this.groupAffiliation;
+        newState.consentDraft = this.consentDraft;
         super.clone(newState);
         return newState;
     }
@@ -94,7 +98,7 @@ class IndividualRegistrationState extends AbstractDataEntryState {
 
     get staticFormElementIds() {
         const groupAffiliationFormElements = this.filteredFormElements.filter(({concept}) => concept.dataType === Concept.dataType.GroupAffiliation).map(({uuid}) => uuid);
-        return this.wizard.isFirstPage() ? [..._.keys(Individual.validationKeys), ..._.keys(HouseholdState.validationKeys)] : [...groupAffiliationFormElements];
+        return this.wizard.isFirstPage() ? [..._.keys(Individual.validationKeys), ..._.values(HouseholdState.validationKeys), CONSENT_KEYS.signerAge] : [...groupAffiliationFormElements];
     }
 
     validateEntity(context) {
@@ -111,7 +115,13 @@ class IndividualRegistrationState extends AbstractDataEntryState {
         validationResults.push(locationValidation);
         validationResults.push(this.validateName(context));
         validationResults.push(...this.groupAffiliation.validate(this.filteredFormElements));
+        validationResults.push(this.validateConsentSignerAge());
         return validationResults;
+    }
+
+    // A child cannot consent for themselves (#2285): checked once the date of birth is known, against the consent taken.
+    validateConsentSignerAge() {
+        return validateSignerAge(this.individual, this.consentDraft, guardianOptions(_.get(this.individual, "subjectType")));
     }
 
     validateName(context) {

@@ -14,6 +14,8 @@ import FormMappingService from "../../service/FormMappingService";
 import GroupSubjectService from "../../service/GroupSubjectService";
 import OrganisationConfigService from "../../service/OrganisationConfigService";
 import DraftSubjectService from "../../service/draft/DraftSubjectService";
+import ConsentService from "../../service/consent/ConsentService";
+import ConsentDraft from "../../service/consent/ConsentDraft";
 import DraftConfigService from "../../service/DraftConfigService";
 import PhoneNumberVerificationActions from "../common/PhoneNumberVerificationActions";
 import GroupAffiliationActions from "../common/GroupAffiliationActions";
@@ -25,6 +27,8 @@ import General from "../../utility/General";
 import moment from "moment";
 import AddressLevelService from "../../service/AddressLevelService";
 import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {saveFailureMessageKey} from "../../service/consent/RegistrationGate";
+import {SET_REGISTRATION_CONSENT_DRAFT} from "../../views/consent/ConsentPaths";
 
 export class PersonRegisterActions {
     static getInitialState(context) {
@@ -62,6 +66,9 @@ export class PersonRegisterActions {
         }
 
         const newState = IndividualRegistrationState.createLoadState(form, state.genders, individual, action.workLists, minLevelTypeUUIDs, saveDrafts, groupAffiliationState, isNewEntity, group);
+        // The consent step (#2285) hands its consent over; otherwise a resumed draft's own, when it can be resumed.
+        if (!_.isNil(action.consentDraft)) newState.consentDraft = action.consentDraft;
+        else if (action.isDraftEntity) newState.consentDraft = PersonRegisterActions.getDraftConsent(action.individualUUID, context);
         PersonRegisterActions.setAgeState(newState);
 
         // Defer the wizard fast-forward chain past any in-flight slide animation, so its post-render async work
@@ -183,7 +190,7 @@ export class PersonRegisterActions {
         const newStatePromise = newStateForPromise.handleNextAsync(action, context);
         return newStatePromise.then(() => {
             if (newStateForPromise.saveDrafts && !newStateForPromise.hasValidationError) {
-                const draftIndividual = DraftSubject.create(newStateForPromise.individual);
+                const draftIndividual = DraftSubject.create(newStateForPromise.individual, undefined, ConsentDraft.toStorable(newStateForPromise.consentDraft));
                 context.get(DraftSubjectService).saveDraftSubject(draftIndividual);
             }
             action.onCompletion(newStateForPromise); //Used to update state in view
@@ -212,7 +219,7 @@ export class PersonRegisterActions {
     static onSave(state, action, context) {
         try {
             const newState = state.clone();
-            context.get(IndividualService).register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
+            context.get(IndividualService).register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations, newState.consentDraft);
             const {member, headOfHousehold, individualRelative} = newState.household;
             if (!_.isNil(member)) {
                 member.memberSubject = context.get(IndividualService).findByUUID(newState.individual.uuid);
@@ -225,8 +232,14 @@ export class PersonRegisterActions {
             return newState;
         } catch (error) {
             General.logError('PersonRegisterActions.onSave', error);
+            // A refused save (such as a new person without the consent their subject type needs) is shown, never swallowed.
+            if (_.isFunction(action.error)) action.error(saveFailureMessageKey(error));
             return state.clone();
         }
+    }
+
+    static getDraftConsent(draftUUID, context) {
+        return context.get(ConsentService).consentDraftForResume(context.get(DraftSubjectService).findByUUID(draftUUID));
     }
 
     static getDraftIndividual(action, context) {
@@ -262,11 +275,21 @@ export class PersonRegisterActions {
         return action.state;
     }
 
+    // Change consent (#2285): the consent is replaced and the age recheck redone; nothing else entered changes. A saved
+    // draft of this registration takes the new consent too, so it never points at the old consent's files, which go.
+    static onSetConsentDraft(state, action, context) {
+        const newState = state.clone();
+        newState.consentDraft = action.consentDraft;
+        context.get(DraftSubjectService).updateConsentDraft(newState.individual.uuid, ConsentDraft.toStorable(action.consentDraft));
+        newState.handleValidationResult(newState.validateConsentSignerAge());
+        return newState;
+    }
+
     static onAppBackground(state, action, context) {
         const individual = state.individual;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(individual)) return state;
         if (!_.isNil(context.get(IndividualService).findByUUID(individual.uuid))) return state;
-        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(individual));
+        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(individual, undefined, ConsentDraft.toStorable(state.consentDraft)));
         return state;
     }
 }
@@ -308,6 +331,7 @@ const actions = {
     ON_TIMED_FORM: "IRA.ON_TIMED_FORM",
     ON_START_TIMER: "IRA.ON_START_TIMER",
     ON_APP_BACKGROUND: "IRA.ON_APP_BACKGROUND",
+    SET_CONSENT_DRAFT: SET_REGISTRATION_CONSENT_DRAFT,
 };
 
 export default new Map([
@@ -315,6 +339,7 @@ export default new Map([
     [actions.ON_FORM_LOAD, PersonRegisterActions.onFormLoad],
     [actions.NEXT, PersonRegisterActions.onNext],
     [actions.USE_THIS_STATE, PersonRegisterActions.onUseThisState],
+    [actions.SET_CONSENT_DRAFT, PersonRegisterActions.onSetConsentDraft],
     [actions.SUMMARY_PAGE, PersonRegisterActions.onSummaryPage],
     [actions.PREVIOUS, PersonRegisterActions.onPrevious],
     [actions.REGISTRATION_ENTER_REGISTRATION_DATE, PersonRegisterActions.enterRegistrationDate],

@@ -1,5 +1,5 @@
 import {assert} from "chai";
-import {Encounter, EntityApprovalStatus, Individual, Program, ProgramEncounter, ProgramEnrolment, SubjectType} from "openchs-models";
+import {Consent, ConsentWithdrawal, Encounter, EntityApprovalStatus, Individual, Program, ProgramEncounter, ProgramEnrolment, SubjectType} from "openchs-models";
 import {keepStoredChildren} from "../../src/service/StoredChildren";
 import IndividualService from "../../src/service/IndividualService";
 import EncounterService from "../../src/service/EncounterService";
@@ -12,6 +12,8 @@ import GroupSubjectService from "../../src/service/GroupSubjectService";
 import EntityApprovalStatusService from "../../src/service/EntityApprovalStatusService";
 import ChecklistService from "../../src/service/ChecklistService";
 import OrganisationConfigService from "../../src/service/OrganisationConfigService";
+import ConsentService from "../../src/service/consent/ConsentService";
+import ConsentDraft from "../../src/service/consent/ConsentDraft";
 
 const withUuid = (Model, uuid) => {
     const e = Model.createEmptyInstance ? Model.createEmptyInstance() : new Model();
@@ -57,10 +59,18 @@ const harness = (ServiceClass, extra = []) => {
         [ProgramEncounterService, {saveScheduledVisits: noop}],
         ...extra,
     ]);
-    const context = {getService: (k) => services.get(k), getRepositoryFactory: () => ({getRepository: repository, transactionManager: {write: (fn) => fn()}})};
+    const writes = [];
+    let inWrite = false;
+    const write = (fn) => {
+        if (inWrite) throw new Error("a second write inside a write");
+        writes.push(created);
+        inWrite = true;
+        try { return fn(); } finally { inWrite = false; }
+    };
+    const context = {getService: (k) => services.get(k), getRepositoryFactory: () => ({getRepository: repository, transactionManager: {write}})};
     const service = new ServiceClass(null, context);
     if (service.init) service.init();
-    return {service, created, services};
+    return {service, created, services, writes, context};
 };
 
 describe("keepStoredChildren", () => {
@@ -98,6 +108,68 @@ describe("Saving a copy taken when a form opened keeps children saved since", ()
         const saved = created["Individual"][0];
         assert.deepEqual(uuids(saved.encounters), ["v1", "v2", "v3", "v4"]);
         assert.deepEqual(uuids(saved.approvalStatuses), ["old-status", "new-status"]);
+    });
+
+    it("editing a person keeps the consents and withdrawals stored with them, and adds none", () => {
+        const {service, created} = harness(IndividualService);
+        const stored = person("p", []);
+        stored.consents.push(withUuid(Consent, "c1"));
+        stored.consentWithdrawals.push(withUuid(ConsentWithdrawal, "w1"));
+        service.findByUUID = () => stored;
+        const formCopy = person("p", []);
+
+        service.register(formCopy, [], false, []);
+
+        const saved = created["Individual"][0];
+        assert.deepEqual(uuids(saved.consents), ["c1"]);
+        assert.deepEqual(uuids(saved.consentWithdrawals), ["w1"]);
+        assert.isUndefined(created["Consent"]);
+        assert.isUndefined(created["ConsentWithdrawal"]);
+    });
+
+    it("a new person carries their consent in the same write, on the person's own list", () => {
+        const {service, created, services, writes, context} = harness(IndividualService);
+        service.isNew = () => true;
+        const consentService = new ConsentService(null, context);
+        services.set("consentService", consentService);
+        services.set("mediaQueueService", services.get(MediaQueueService));
+        const draft = ConsentDraft.start({notice: {uuid: "v1", versionLabel: "2026.1.0"}, language: "en"});
+
+        service.register(person("p", []), [], false, [], draft);
+
+        assert.equal(writes.length, 1);
+        assert.equal(created["Consent"].length, 1);
+        const lastPersonSave = created["Individual"][created["Individual"].length - 1];
+        assert.deepEqual(uuids(lastPersonSave.consents), [created["Consent"][0].uuid]);
+        assert.equal(created["Consent"][0].individual.uuid, "p");
+    });
+
+    it("a withdrawal from the profile fills the person's list in the same write, on the person as stored", () => {
+        const {created, services, writes, context} = harness(IndividualService);
+        const consentService = new ConsentService(null, context);
+        services.set("mediaQueueService", services.get(MediaQueueService));
+        const stored = person("p", ["v1"]);
+        consentService.findByUUID = () => stored;
+        const staleCopy = person("p", []);
+
+        consentService.saveWithdrawal(staleCopy, consentService.buildWithdrawal(staleCopy, {}, null));
+
+        assert.equal(writes.length, 1);
+        const lastPersonSave = created["Individual"][created["Individual"].length - 1];
+        assert.strictEqual(lastPersonSave, stored);
+        assert.deepEqual(uuids(lastPersonSave.consentWithdrawals), [created["ConsentWithdrawal"][0].uuid]);
+        assert.deepEqual(uuids(lastPersonSave.encounters), ["v1"]);
+    });
+
+    it("a registration with no consent draft saves no consent", () => {
+        const {service, created} = harness(IndividualService);
+        service.isNew = () => true;
+        service.getService = ((original) => (key) => (key === "consentService" ? {isConsentRequired: () => false} : original(key)))(service.getService.bind(service));
+
+        service.register(person("p", []), [], false, []);
+
+        assert.isUndefined(created["Consent"]);
+        assert.equal(created["Individual"].length, 1);
     });
 
     it("a visit saves its person as stored, not the copy taken when its form opened", () => {

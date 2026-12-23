@@ -182,6 +182,13 @@ class FormMappingService extends BaseService {
         return _.get(formMapping, 'form');
     }
 
+    // The organisation's own Consent form questions (#2285); null when none is mapped, so the consent step skips that page.
+    findConsentForm(subjectType) {
+        const criteria = `voided = false AND form.formType = "${Form.formTypes.Consent}" and subjectType.uuid = "${subjectType.uuid}"`;
+        const form = _.get(_.head(this.findAllByCriteria(criteria)), 'form');
+        return _.isNil(form) || form.voided ? null : form;
+    }
+
     isApprovalEnabledForRegistrationForm(subjectType) {
         return !!_.get(this.getRegistrationFormMapping(subjectType), 'enableApproval');
     }

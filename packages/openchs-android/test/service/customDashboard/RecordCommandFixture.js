@@ -1,7 +1,7 @@
 // Stand-ins for the services and records the record commands read. Not a test file: the unit project matches *Test.js.
 import _ from "lodash";
 import {ActionEligibilityResponse} from "rules-config";
-import {Encounter, EncounterType, Individual, ProgramEncounter, ProgramEnrolment} from "avni-models";
+import {ConsentStatus, Encounter, EncounterType, Individual, ProgramEncounter, ProgramEnrolment} from "avni-models";
 import EntityService from "../../../src/service/EntityService";
 import PrivilegeService from "../../../src/service/PrivilegeService";
 
@@ -76,9 +76,10 @@ const freshVisitTypes = (uuids = []) => uuids.map(uuid => new EncounterType({uui
 // records: {schemaName: {uuid: record}}. rights: {privilegeName: [uuid of the kind its field holds, ...]}.
 // forms: {formType: form}, the form mapped for each Form.formTypes value, whatever the visit type.
 // rule: (form, entity, entityName) => response.
+// withdrawn: the uuids of people whose consent is withdrawn (#2288); everyone else is not checked by consent.
 // activeTypes: the visit types in use, {general: {subjectTypeUuid: [uuid, ...]}, program: {programUuid: {subjectTypeUuid: [uuid, ...]}}}.
 // The lookups answer only for the subject type and programme they are given.
-export const servicesFor = ({records = {}, rights = {}, allPrivileges = false, forms = {}, rule, activeTypes = {}, findByUUID, eligible} = {}) => {
+export const servicesFor = ({records = {}, rights = {}, allPrivileges = false, forms = {}, rule, activeTypes = {}, findByUUID, eligible, withdrawn = []} = {}) => {
     const criteriaSeen = [];
     const pairsSeen = [];
     const entityService = {
@@ -111,18 +112,26 @@ export const servicesFor = ({records = {}, rights = {}, allPrivileges = false, f
         runEditFormRule: jest.fn(rule || (() => ActionEligibilityResponse.createAllowedResponse())),
         isEligibleForEncounter: jest.fn(eligible || (() => true)),
     };
+    // A withdrawn person reads back with a withdrawal; anyone else reads as not on the phone, which the guard lets through.
+    const consentService = {
+        findByUUID: jest.fn((uuid) => (withdrawn.includes(uuid) ? {uuid, nameString: uuid} : null)),
+        statusFor: jest.fn(() => ({status: ConsentStatus.statuses.Withdrawn, current: {withdrawalDate: new Date(2026, 11, 20)}})),
+    };
     const beans = {
+        consentService,
+        messageService: {getI18n: () => ({t: (key) => key})},
         EntityService: entityService,
         PrivilegeService: privilegeService,
         FormMappingService: formMappingService,
         RuleEvaluationService: ruleEvaluationService,
     };
-    const getService = (cls) => beans[cls.name];
+    const getService = (cls) => beans[typeof cls === 'string' ? cls : cls.name];
     getService.criteriaSeen = criteriaSeen;
     getService.pairsSeen = pairsSeen;
     getService.entityService = entityService;
     getService.formMappingService = formMappingService;
     getService.ruleEvaluationService = ruleEvaluationService;
+    getService.consentService = consentService;
     return getService;
 };
 

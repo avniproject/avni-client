@@ -9,6 +9,7 @@ class AnyChip extends React.PureComponent {
         label: PropTypes.string.isRequired,
         active: PropTypes.bool,
         onPress: PropTypes.func.isRequired,
+        hitSlop: PropTypes.object,
     };
 
     static defaultProps = {
@@ -16,11 +17,11 @@ class AnyChip extends React.PureComponent {
     };
 
     render() {
-        const {label, active, onPress} = this.props;
+        const {label, active, onPress, hitSlop} = this.props;
         const chipStyle = active ? styles.active : styles.inactive;
         const textStyle = active ? styles.activeText : styles.inactiveText;
         return (
-            <TouchableOpacity onPress={onPress} accessibilityLabel={label}>
+            <TouchableOpacity onPress={onPress} accessibilityLabel={label} hitSlop={hitSlop}>
                 <View style={[styles.chip, chipStyle]}>
                     <Text style={textStyle}>{label}</Text>
                 </View>

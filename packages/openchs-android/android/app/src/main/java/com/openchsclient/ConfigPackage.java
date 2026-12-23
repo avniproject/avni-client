@@ -25,6 +25,7 @@ public class ConfigPackage implements ReactPackage {
         modules.add(new EdgeModelModule(reactContext));
         modules.add(new ClinicHubWifiModule(reactContext));
         modules.add(new ClinicHubModule(reactContext));
+        modules.add(new AppUpdateModule(reactContext));
         return modules;
     }
 }

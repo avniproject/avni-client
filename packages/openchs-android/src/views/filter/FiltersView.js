@@ -1,5 +1,6 @@
 import React from "react";
 import {Dimensions, StyleSheet, FlatList, Text, TouchableOpacity, View} from 'react-native';
+import HiddenWhileKeyboardOpen from "../common/HiddenWhileKeyboardOpen";
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import Distances from '../primitives/Distances'
 import SingleSelectFilter from './SingleSelectFilter';
@@ -286,15 +287,17 @@ class FilterView extends AbstractComponent {
                         </View>
                     </CHSContent>
                 </ScrollView>
-                <TouchableOpacity activeOpacity={0.5}
-                                  onPress={() => this.onApply()}
-                                  style={FilterView.styles.floatingButton}>
-                    <Text style={{
-                        fontSize: Styles.normalTextSize,
-                        color: Colors.TextOnPrimaryColor,
-                        alignSelf: "center"
-                    }}>Apply</Text>
-                </TouchableOpacity>
+                <HiddenWhileKeyboardOpen>
+                    <TouchableOpacity activeOpacity={0.5}
+                                      onPress={() => this.onApply()}
+                                      style={FilterView.styles.floatingButton}>
+                        <Text style={{
+                            fontSize: Styles.normalTextSize,
+                            color: Colors.TextOnPrimaryColor,
+                            alignSelf: "center"
+                        }}>Apply</Text>
+                    </TouchableOpacity>
+                </HiddenWhileKeyboardOpen>
             </CHSContainer>
         );
     }

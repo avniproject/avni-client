@@ -1,7 +1,8 @@
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import React from 'react';
 import Reducers from "../../reducer";
-import {Dimensions, Modal, StyleSheet, TextInput, View} from 'react-native';
+import {Dimensions, KeyboardAvoidingView, Modal, StyleSheet, TextInput, View} from 'react-native';
+import {keyboardAvoidingBehavior} from "../primitives/ModalKeyboard";
 import {CommentActionNames as Actions} from "../../action/comment/CommentActions";
 import {Button, Text} from 'native-base'
 import Colors from "../primitives/Colors";
@@ -20,7 +21,7 @@ class NewThreadModal extends AbstractComponent {
                       presentationStyle="overFullScreen"
                       onShow={() => {this.textInput.focus();}}
                       onDismiss={this.props.onClose}>
-            <View style={styles.modalContainer}>
+            <KeyboardAvoidingView behavior={keyboardAvoidingBehavior} style={styles.modalContainer}>
                 <View style={styles.container}>
                     <TextInput ref={(input) => {this.textInput = input;}}
                                style={styles.textInputStyle}
@@ -38,7 +39,7 @@ class NewThreadModal extends AbstractComponent {
                         </Button>
                     </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     }
 }
@@ -51,12 +52,7 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.ModalBackgroundColor,
     },
     container: {
-        position: "absolute",
-        top: "50%",
-        left: "50%",
         elevation: 5,
-        transform: [{translateX: -(width * 0.4)},
-            {translateY: -90}],
         height: 170,
         width: width * 0.8,
         backgroundColor: Colors.cardBackgroundColor,

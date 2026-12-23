@@ -99,6 +99,13 @@ function seedPhoneA(a) {
         markedByUserName: "asha@clinic", markedAt: later, reasonConceptUUID: "c-reason", notes: "Rain", voided: false});
     a.create("AttendanceRecord", {uuid: "ar-1", sessionUUID: "ses-1", subjectUUID: "ind-1", status: "Absent", reasonConceptUUIDs: ["c-reason"],
         otherReasonText: "Unwell", needsFollowUp: true, voided: false});
+    a.create("Consent", {uuid: "con-1", individual: {uuid: "ind-1"}, publishedNoticeUuid: "notice-1", noticeLanguage: "en", consentDate: new Date("2026-10-01"),
+        signer: "Guardian", guardianName: "Meena", guardianRelationship: "Mother", reviewFlagged: false, fieldWorkerConfirmed: true,
+        observations, savedDateTime: at, source: "app", voided: false});
+    a.create("ConsentWithdrawal", {uuid: "wd-1", individual: {uuid: "ind-1"}, consentUuid: "con-1", publishedNoticeUuid: "notice-1", noticeLanguage: "en",
+        withdrawalDate: new Date("2026-10-02"), requestedBy: "Self", method: "Verbal", reason: "Moving away", observations: [], savedDateTime: later, source: "app", voided: false});
+    a.create("ConsentWithdrawal", {uuid: "wd-direct", individual: {uuid: "ind-2"}, consentUuid: null, publishedNoticeUuid: null, noticeLanguage: null,
+        withdrawalDate: new Date("2026-10-02"), requestedBy: "Self", observations: [], savedDateTime: later, source: "app", voided: false});
 }
 
 // The upload-queue names the app uses, parents first.
@@ -117,6 +124,8 @@ const SHARED = [
     ["SubjectProgramEligibility", ["spe-1"]],
     ["Session", ["ses-1"]],
     ["AttendanceRecord", ["ar-1"]],
+    ["Consent", ["con-1"]],
+    ["ConsentWithdrawal", ["wd-1", "wd-direct"]],
 ];
 
 describe("Clinic records round trip, phone to phone", () => {
@@ -146,6 +155,13 @@ describe("Clinic records round trip, phone to phone", () => {
             expect(received.toResource).toEqual(a.read(entityName, uuid).toResource);
         });
     }));
+
+    it("the person on the receiving phone has the consent and withdrawals on their own lists", () => {
+        const person = b.read("Individual", "ind-1");
+        expect(Array.from(person.consents).map(c => [c.uuid, c.publishedNoticeUuid, c.noticeLanguage])).toEqual([["con-1", "notice-1", "en"]]);
+        expect(Array.from(person.consentWithdrawals).map(w => w.uuid)).toEqual(["wd-1"]);
+        expect(b.read("ConsentWithdrawal", "wd-direct").consentUuid).toBeNull();
+    });
 
     it("refreshes the subject's latest approval from a shared approval", () => {
         const row = b.rawDb.executeSync("SELECT latest_entity_approval_status_uuid AS latest FROM individual WHERE uuid = 'ind-1'").rows[0];

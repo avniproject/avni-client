@@ -20,6 +20,8 @@ import CommentResolveButton from "../comment/CommentResolveButton";
 class AppHeader extends AbstractComponent {
     static propTypes = {
         displayHomePressWarning: PropTypes.bool,
+        // Runs as Home is taken, after any warning, so a page can tidy up first (#2285: a consent's files nothing keeps).
+        beforeHome: PropTypes.func,
         func: PropTypes.func,
         hideBackButton: PropTypes.bool,
         hideIcon: PropTypes.bool,
@@ -57,6 +59,7 @@ class AppHeader extends AbstractComponent {
     }
 
     goToHome() {
+        if (_.isFunction(this.props.beforeHome)) this.props.beforeHome();
         CHSNavigator.goHome(this);
         this.dispatchAction(LandingViewActionsNames.ON_HOME_CLICK);
         this.dispatchAction(MyDashboardActionNames.ON_LOAD, {fetchFromDB: !this.getService(UserInfoService).getUserSettings().disableAutoRefresh});
