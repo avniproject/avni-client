@@ -47,6 +47,10 @@ import AvniToast from "../common/AvniToast";
 import {SubjectType} from "openchs-models";
 import FormShareService from "../../service/FormShareService";
 import FormShareActionSheetController from "../common/FormShareActionSheetController";
+import ConsentSection from "../consent/ConsentSection";
+import ConsentStatusBanner from "../consent/ConsentStatusBanner";
+import {consentProfileProps} from "../consent/ConsentProfile";
+import {ConsentStatus} from "openchs-models";
 
 class SubjectDashboardProfileTab extends AbstractComponent {
     static propTypes = {
@@ -397,6 +401,17 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         }
     }
 
+    // The Consent section (#2286), only on a subject type with consent on.
+    renderConsent(consent) {
+        if (consent.statusResult.status === ConsentStatus.statuses.NotApplicable) return null;
+        return (
+            <View style={styles.container}>
+                <ConsentSection {...consent.section} I18n={this.I18n}
+                                openRequest={this.props.params.openConsentRequest}/>
+            </View>
+        );
+    }
+
     renderSummary() {
         return <View>
             <View style={{marginLeft: 10}}>
@@ -438,9 +453,11 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         const {individual, editFormRuleResponse, isRelationshipTypePresent, displayIndicator, subjectProgramEligibilityStatuses} = this.state;
         const relativesFeatureToggle = individual.isPerson() && isRelationshipTypePresent;
         const groupSubjectToggle = individual.subjectType.isGroup();
+        const consent = consentProfileProps(this, individual);
         return (
             <View style={{backgroundColor: Colors.WhiteContentBackground, marginTop: 10}}>
                 <View style={{marginHorizontal: 10}}>
+                    <ConsentStatusBanner message={consent.banner}/>
                     <NewFormButton display={displayGeneralEncounterInfo} style={{marginBottom: 50}}/>
                     <CustomActivityIndicator loading={displayIndicator}/>
                     <SubjectProgramEligibilityWidget
@@ -452,6 +469,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                     />
                     {!_.isEmpty(visibleObservations(this.state.subjectSummary, this.getService(ConceptService))) && this.renderSummary()}
                     {this.renderProfileOrVoided(individual)}
+                    {this.renderConsent(consent)}
                     {relativesFeatureToggle ? this.renderRelatives() : <View/>}
                     {groupSubjectToggle ? this.renderAttendance() : <View/>}
                     {groupSubjectToggle ? this.renderMembers() : <View/>}

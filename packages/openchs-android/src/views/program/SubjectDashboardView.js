@@ -125,7 +125,8 @@ class SubjectDashboardView extends AbstractComponent {
                     </View>
                         {this.state.individualProfile && (
                             <SubjectDashboardProfileTab
-                                params={{individualUUID: individualUUID, displayGeneralInfoInProfileTab: this.state.displayGeneralInfoInProfileTab}}/>
+                                params={{individualUUID: individualUUID, displayGeneralInfoInProfileTab: this.state.displayGeneralInfoInProfileTab,
+                                    openConsentRequest: this.state.consentOpenRequest}}/>
                         )}
                         {this.state.program && (
                             <SubjectDashboardProgramsTab
