@@ -166,5 +166,5 @@
   "consentWithdrawButton": "Withdraw",
   "consentWithdrawnSavedMsg": "Consent withdrawn.",
   "consentWithdrawSaveFailed": "The withdrawal could not be saved, and nothing was saved. Please try again.",
-  "consentChangedDuringWithdrawal": "This person's consent changed while the withdrawal was open, probably after a sync, so nothing was saved. Please check the profile."
+  "consentChangedDuringWithdrawal": "This person's consent has changed. The withdrawal was not saved."
 }

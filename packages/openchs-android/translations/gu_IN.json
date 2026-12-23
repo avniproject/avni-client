@@ -517,6 +517,6 @@
     "consentWithdrawButton": "પાછી ખેંચો",
     "consentWithdrawnSavedMsg": "સંમતિ પાછી ખેંચાઈ.",
     "consentWithdrawSaveFailed": "સંમતિ પાછી ખેંચવાનું સેવ થઈ શક્યું નહીં, અને કંઈ પણ સેવ થયું નથી. કૃપા કરીને ફરી પ્રયાસ કરો.",
-    "consentChangedDuringWithdrawal": "સંમતિ પાછી ખેંચતી વખતે આ વ્યક્તિની સંમતિ બદલાઈ ગઈ, કદાચ સમન્વય પછી, તેથી કંઈ પણ સેવ થયું નથી. કૃપા કરીને પ્રોફાઇલ જુઓ."
+    "consentChangedDuringWithdrawal": "આ વ્યક્તિની સંમતિ બદલાઈ ગઈ છે. સંમતિ પાછી ખેંચવાનું સેવ થયું નથી."
   }
 }

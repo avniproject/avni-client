@@ -590,6 +590,6 @@
     "consentWithdrawButton": "वापस लें",
     "consentWithdrawnSavedMsg": "सहमति वापस ली गई।",
     "consentWithdrawSaveFailed": "सहमति वापसी सेव नहीं हो सकी, और कुछ भी सेव नहीं हुआ। कृपया फिर से कोशिश करें।",
-    "consentChangedDuringWithdrawal": "सहमति वापसी के दौरान इस व्यक्ति की सहमति बदल गई, शायद सिंक के बाद, इसलिए कुछ भी सेव नहीं हुआ। कृपया प्रोफ़ाइल देखें।"
+    "consentChangedDuringWithdrawal": "इस व्यक्ति की सहमति बदल गई है। वापसी सेव नहीं हुई।"
   }
 }

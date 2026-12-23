@@ -514,6 +514,6 @@
     "consentWithdrawButton": "मागे घ्या",
     "consentWithdrawnSavedMsg": "संमती मागे घेतली.",
     "consentWithdrawSaveFailed": "संमती मागे घेणे सेव्ह होऊ शकले नाही, आणि काहीही सेव्ह झाले नाही. कृपया पुन्हा प्रयत्न करा.",
-    "consentChangedDuringWithdrawal": "संमती मागे घेत असताना या व्यक्तीची संमती बदलली, बहुधा समक्रमणानंतर, म्हणून काहीही सेव्ह झाले नाही. कृपया प्रोफाइल पाहा."
+    "consentChangedDuringWithdrawal": "या व्यक्तीची संमती बदलली आहे. संमती मागे घेणे सेव्ह झाले नाही."
   }
 }

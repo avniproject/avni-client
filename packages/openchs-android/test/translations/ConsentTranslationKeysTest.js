@@ -96,4 +96,11 @@ describe("the consent step's words", () => {
         const keys = [...CONSENT_STEP_KEYS, "registrationNotSaved"];
         expect(keys.filter((key) => beforeSync[key] !== english[key])).toEqual([]);
     });
+
+    it("the withdrawal-changed message does not name a sync as the cause, in any language", () => {
+        const syncWords = /sync|सिंक|ಸಿಂಕ್|ஒத்திசைவு|સમન્વય|समक्रमण/i;
+        LANGUAGES.forEach((language) => expect([language, syncWords.test(read(language).consentChangedDuringWithdrawal)]).toEqual([language, false]));
+        const beforeSync = JSON.parse(fs.readFileSync(path.join(__dirname, "../../config/beforeSyncMessages.en.json"), "utf8"));
+        expect(syncWords.test(beforeSync.consentChangedDuringWithdrawal)).toBe(false);
+    });
 });
