@@ -112,3 +112,10 @@ export function isMinorSelfSigner(person, consentDraft) {
     const asOn = moment(_.isNil(consentDraft.consentDate) ? new Date() : consentDraft.consentDate);
     return person.getAgeInYears(asOn) < 18;
 }
+
+// The age recheck once a date of birth is known: a child cannot consent for themselves. The message names the
+// administrator when the parent option is off, because then no one on the phone can fix it.
+export function validateSignerAge(person, consentDraft, options) {
+    if (!isMinorSelfSigner(person, consentDraft)) return ValidationResult.successful(CONSENT_KEYS.signerAge);
+    return ValidationResult.failure(CONSENT_KEYS.signerAge, options && options.minor ? MINOR_NEEDS_GUARDIAN : PARENT_OPTION_OFF);
+}
