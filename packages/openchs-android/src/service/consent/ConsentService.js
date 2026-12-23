@@ -1,4 +1,5 @@
 import _ from "lodash";
+import moment from "moment";
 import fs from "react-native-fs";
 import {Concept, Consent, ConsentStatus, ConsentWithdrawal, EntityQueue, Individual, ObservationsHolder, Privilege} from "openchs-models";
 import Service from "../../framework/bean/Service";
@@ -190,6 +191,37 @@ class ConsentService extends BaseService {
         const subjectType = individual.subjectType;
         const {consents, withdrawals, registrationDate} = this._records(individual);
         return ConsentStatus.of({subjectType, liveNotice: this._noticeService().getLive(subjectType), consents, withdrawals, registrationDate});
+    }
+
+    // Every non-voided consent and withdrawal, newest first (#2286). The order is ConsentStatus's: the date entered, by
+    // day, then the save time, so the first entry is always the record the status comes from.
+    historyFor(individual) {
+        const {consents, withdrawals} = this._records(individual);
+        const entries = _.concat(
+            _.reject(consents, "voided").map((record) => ({kind: "consent", record, date: record.consentDate})),
+            _.reject(withdrawals, "voided").map((record) => ({kind: "withdrawal", record, date: record.withdrawalDate}))
+        );
+        return _.sortBy(entries, [
+            ({date}) => moment(date).startOf("day").valueOf(),
+            ({record}) => _.isNil(record.savedDateTime) ? -Infinity : moment(record.savedDateTime).valueOf(),
+        ]).reverse();
+    }
+
+    // A consent captured now may not be dated before this, or it would not become the person's current record.
+    latestRecordDate(individual) {
+        const latest = _.head(this.historyFor(individual));
+        return _.isNil(latest) ? null : latest.date;
+    }
+
+    currentWithdrawal(individual) {
+        const {status, current} = this.statusFor(individual);
+        return status === ConsentStatus.statuses.Withdrawn ? current : null;
+    }
+
+    // A record leaves the upload queue once the server has it. A consent held back for its photos keeps its row, so it
+    // reads as not synced, which it is.
+    isSynced(record) {
+        return this.findAll(EntityQueue.schema.name).filtered("entityUUID = $0", record.uuid).length === 0;
     }
 
     hasEditOrRegister(subjectType) {
