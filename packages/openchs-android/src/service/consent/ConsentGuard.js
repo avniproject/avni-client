@@ -23,9 +23,22 @@ export function subjectOf(record) {
 
 // The filled-in refusal for the person behind `record`, or null when data entry is open. The person is read again by
 // uuid: a list row or a dashboard copy can be stale on SQLite. A person not yet saved on the phone is open.
+// True only when the subject type's settings can be read and consent is not required. Settings that cannot be read are
+// not "off": the full check runs. The subject type does not change on withdrawal, so the passed-in copy is enough.
+function consentIsOff(subject) {
+    const subjectType = subject.subjectType;
+    if (_.isNil(subjectType) || !_.isFunction(subjectType.getSettings)) return false;
+    try {
+        return _.get(subjectType.getSettings(), "consentRequired") !== true;
+    } catch (e) {
+        return false;
+    }
+}
+
 export function dataEntryRefusal(record, getService) {
     const subject = subjectOf(record);
     if (_.isNil(subject) || _.isNil(subject.uuid)) return null;
+    if (consentIsOff(subject)) return null;
     const consentService = getService("consentService");
     const person = consentService.findByUUID(subject.uuid, INDIVIDUAL);
     if (_.isNil(person)) return null;

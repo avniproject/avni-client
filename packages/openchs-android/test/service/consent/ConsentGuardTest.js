@@ -115,6 +115,16 @@ describe("ConsentGuard.allowsDataEntry", () => {
         expect(allowsDataEntry(stored, getService)).toEqual({allowed: true});
     });
 
+    it("with consent off, allows at once without re-reading the person or looking up the live notice", () => {
+        const stored = person({consentRequired: false, withdrawals: [withdrawal("w1", "2026-12-20")]});
+        const {getService, consentService} = servicesFor(stored);
+        const getLive = jest.fn();
+        getService(PublishedConsentNoticeService).getLive = getLive;
+        expect(allowsDataEntry(stored, getService)).toEqual({allowed: true});
+        expect(consentService.findByUUID).not.toHaveBeenCalled();
+        expect(getLive).not.toHaveBeenCalled();
+    });
+
     it("a person not yet saved on the phone is allowed", () => {
         const {getService} = servicesFor(null);
         expect(allowsDataEntry(withdrawn(), getService)).toEqual({allowed: true});
