@@ -274,10 +274,12 @@ export class PersonRegisterActions {
         return action.state;
     }
 
-    // Change consent (#2285): the consent is replaced and the age recheck redone; nothing else entered changes.
-    static onSetConsentDraft(state, action) {
+    // Change consent (#2285): the consent is replaced and the age recheck redone; nothing else entered changes. A saved
+    // draft of this registration takes the new consent too, so it never points at the old consent's files, which go.
+    static onSetConsentDraft(state, action, context) {
         const newState = state.clone();
         newState.consentDraft = action.consentDraft;
+        context.get(DraftSubjectService).updateConsentDraft(newState.individual.uuid, ConsentDraft.toStorable(action.consentDraft));
         newState.handleValidationResult(newState.validateConsentSignerAge());
         return newState;
     }

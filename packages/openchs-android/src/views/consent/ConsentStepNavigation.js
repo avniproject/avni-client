@@ -56,12 +56,12 @@ export function handOffToRegistration(view, {subjectType, registerParams, consen
     ]);
 }
 
-// Change consent: the registration takes the new draft, files only the old draft had are deleted, and the consent
-// screens close over the registration, which kept everything entered.
+// Change consent: the registration (and its saved draft, if any) takes the new draft first; then files only the old
+// draft had are deleted, and the consent screens close over the registration, which kept everything entered.
 export function finishConsentChange(view, consentDraft) {
     const original = _.get(view.state, "originalDraft.observations", []);
-    view.context.getService("consentService").discardUnsavedEvidence(original, consentDraft.observations);
     view.dispatchAction(SET_REGISTRATION_CONSENT_DRAFT, {consentDraft});
+    view.context.getService("consentService").discardUnsavedEvidence(original, consentDraft.observations);
     TypedTransition.from(view).resetStack(CONSENT_SCREENS);
 }
 

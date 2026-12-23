@@ -11,6 +11,15 @@ import Wizard from "../../../src/state/Wizard";
 import GroupAffiliationState from "../../../src/state/GroupAffiliationState";
 import {CONSENT_KEYS, SIGNER} from "../../../src/service/consent/ConsentRules";
 import {SET_REGISTRATION_CONSENT_DRAFT} from "../../../src/views/consent/ConsentPaths";
+import {Concept, Observation} from "openchs-models";
+import ConsentDraft from "../../../src/service/consent/ConsentDraft";
+import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
+
+const photoConcept = Concept.create("Consent photo", Concept.dataType.Image, [], "c-photo");
+const contextWithDraftService = () => {
+    const draftSubjectService = {updateConsentDraft: jest.fn(() => true)};
+    return {draftSubjectService, get: (k) => (k === DraftSubjectService ? draftSubjectService : undefined)};
+};
 
 const subjectType = (settings = {minorGuardianAllowed: true}) => {
     const st = SubjectType.create("Person", false, false, SubjectType.types.Person);
@@ -69,12 +78,20 @@ describe("Change consent", () => {
         const state = pageOne(person, draft(SIGNER.self));
         state.handleValidationResult(ageResult(state));
         const changed = draft(SIGNER.parentOrGuardianOfMinor);
-        const newState = PersonRegisterActions.onSetConsentDraft(state, {consentDraft: changed});
+        const newState = PersonRegisterActions.onSetConsentDraft(state, {consentDraft: changed}, contextWithDraftService());
         expect(newState.consentDraft).toBe(changed);
         expect(newState.validationResults.filter((r) => !r.success)).toEqual([]);
         expect(newState.individual).toBe(person);
         expect(newState.individual.firstName).toBe("Ravi");
         expect(newState.individual.dateOfBirth).toEqual(new Date("2010-06-01"));
+    });
+
+    it("rewrites the consent in the registration's draft, when there is one, as the new consent", () => {
+        const person = sixteenYearOld(subjectType());
+        const context = contextWithDraftService();
+        const changed = {...draft(SIGNER.parentOrGuardianOfMinor), observations: [Observation.create(photoConcept, "new.jpg")]};
+        PersonRegisterActions.onSetConsentDraft(pageOne(person, draft(SIGNER.self)), {consentDraft: changed}, context);
+        expect(context.draftSubjectService.updateConsentDraft).toHaveBeenCalledWith(person.uuid, ConsentDraft.toStorable(changed));
     });
 
     it("is the action the consent step dispatches", () => {

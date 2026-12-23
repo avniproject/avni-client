@@ -180,6 +180,12 @@ describe("changing the consent from the registration", () => {
         expect(TypedTransition.calls).toEqual([{resetStack: ALL_CONSENT_PATHS, pushed: []}]);
     });
 
+    it("deletes the old consent's files only after the registration, and its draft, hold the new consent", () => {
+        const view = fakeView({mode: "change", originalDraft: {observations: [{concept: {uuid: "old"}}]}});
+        finishConsentChange(view, {signer: "SELF", observations: answers});
+        expect(view.dispatchAction.mock.invocationCallOrder[0]).toBeLessThan(view.consentService.discardUnsavedEvidence.mock.invocationCallOrder[0]);
+    });
+
     it("the Confirm page finishes a change instead of opening a registration", () => {
         const view = fakeView({mode: "change", originalDraft: {observations: []}});
         ConsentConfirmView.prototype.onConfirmed.call(view, {observations: []}, {mode: "change"});
