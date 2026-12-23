@@ -120,7 +120,7 @@ class ConsentService extends BaseService {
         withdrawal.consentUuid = _.isEmpty(consentUuid) ? null : consentUuid;
         withdrawal.publishedNoticeUuid = _.isNil(document) ? null : document.notice.uuid;
         withdrawal.noticeLanguage = _.isNil(document) ? null : document.language;
-        withdrawal.withdrawalDate = _.isNil(withdrawalDate) ? now : new Date(withdrawalDate);
+        withdrawal.withdrawalDate = moment(_.isNil(withdrawalDate) ? now : withdrawalDate).startOf("day").toDate();
         withdrawal.requestedBy = requestedBy;
         withdrawal.method = method;
         withdrawal.reason = reason;

@@ -89,12 +89,12 @@ describe("Capture consent on SQLite", () => {
         notice("v1", {});
         consentService.saveConsent(personNow(), {...draft(), consentDate: new Date("2027-06-02")});
         const consentUuid = personNow().consents[0].uuid;
-        consentService.saveWithdrawal(personNow(), consentService.buildWithdrawal(personNow(), {consentUuid, withdrawalDate: new Date("2027-06-05")}, null));
+        consentService.saveWithdrawal(personNow(), consentService.buildWithdrawal(personNow(), {consentUuid, withdrawalDate: new Date(2027, 5, 5)}, null));
 
         const history = consentService.historyFor(personNow());
         expect(history.map((entry) => entry.kind)).toEqual(["withdrawal", "consent"]);
         expect(history[0].record.uuid).toBe(consentService.statusFor(personNow()).current.uuid);
-        expect(consentService.latestRecordDate(personNow())).toEqual(new Date("2027-06-05"));
+        expect(consentService.latestRecordDate(personNow())).toEqual(new Date(2027, 5, 5));
         expect(consentService.currentWithdrawal(personNow()).uuid).toBe(history[0].record.uuid);
     });
 

@@ -185,13 +185,13 @@ describe("ConsentService.buildWithdrawal", () => {
         const now = new Date("2027-06-02T10:30:00.000Z");
         const w = build().service.buildWithdrawal(person(st, "2027-05-01"), {method: "Verbal", reason: "Moved"}, shown, now);
         expect(w.savedDateTime).toEqual(now);
-        expect(w.withdrawalDate).toEqual(now);
+        expect(w.withdrawalDate).toEqual(require("moment")(now).startOf("day").toDate());
         expect(w.source).toBe("app");
         expect(w.voided).toBe(false);
         expect(w.method).toBe("Verbal");
         expect(w.reason).toBe("Moved");
-        const entered = build().service.buildWithdrawal(person(st, "2027-05-01"), {withdrawalDate: new Date("2027-05-30")}, shown, now);
-        expect(entered.withdrawalDate).toEqual(new Date("2027-05-30"));
+        const entered = build().service.buildWithdrawal(person(st, "2027-05-01"), {withdrawalDate: new Date(2027, 4, 30)}, shown, now);
+        expect(entered.withdrawalDate).toEqual(new Date(2027, 4, 30));
     });
 });
 
@@ -254,6 +254,21 @@ describe("ConsentService.withdrawalFieldsFor (#2287)", () => {
         const fields = fieldsFor(person(st, "2026-01-10"), now);
         expect(fields.method).toBe("FIELD_WORKER");
         expect(fields.withdrawalDate).toBe(now);
+    });
+});
+
+describe("ConsentService.buildWithdrawal date (#2287)", () => {
+    const st = subjectType(CONSENT_ON);
+    const midnight = new Date(2026, 11, 23);
+
+    it("stores the withdrawal date at the start of the day, as consent dates are, and keeps the full save time", () => {
+        const now = new Date(2026, 11, 23, 15, 42, 7);
+        const {service} = build();
+        const p = person(st, "2026-01-10");
+        const fromFields = service.buildWithdrawal(p, service.withdrawalFieldsFor(p, now), null, now);
+        expect(fromFields.withdrawalDate).toEqual(midnight);
+        expect(fromFields.savedDateTime).toBe(now);
+        expect(service.buildWithdrawal(p, {}, null, now).withdrawalDate).toEqual(midnight);
     });
 });
 
