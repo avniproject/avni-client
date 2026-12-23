@@ -10,6 +10,10 @@ const screen = (path) => ({path: () => path});
 export const CONSENT_SCREENS = Object.values(CONSENT_PATHS).map(screen);
 export const consentScreen = (page) => screen(CONSENT_PATHS[page]);
 
+// The withdrawal screen (#2287), opened from the profile's Consent section.
+export const WITHDRAWAL_PATH = "/consentWithdrawal";
+export const WITHDRAWAL_SCREEN = screen(WITHDRAWAL_PATH);
+
 // The subject dashboard, by path for the same reason: the dashboard's header imports the consent navigation (#2286).
 export const SUBJECT_DASHBOARD = screen("/GenericDashboardView");
 

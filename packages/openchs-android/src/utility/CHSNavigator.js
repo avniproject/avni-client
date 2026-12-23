@@ -57,6 +57,7 @@ import {allowsNewRegistration} from "../service/consent/RegistrationGate";
 import {consentStepRoute, openConsentStep} from "../views/consent/ConsentStepNavigation";
 // Registers the consent step's screens with the router.
 import "../views/consent/ConsentNoticeView";
+import "../views/consent/WithdrawalNoticeView";
 
 
 class CHSNavigator {

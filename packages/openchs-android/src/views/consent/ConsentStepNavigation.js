@@ -4,7 +4,7 @@ import PersonRegisterView from "../individual/PersonRegisterView";
 import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
-import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT, SUBJECT_DASHBOARD} from "./ConsentPaths";
+import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT, SUBJECT_DASHBOARD, WITHDRAWAL_PATH} from "./ConsentPaths";
 import {CONSENT_NOTICE_NOT_SYNCED} from "../../service/consent/RegistrationGate";
 import {ENGLISH} from "../../utility/NoticeLanguage";
 import {styleFor} from "./ConsentStatusStyle";
@@ -106,13 +106,14 @@ export function onConsentStatusPress(view, individual, consent) {
     openConsentSection(view);
 }
 
-// After a captured consent is saved: the consent screens and the dashboard under them close, and the person's dashboard
-// opens afresh, so the header and the section show the new status. Only the dashboard directly under the step is
-// replaced; a household dashboard further down stays where it was (TypedTransition.resetStack would drop it too).
+// After a captured consent or a withdrawal (#2287) is saved: the consent screens and the dashboard under them close, and
+// the person's dashboard opens afresh, so the header and the section show the new status and back never lands on the
+// old one. Only the dashboard directly under the step is replaced; a household dashboard further down stays where it
+// was (TypedTransition.resetStack would drop it too).
 // The new dashboard keeps the replaced one's back action and enrolment, so back goes where it went before.
-export function returnToProfile(view, individualUUID) {
+export function returnToProfile(view, individualUUID, messageKey = "consentSavedMsg") {
     const navigator = view.context.navigator();
-    const consentPaths = Object.values(CONSENT_PATHS);
+    const consentPaths = [...Object.values(CONSENT_PATHS), WITHDRAWAL_PATH];
     const kept = _.reject(navigator.getCurrentRoutes(), (route) => _.includes(consentPaths, route.path));
     const replaced = !_.isEmpty(kept) && _.last(kept).path === SUBJECT_DASHBOARD.path() ? kept.pop() : null;
     const carried = _.pickBy(_.pick(_.get(replaced, "queryParams", {}), ["backFunction", "enrolmentUUID"]), (value) => !_.isNil(value));
@@ -120,7 +121,7 @@ export function returnToProfile(view, individualUUID) {
         ...carried,
         individualUUID,
         tab: 1,
-        message: view.I18n.t("consentSavedMsg"),
+        message: view.I18n.t(messageKey),
         openConsent: true,
     }, true)]);
 }

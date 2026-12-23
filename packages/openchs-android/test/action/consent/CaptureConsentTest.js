@@ -30,7 +30,7 @@ import {Individual, SubjectType} from "openchs-models";
 import TypedTransition from "../../../src/framework/routing/TypedTransition";
 import {ConsentFormActions as A} from "../../../src/action/consent/ConsentFormActions";
 import ConsentConfirmView from "../../../src/views/consent/ConsentConfirmView";
-import {leaveConsentStep} from "../../../src/views/consent/ConsentStepNavigation";
+import {leaveConsentStep, returnToProfile} from "../../../src/views/consent/ConsentStepNavigation";
 import EntityService from "../../../src/service/EntityService";
 import IndividualService from "../../../src/service/IndividualService";
 import UserInfoService from "../../../src/service/UserInfoService";
@@ -273,5 +273,19 @@ describe("Does not agree on the profile", () => {
         expect(consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers, []);
         expect(consentService.saveConsent).not.toHaveBeenCalled();
         expect(TypedTransition.calls).toEqual([{resetStack: ["/consentNotice", "/consentSigner", "/consentForm", "/consentConfirm"], pushed: []}]);
+    });
+});
+
+describe("after a withdrawal is saved (#2287)", () => {
+    it("closes the withdrawal screen and the old dashboard, so back never lands on a profile that still offers Withdraw", () => {
+        const backFunction = jest.fn();
+        const household = route("/GenericDashboardView", {individualUUID: "household"});
+        const {view, navigator} = fakeConfirmView([household, route("/GenericDashboardView", {individualUUID: "p1", backFunction}), route("/consentWithdrawal", {individualUUID: "p1"})]);
+        returnToProfile(view, "p1", "consentWithdrawnSavedMsg");
+        const [stack] = navigator.immediatelyResetRouteStack.mock.calls[0];
+        expect(stack).toHaveLength(2);
+        expect(stack[0]).toBe(household);
+        expect(stack[1]).toEqual({path: "/GenericDashboardView", isTyped: true,
+            queryParams: {individualUUID: "p1", backFunction, tab: 1, message: "consentWithdrawnSavedMsg", openConsent: true}});
     });
 });
