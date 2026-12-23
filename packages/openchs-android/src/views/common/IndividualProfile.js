@@ -33,6 +33,7 @@ import Perf from "../../utility/perf";
 import {profileHeadingSuffix, programProfileHeadingText} from "./IndividualProfileHeading";
 import ConsentStatusButton from "../consent/ConsentStatusButton";
 import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 class IndividualProfile extends AbstractComponent {
     static propTypes = {
@@ -128,6 +129,8 @@ class IndividualProfile extends AbstractComponent {
     }
 
     captureLocation = _.debounce(() => {
+        // A person who withdrew consent gets no new location (#2288); refused before the phone looks for one.
+        if (refuseIfWithdrawn(this.props.individual, (name) => this.context.getService(name))) return;
         this.dispatchAction(Actions.TOGGLE_PROGRESS_INDICATOR, {displayProgressIndicator: true});
         
         setTimeout(() => {

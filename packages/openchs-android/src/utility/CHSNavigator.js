@@ -138,9 +138,10 @@ class CHSNavigator {
 
     // Pinned attendance type -> roster directly; otherwise the sheet to pick one.
     static navigateToMarkAttendance(source, groupSubject, attendanceType, date, onActionCompletion) {
-        if (refused(source, groupSubject)) return;
         const from = TypedTransition.from(source);
         if (attendanceType) {
+            // The roster saves for the group; the sheet below only shows it, and refuses its own marking (#2288).
+            if (refused(source, groupSubject)) return;
             const dayStatus = source.context.getService(CalendarService).dayStatusFor(groupSubject, date);
             from.with({
                 groupSubject,

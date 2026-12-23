@@ -144,7 +144,7 @@ const LEAVES = {
     navigateToIndividualEncounterLandingView: (view) => CHSNavigator.navigateToIndividualEncounterLandingView(view, person.uuid, encounter()),
     navigateToAddRelativeView: (view) => CHSNavigator.navigateToAddRelativeView(view, person),
     navigateToAddMemberView: (view) => CHSNavigator.navigateToAddMemberView(view, group),
-    navigateToMarkAttendance: (view) => CHSNavigator.navigateToMarkAttendance(view, group, null, new Date()),
+    navigateToMarkAttendance: (view) => CHSNavigator.navigateToMarkAttendance(view, group, {uuid: "at1"}, new Date()),
 };
 
 beforeEach(() => {
@@ -186,6 +186,11 @@ describe("screens that add or change a person's data", () => {
         const planned = {...programEncounter(), cloneForEdit() { return {...this}; }};
         CHSNavigator.proceedEncounter(planned, enrolment, null, withdrawnView());
         refused();
+    });
+
+    it("the attendance sheet still opens for a withdrawn group, to see what was recorded", () => {
+        CHSNavigator.navigateToMarkAttendance(withdrawnView(), group, null, new Date());
+        opened();
     });
 
     it("the checklist itself still opens for a withdrawn person, to be viewed", () => {

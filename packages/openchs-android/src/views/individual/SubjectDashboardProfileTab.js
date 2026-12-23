@@ -144,6 +144,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
     }
 
     onRelativeDeletePress(individualRelative) {
+        if (refuseIfWithdrawn(this.state.individual, (name) => this.context.getService(name))) return;
         AvniAlert(this.I18n.t('deleteRelativeNoticeTitle'), this.I18n.t('deleteRelativeConfirmationMessage', {
             individualA: individualRelative.individual.name,
             individualB: individualRelative.relative.name

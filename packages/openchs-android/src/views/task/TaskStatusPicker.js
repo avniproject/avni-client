@@ -12,6 +12,7 @@ import Icon from "react-native-vector-icons/MaterialIcons";
 import Colors from '../primitives/Colors';
 import {Actions as TaskListActions} from '../../action/task/TaskListActions';
 import General from "../../utility/General";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 class TaskStatusPicker extends AbstractComponent {
 
     static propTypes = {
@@ -37,6 +38,11 @@ class TaskStatusPicker extends AbstractComponent {
     }
 
     onStatusSelect(value) {
+        // A task about a person who withdrew consent records nothing new (#2288); the picker closes unchanged.
+        if (refuseIfWithdrawn(this.props.task.subject, (name) => this.context.getService(name))) {
+            this.dispatchAction(TaskListActions.ON_HIDE_TASK_STATUS_CHANGE_MODAL, {task: this.props.task});
+            return;
+        }
         const moveToDetailsPage = (taskUUID, statusUUID) => TypedTransition.from(this).with({
             taskUUID,
             statusUUID
