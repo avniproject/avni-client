@@ -317,6 +317,7 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0-alpha01'
     implementation 'androidx.work:work-runtime:2.8.1'
+    implementation 'com.google.android.play:app-update:2.1.0'
     implementation 'org.jetbrains:annotations:16.0.2'
 
     // JVM unit tests (src/test) — pure-JVM coverage of EdgeModelModule's AES-GCM decrypt core
