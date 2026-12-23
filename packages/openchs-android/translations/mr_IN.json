@@ -506,6 +506,14 @@
     "consentChangeExitTitle": "संमती बदलणे थांबवायचे?",
     "consentChangeExitMessage": "नोंदणी आणि तिची आधीची संमती तशीच राहील.",
     "consentExitButton": "डेटा नोंदणी थांबवा",
-    "consentNoticeNotSynced": "या नोंदणीसाठी संमती सूचना लागते, जी अजून या फोनवर नाही. कृपया होम स्क्रीनवर जाऊन समक्रमण दाबा."
+    "consentNoticeNotSynced": "या नोंदणीसाठी संमती सूचना लागते, जी अजून या फोनवर नाही. कृपया होम स्क्रीनवर जाऊन समक्रमण दाबा.",
+    "consentWithdraw": "संमती मागे घ्या",
+    "consentWithdrawalWillBeRecorded": "तुमची संमती मागे घेतल्याची नोंद केली जाईल.",
+    "consentWithdrawConfirmTitle": "संमती मागे घ्यायची?",
+    "consentWithdrawConfirmMessage": "आजपासून {{name}} यांच्यासाठी नव्या भेटी, बदल किंवा नोंदण्या नोंदवता येणार नाहीत. आधीच नोंदलेली माहिती संस्थेच्या हटवण्याच्या प्रक्रियेपर्यंत ठेवली जाते.",
+    "consentWithdrawButton": "मागे घ्या",
+    "consentWithdrawnSavedMsg": "संमती मागे घेतली.",
+    "consentWithdrawSaveFailed": "संमती मागे घेणे सेव्ह होऊ शकले नाही, आणि काहीही सेव्ह झाले नाही. कृपया पुन्हा प्रयत्न करा.",
+    "consentChangedDuringWithdrawal": "संमती मागे घेत असताना या व्यक्तीची संमती बदलली, बहुधा समक्रमणानंतर, म्हणून काहीही सेव्ह झाले नाही. कृपया प्रोफाइल पाहा."
   }
 }

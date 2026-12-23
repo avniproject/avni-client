@@ -1,5 +1,5 @@
 /**
- * avni-client#2285, #2286: every word the consent step and the profile's consent show is in English, Hindi, Kannada,
+ * avni-client#2285, #2286, #2287: every word the consent step and the profile's consent show is in English, Hindi, Kannada,
  * Gujarati, Marathi and Tamil.
  *
  * Run: npx jest --selectProjects unit --testPathPattern ConsentTranslationKeysTest
@@ -38,6 +38,9 @@ export const CONSENT_STEP_KEYS = [
     "consentChangeExitTitle", "consentChangeExitMessage", "consentExitButton",
     // The sync message before a registration on a subject type whose notice is not on the phone (#2278).
     "consentNoticeNotSynced",
+    // Withdraw consent (#2287).
+    "consentWithdraw", "consentWithdrawalWillBeRecorded", "consentWithdrawConfirmTitle", "consentWithdrawConfirmMessage",
+    "consentWithdrawButton", "consentWithdrawnSavedMsg", "consentWithdrawSaveFailed", "consentChangedDuringWithdrawal",
 ];
 
 // The values each filled-in message needs, in every language.
@@ -48,6 +51,7 @@ const PLACEHOLDERS = {
     consentBannerMissing: ["name"],
     consentBannerWithdrawn: ["date", "name"],
     consentDateBeforeLatestRecord: ["date"],
+    consentWithdrawConfirmMessage: ["name"],
 };
 
 const sourceFiles = () => {

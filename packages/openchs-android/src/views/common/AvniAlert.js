@@ -2,7 +2,8 @@ import {Alert} from "react-native";
 import {firebaseEvents, logEvent} from "../../utility/Analytics";
 import AppFlavour from "../../utility/AppFlavour";
 
-export const AvniAlert = (title, message, onYesPress, I18n, skipEvent) => {
+// `onNoPress` is optional: a screen that blocks a second tap while asking uses it to unblock on No.
+export const AvniAlert = (title, message, onYesPress, I18n, skipEvent, onNoPress) => {
     Alert.alert(title, message, [
         {
             text: I18n.t('yes'), onPress: () => {
@@ -14,6 +15,7 @@ export const AvniAlert = (title, message, onYesPress, I18n, skipEvent) => {
         },
         {
             text: I18n.t('no'), onPress: () => {
+                if (onNoPress) onNoPress();
             },
             style: 'cancel'
         }

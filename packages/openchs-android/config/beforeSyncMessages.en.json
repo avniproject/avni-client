@@ -158,5 +158,13 @@
   "registrationNotSaved": "The registration could not be saved. Please try again.",
   "consentChangeExitTitle": "Stop changing the consent?",
   "consentChangeExitMessage": "The registration and the consent it had are kept.",
-  "consentExitButton": "Exit data capture"
+  "consentExitButton": "Exit data capture",
+  "consentWithdraw": "Withdraw consent",
+  "consentWithdrawalWillBeRecorded": "Your withdrawal will be recorded.",
+  "consentWithdrawConfirmTitle": "Withdraw consent?",
+  "consentWithdrawConfirmMessage": "From today, no new visits, edits or enrolments can be recorded for {{name}}. Information already recorded is kept until the organisation's deletion process.",
+  "consentWithdrawButton": "Withdraw",
+  "consentWithdrawnSavedMsg": "Consent withdrawn.",
+  "consentWithdrawSaveFailed": "The withdrawal could not be saved, and nothing was saved. Please try again.",
+  "consentChangedDuringWithdrawal": "This person's consent changed while the withdrawal was open, probably after a sync, so nothing was saved. Please check the profile."
 }

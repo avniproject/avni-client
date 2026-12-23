@@ -582,6 +582,14 @@
     "consentChangeExitTitle": "सहमति बदलना बंद करें?",
     "consentChangeExitMessage": "पंजीकरण और उसकी पहले वाली सहमति बनी रहेगी।",
     "consentExitButton": "डेटा दर्ज करना बंद करें",
-    "consentNoticeNotSynced": "इस पंजीकरण के लिए सहमति सूचना चाहिए, जो अभी इस फ़ोन पर नहीं है। कृपया होम स्क्रीन पर जाकर सिंक दबाएँ।"
+    "consentNoticeNotSynced": "इस पंजीकरण के लिए सहमति सूचना चाहिए, जो अभी इस फ़ोन पर नहीं है। कृपया होम स्क्रीन पर जाकर सिंक दबाएँ।",
+    "consentWithdraw": "सहमति वापस लें",
+    "consentWithdrawalWillBeRecorded": "आपकी सहमति वापसी दर्ज की जाएगी।",
+    "consentWithdrawConfirmTitle": "सहमति वापस लें?",
+    "consentWithdrawConfirmMessage": "आज से {{name}} के लिए कोई नई विज़िट, बदलाव या नामांकन दर्ज नहीं किया जा सकता। पहले से दर्ज जानकारी संस्था की हटाने की प्रक्रिया तक रखी जाती है।",
+    "consentWithdrawButton": "वापस लें",
+    "consentWithdrawnSavedMsg": "सहमति वापस ली गई।",
+    "consentWithdrawSaveFailed": "सहमति वापसी सेव नहीं हो सकी, और कुछ भी सेव नहीं हुआ। कृपया फिर से कोशिश करें।",
+    "consentChangedDuringWithdrawal": "सहमति वापसी के दौरान इस व्यक्ति की सहमति बदल गई, शायद सिंक के बाद, इसलिए कुछ भी सेव नहीं हुआ। कृपया प्रोफ़ाइल देखें।"
   }
 }
