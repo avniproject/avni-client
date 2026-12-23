@@ -1,8 +1,8 @@
 /**
  * avni-client#2288: the routes that save a person's data without a form of their own. Location, comments, the
- * eligibility check, manual eligibility, deleting a relative, marking attendance for a group and a task's form are
- * refused for a person who withdrew consent, and work as today for anyone else. A group's eligibility check skips
- * its withdrawn members. A task's status can still be changed.
+ * eligibility check, manual eligibility, marking attendance for a group and a task's form are refused for a person
+ * who withdrew consent, and work as today for anyone else. A group's eligibility check skips its withdrawn members.
+ * A task's status can still be changed, and a relative can still be deleted.
  *
  * Run: npx jest --selectProjects unit --testPathPattern WithdrawnSideRecordsTest
  */
@@ -204,12 +204,12 @@ describe("the eligibility check", () => {
 });
 
 describe("deleting a relative", () => {
-    it("is refused for a withdrawn person, without asking", () => {
+    it("asks as today for a withdrawn person, since removing a link records nothing new", () => {
         const view = screen(SubjectDashboardProfileTab, {[person.uuid]: WITHDRAWN});
         Object.defineProperty(view, "state", {value: {individual: person}});
         view.onRelativeDeletePress({individual: person, relative: member});
-        toastShown();
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalled();
     });
 });
 

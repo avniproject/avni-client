@@ -143,8 +143,9 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         ])
     }
 
+    // Deleting a relative is allowed for a person who withdrew consent (#2288): it removes a link and records
+    // nothing new about them.
     onRelativeDeletePress(individualRelative) {
-        if (refuseIfWithdrawn(this.state.individual, (name) => this.context.getService(name))) return;
         AvniAlert(this.I18n.t('deleteRelativeNoticeTitle'), this.I18n.t('deleteRelativeConfirmationMessage', {
             individualA: individualRelative.individual.name,
             individualB: individualRelative.relative.name
