@@ -179,7 +179,7 @@ describe("Continue to register", () => {
     });
 
     it("never opens on an unknown mode", () => {
-        expect(() => ConsentConfirmView.prototype.onConfirmed.call(fakeView(), {}, {mode: "profile"})).toThrow();
+        expect(() => ConsentConfirmView.prototype.onConfirmed.call(fakeView(), {}, {mode: "unknown"})).toThrow();
     });
 });
 

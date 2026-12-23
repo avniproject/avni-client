@@ -9,6 +9,8 @@ import EntityService from "../../service/EntityService";
 import UserInfoService from "../../service/UserInfoService";
 import FormMappingService from "../../service/FormMappingService";
 import PublishedConsentNoticeService from "../../service/consent/PublishedConsentNoticeService";
+import ConsentService from "../../service/consent/ConsentService";
+import IndividualService from "../../service/IndividualService";
 import {
     CONSENT_KEYS, IDENTIFIED_BY, SIGNER, guardianOptions, questionsToAsk, reviewFlaggedFor, signerFor,
     validateConfirmation, validateSigner, validateSignerAge
@@ -55,9 +57,15 @@ class ConsentFormActions {
         return {under18: false, disabilityGuardian: askDisability ? signer === SIGNER.guardianOfPersonWithDisability : null};
     }
 
-    // action: {mode, subjectTypeUUID or subjectType, individual, consentDraft (change mode), registerParams, notBefore}
+    // action: {mode, subjectTypeUUID or subjectType, individual, consentDraft (change mode), registerParams, notBefore}.
+    // Profile mode (Capture consent, #2286) passes only individualUUID: the person is read afresh, and a new consent may
+    // not be dated before their latest consent or withdrawal.
     static onLoad(state, action, context) {
         const mode = action.mode || CONSENT_MODE.registration;
+        if (mode === CONSENT_MODE.profile) {
+            const person = context.get(IndividualService).findByUUID(action.individualUUID);
+            action = {...action, individual: person, subjectType: person.subjectType, notBefore: context.get(ConsentService).latestRecordDate(person)};
+        }
         const subjectType = action.subjectType || context.get(EntityService).findByUUID(action.subjectTypeUUID, SubjectType.schema.name);
         const changing = mode === CONSENT_MODE.change;
         const consent = changing ? ConsentFormState.consentFromDraft(action.consentDraft) : ConsentFormState.newConsent();
@@ -217,7 +225,7 @@ class ConsentFormActions {
     static onConsentDate(state, action) {
         const newState = state.clone();
         newState.consent.consentDate = _.isNil(action.value) ? null : moment(action.value).startOf("day").toDate();
-        newState.handleValidationResult(_.find(validateConfirmation(newState.consent), (result) => result.formIdentifier === CONSENT_KEYS.consentDate));
+        newState.handleValidationResult(_.find(validateConfirmation(newState.consent, {notBefore: newState.notBefore}), (result) => result.formIdentifier === CONSENT_KEYS.consentDate));
         return ConsentFormActions._refresh(newState);
     }
 
@@ -232,7 +240,7 @@ class ConsentFormActions {
     static onConfirm(state, action) {
         const newState = state.clone();
         newState.page = CONSENT_PAGE.confirm;
-        validateConfirmation(newState.consent).forEach((result) => newState.handleValidationResult(result));
+        validateConfirmation(newState.consent, {notBefore: newState.notBefore}).forEach((result) => newState.handleValidationResult(result));
         newState.handleValidationResult(validateSignerAge(newState.individual, newState.consent, newState.options));
         ConsentFormActions._refresh(newState);
         if (newState.canContinue && _.isFunction(action.onConfirmed)) action.onConfirmed(newState.toDraft(), newState);
@@ -246,7 +254,7 @@ class ConsentFormActions {
         state.signerComplete = state.decision === AGREE && _.isNil(state.blockedMessageKey) && allPass(validateSigner(state.consent));
         state.canContinue = state.signerComplete
             && (!state.hasFormPages || state.formComplete === true)
-            && allPass(validateConfirmation(state.consent))
+            && allPass(validateConfirmation(state.consent, {notBefore: state.notBefore}))
             && validateSignerAge(state.individual, state.consent, state.options).success;
         return state;
     }

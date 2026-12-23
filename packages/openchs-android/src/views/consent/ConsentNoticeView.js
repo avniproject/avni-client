@@ -26,6 +26,7 @@ class ConsentNoticeView extends ConsentStepScreen {
         subjectTypeUUID: PropTypes.string,
         subjectType: PropTypes.object,
         individual: PropTypes.object,
+        individualUUID: PropTypes.string,
         registerParams: PropTypes.object,
         notBefore: PropTypes.object,
     };

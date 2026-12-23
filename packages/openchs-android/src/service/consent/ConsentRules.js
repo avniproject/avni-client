@@ -93,7 +93,9 @@ export function validateSigner(consent) {
     return results;
 }
 
-export function validateConfirmation(consent, {today = new Date()} = {}) {
+// notBefore (Capture consent, #2286) is the date of the person's latest consent or withdrawal. A consent dated the same
+// day is accepted: ConsentStatus breaks a same-day tie by save time, so the new one becomes current. A day before is not.
+export function validateConfirmation(consent, {today = new Date(), notBefore = null} = {}) {
     const {fieldWorkerConfirmed, consentDate} = consent || {};
     const tick = fieldWorkerConfirmed === true
         ? ValidationResult.successful(CONSENT_KEYS.fieldWorkerConfirmed)
@@ -101,6 +103,8 @@ export function validateConfirmation(consent, {today = new Date()} = {}) {
     let date;
     if (_.isNil(consentDate)) date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateRequired");
     else if (moment(consentDate).isAfter(moment(today), "day")) date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateInFuture");
+    else if (!_.isNil(notBefore) && moment(consentDate).isBefore(moment(notBefore), "day"))
+        date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateBeforeLatestRecord", {date: moment(notBefore).format("DD MMM YYYY")});
     else date = ValidationResult.successful(CONSENT_KEYS.consentDate);
     return [tick, date];
 }

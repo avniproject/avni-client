@@ -85,7 +85,7 @@ class ConsentFormState extends AbstractDataEntryState {
     validateEntity() {
         const results = validateSigner(this.consent);
         if (this.page !== CONSENT_PAGE.confirm) return results;
-        results.push(...validateConfirmation(this.consent));
+        results.push(...validateConfirmation(this.consent, {notBefore: this.notBefore}));
         results.push(validateSignerAge(this.individual, this.consent, this.options));
         return results;
     }

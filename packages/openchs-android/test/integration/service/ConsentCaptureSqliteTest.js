@@ -24,6 +24,12 @@ import ConsentService from "../../../src/service/consent/ConsentService";
 import ConsentDraft from "../../../src/service/consent/ConsentDraft";
 import PublishedConsentNoticeService from "../../../src/service/consent/PublishedConsentNoticeService";
 import {open} from "@op-engineering/op-sqlite";
+import {ConsentFormActions as A} from "../../../src/action/consent/ConsentFormActions";
+import EntityService from "../../../src/service/EntityService";
+import IndividualService from "../../../src/service/IndividualService";
+import UserInfoService from "../../../src/service/UserInfoService";
+import FormMappingService from "../../../src/service/FormMappingService";
+import RuleEvaluationService from "../../../src/service/RuleEvaluationService";
 
 const CONSENT_ON = JSON.stringify({consentRequired: true, consentSwitchedOnDateTime: "2027-01-01T00:00:00.000Z"});
 const docs = JSON.stringify({en: {sections: [], withdrawalSections: [], hash: "h"}});
@@ -90,5 +96,31 @@ describe("Capture consent on SQLite", () => {
         expect(history[0].record.uuid).toBe(consentService.statusFor(personNow()).current.uuid);
         expect(consentService.latestRecordDate(personNow())).toEqual(new Date("2027-06-05"));
         expect(consentService.currentWithdrawal(personNow()).uuid).toBe(history[0].record.uuid);
+    });
+
+    it("a consent captured through the consent step changes the person's status at once, before any sync", () => {
+        notice("v1", {});
+        const stepServices = new Map([
+            [EntityService, {findByUUID: () => null}],
+            [IndividualService, {findByUUID: (uuid) => consentService.findByUUID(uuid, "Individual")}],
+            [ConsentService, consentService],
+            [PublishedConsentNoticeService, noticeService],
+            [UserInfoService, {getUserSettings: () => ({locale: "en"})}],
+            [FormMappingService, {findConsentForm: () => null}],
+            [RuleEvaluationService, {getFormElementsStatuses: () => []}],
+        ]);
+        const stepContext = {get: (k) => stepServices.get(k)};
+        expect(consentService.statusFor(personNow()).status).toBe("Missing");
+
+        let state = A.onLoad(A.getInitialState(), {mode: "profile", individualUUID: "p1"}, stepContext);
+        state = A.onAgree(state, {}, stepContext);
+        state = A.onConfirmTick(state, {value: true}, stepContext);
+        let draft = null;
+        A.onConfirm(state, {onConfirmed: (d) => draft = d}, stepContext);
+        consentService.saveConsent(state.individual, draft);
+
+        expect(consentService.statusFor(personNow()).status).toBe("Given");
+        expect(personNow().consents[0].publishedNoticeUuid).toBe("v1");
+        expect(consentService.isSynced(personNow().consents[0])).toBe(false);
     });
 });

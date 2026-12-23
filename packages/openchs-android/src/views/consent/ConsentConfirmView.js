@@ -12,14 +12,14 @@ import Fonts from "../primitives/Fonts";
 import DatePicker from "../primitives/DatePicker";
 import AbstractDataEntryState from "../../state/AbstractDataEntryState";
 import ConsentStepScreen from "./ConsentStepScreen";
-import {finishConsentChange, handOffToRegistration} from "./ConsentStepNavigation";
+import {confirmCapturedConsent, finishConsentChange, handOffToRegistration} from "./ConsentStepNavigation";
 import {CONSENT_PATHS} from "./ConsentPaths";
 import {ConsentFormActionNames as Actions} from "../../action/consent/ConsentFormActions";
 import {CONSENT_MODE, CONSENT_PAGE} from "../../state/ConsentFormState";
 import {CONSENT_KEYS} from "../../service/consent/ConsentRules";
 
 // The last page (#2285): the field worker's tick and the consent date, defaulting to today and never in the future.
-// "Continue to register" stays disabled until everything required is done.
+// "Continue to register" ("Save consent" when capturing from the profile, #2286) stays disabled until everything required is done.
 @Path(CONSENT_PATHS.confirm)
 class ConsentConfirmView extends ConsentStepScreen {
     viewName() {
@@ -31,9 +31,15 @@ class ConsentConfirmView extends ConsentStepScreen {
         super.UNSAFE_componentWillMount();
     }
 
+    static continueLabelKey(mode) {
+        if (mode === CONSENT_MODE.change) return "next";
+        if (mode === CONSENT_MODE.profile) return "consentSaveConsent";
+        return "consentContinueToRegister";
+    }
+
     onConfirmed(consentDraft, state) {
         if (state.mode === CONSENT_MODE.change) return finishConsentChange(this, consentDraft);
-        // Capture consent from the profile (#2286) adds its own hand-over; until then nothing opens this step in that mode.
+        if (state.mode === CONSENT_MODE.profile) return confirmCapturedConsent(this, consentDraft, state);
         if (state.mode !== CONSENT_MODE.registration) throw new Error(`The consent step has no hand-over for mode '${state.mode}'`);
         handOffToRegistration(this, {subjectType: state.subjectType, registerParams: state.registerParams, consentDraft});
     }
@@ -72,7 +78,7 @@ class ConsentConfirmView extends ConsentStepScreen {
                                     onPress={() => this.goBackOnePage()}>{this.I18n.t("previous")}</Button>
                             <Button style={{flex: 0.5, marginLeft: 8, backgroundColor: Colors.ActionButtonColor}}
                                     isDisabled={!this.state.canContinue} onPress={() => this.onContinue()}>
-                                {this.I18n.t(this.state.mode === CONSENT_MODE.change ? "next" : "consentContinueToRegister")}
+                                {this.I18n.t(ConsentConfirmView.continueLabelKey(this.state.mode))}
                             </Button>
                         </View>
                     </ScrollView>

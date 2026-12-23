@@ -4,7 +4,7 @@ import PersonRegisterView from "../individual/PersonRegisterView";
 import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
-import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT} from "./ConsentPaths";
+import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT, SUBJECT_DASHBOARD} from "./ConsentPaths";
 import {CONSENT_NOTICE_NOT_SYNCED} from "../../service/consent/RegistrationGate";
 import {ENGLISH} from "../../utility/NoticeLanguage";
 import {styleFor} from "./ConsentStatusStyle";
@@ -99,4 +99,29 @@ export function onConsentStatusPress(view, individual, status) {
     if (_.isNil(style)) return;
     if (style.pending && view.context.getService("consentService").canCaptureConsent(individual)) return openCaptureConsent(view, individual);
     openConsentSection(view);
+}
+
+// After a captured consent is saved: the consent screens and the dashboard under them close, and the person's dashboard
+// opens afresh, so the header and the section show the new status. Only the dashboard directly under the step is
+// replaced; a household dashboard further down stays where it was (TypedTransition.resetStack would drop it too).
+export function returnToProfile(view, individualUUID) {
+    const navigator = view.context.navigator();
+    const consentPaths = Object.values(CONSENT_PATHS);
+    const kept = _.reject(navigator.getCurrentRoutes(), (route) => _.includes(consentPaths, route.path));
+    if (!_.isEmpty(kept) && _.last(kept).path === SUBJECT_DASHBOARD.path()) kept.pop();
+    navigator.immediatelyResetRouteStack([...kept, TypedTransition.createRoute(SUBJECT_DASHBOARD, {
+        individualUUID,
+        tab: 1,
+        message: view.I18n.t("consentSavedMsg"),
+        openConsent: true,
+    }, true)]);
+}
+
+// Capture consent's last step: "Save this consent?", then the consent is saved at once and the profile reopens.
+// No saves nothing and leaves the page as it was.
+export function confirmCapturedConsent(view, consentDraft, {individual}) {
+    AvniAlert(view.I18n.t("consentSaveConsentTitle"), view.I18n.t("consentSaveConsentMessage"), () => {
+        view.context.getService("consentService").saveConsent(individual, consentDraft);
+        returnToProfile(view, individual.uuid);
+    }, view.I18n, true);
 }
