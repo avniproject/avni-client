@@ -6,7 +6,7 @@
  */
 jest.mock("../../../src/utility/bugsnag", () => ({__esModule: true, default: {notify: jest.fn()}}));
 jest.mock("../../../src/utility/Analytics", () => ({logEvent: jest.fn(), firebaseEvents: {ABORT_FORM: "abort"}}));
-jest.mock("../../../src/utility/CHSNavigator", () => ({__esModule: true, default: {performNextWorkItemFromRecommendationsView: jest.fn()}}));
+jest.mock("../../../src/utility/CHSNavigator", () => ({__esModule: true, default: {performNextWorkItemFromRecommendationsView: jest.fn(), navigateToFirstPage: jest.fn()}}));
 jest.mock("../../../src/views/common/IndividualProfile", () => ({__esModule: true, default: () => null}));
 jest.mock("../../../src/views/familyfolder/FamilyProfile", () => ({__esModule: true, default: () => null}));
 jest.mock("../../../src/views/common/AppHeader", () => ({__esModule: true, default: () => null}));
@@ -117,5 +117,34 @@ describe("a save that reaches the register without the consent it needs", () => 
         SubjectRegisterActions.onSave(state, action, refusing());
         expect(action.error).toHaveBeenCalledWith(expect.stringMatching(/consent/));
         expect(action.cb).not.toHaveBeenCalled();
+    });
+});
+
+describe("leaving the summary of a new person with a consent", () => {
+    const answers = [{concept: {uuid: "c"}}];
+    const leaving = ({draft = null} = {}) => {
+        const view = fakeView({consentDraft: {signer: "SELF", observations: answers}, individual: {uuid: "p1"}, isSaveDraftOn: false});
+        const consentService = {discardUnsavedEvidence: jest.fn()};
+        const services = new Map([
+            ["consentService", consentService],
+            [DraftSubjectService, {findByUUID: () => draft}],
+            [IndividualService, {findByUUID: () => null}],
+        ]);
+        view.context = {getService: (k) => services.get(k)};
+        return {view, consentService};
+    };
+
+    it("header back's Yes deletes the consent's files when nothing keeps them", () => {
+        const {view, consentService} = leaving();
+        view.onAppHeaderBack(false);
+        expect(consentService.discardUnsavedEvidence).not.toHaveBeenCalled();
+        Alert.alert.mock.calls[0][2].find((b) => b.text === "yes").onPress();
+        expect(consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers);
+    });
+
+    it("keeps them when a draft holds them", () => {
+        const {view, consentService} = leaving({draft: {uuid: "p1"}});
+        view.onAppHeaderBack(true);
+        expect(consentService.discardUnsavedEvidence).not.toHaveBeenCalled();
     });
 });

@@ -166,7 +166,8 @@ class PersonRegisterView extends AbstractComponent {
             <CHSContainer>
                 <CHSContent>
                     <AppHeader title={title}
-                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}/>
+                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}
+                               beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.individual)}/>
                     <ScrollView keyboardShouldPersistTaps="handled"
                         ref={this.scrollRef} style={{
                         marginTop: Distances.ScaledVerticalSpacingDisplaySections,

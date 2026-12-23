@@ -35,6 +35,12 @@ describe("leaving a registration with a consent", () => {
         });
     });
 
+    it("takes the consent from the caller when the view does not hold it, as the summary does", () => {
+        const view = viewWith({consentDraft: null});
+        discardConsentEvidenceIfUnkept(view, {uuid: "p-1"}, {observations: answers});
+        expect(view.consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers);
+    });
+
     it("does nothing without a consent", () => {
         const view = viewWith({consentDraft: null});
         discardConsentEvidenceIfUnkept(view, {uuid: "p-1"});
@@ -51,5 +57,11 @@ describe("leaving a registration with a consent", () => {
         const read = (file) => fs.readFileSync(path.join(__dirname, "../../../src/views", file), "utf8");
         ["individual/PersonRegisterView.js", "individual/PersonRegisterFormView.js", "subject/SubjectRegisterView.js", "subject/SubjectRegisterFormView.js"]
             .forEach((file) => expect([file, read(file).match(/discardConsentEvidenceIfUnkept\(this/g) || []]).toEqual([file, expect.arrayContaining([expect.anything()])]));
+    });
+
+    it("Home on each registration page calls it before going home", () => {
+        const read = (file) => fs.readFileSync(path.join(__dirname, "../../../src/views", file), "utf8");
+        ["individual/PersonRegisterView.js", "individual/PersonRegisterFormView.js", "subject/SubjectRegisterView.js", "subject/SubjectRegisterFormView.js", "conclusion/SystemRecommendationView.js"]
+            .forEach((file) => expect([file, /<AppHeader(?:(?!\/>)[\s\S])*beforeHome=\{\(\) => (discardConsentEvidenceIfUnkept\(this|this\.discardUnkeptConsent\(\))/.test(read(file))]).toEqual([file, true]));
     });
 });

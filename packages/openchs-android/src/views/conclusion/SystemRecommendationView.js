@@ -41,6 +41,7 @@ import {Actions as IGHActions} from "../../action/individual/IndividualGeneralHi
 import {ProgramEnrolmentDashboardActionsNames as PEDActions} from "../../action/program/ProgramEnrolmentDashboardActions";
 import Perf from "../../utility/perf";
 import ConsentSummaryBlock from "../consent/ConsentSummaryBlock";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 
 @Path('/SystemRecommendationView')
 class SystemRecommendationView extends AbstractComponent {
@@ -179,6 +180,7 @@ class SystemRecommendationView extends AbstractComponent {
         const wizardViews = [PersonRegisterView, PersonRegisterFormView, SystemRecommendationView, ProgramEncounterView, ProgramEncounterCancelView, ProgramExitView, NewVisitPageView,
             ProgramEnrolmentView, IndividualEncounterView, ChecklistItemView, SubjectRegisterView];
         const onYesPress = () => {
+            this.discardUnkeptConsent();
             // Check if this is a program encounter based on saveActionName
             const isProgramEncounter = this.props.saveActionName.startsWith('PEncA');
 
@@ -195,6 +197,11 @@ class SystemRecommendationView extends AbstractComponent {
             CHSNavigator.navigateToFirstPage(this, wizardViews);
         }
         isSaveDraftOn ? onYesPress() : AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n);
+    }
+
+    // A new person's consent leaves with the registration: its files go unless a draft keeps them (#2285).
+    discardUnkeptConsent() {
+        discardConsentEvidenceIfUnkept(this, this.props.individual, this.props.consentDraft);
     }
 
     doDisplayScrollButton() {
@@ -234,7 +241,8 @@ class SystemRecommendationView extends AbstractComponent {
                 <CHSContent>
                     <AppHeader title={this.props.headerMessage}
                                func={() => this.onAppHeaderBack(this.props.isSaveDraftOn)}
-                               displayHomePressWarning={!this.props.isSaveDraftOn}/>
+                               displayHomePressWarning={!this.props.isSaveDraftOn}
+                               beforeHome={() => this.discardUnkeptConsent()}/>
                     <DecisionMessage I18n={this.I18n} entityApprovalStatus={this.props.entityApprovalStatus}/>
                     {/* Measured here rather than on the container: doDisplayScrollButton compares this
                         against the y of a marker inside the scroll content, so it has to be the scroll

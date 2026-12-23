@@ -136,7 +136,8 @@ class PersonRegisterFormView extends AbstractComponent {
                 <CHSContent>
                     <ScrollView ref={this.scrollRef} keyboardShouldPersistTaps="handled">
                         <AppHeader title={title}
-                                   func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}/>
+                                   func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}
+                                   beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.individual)}/>
                         {displayTimer ?
                             <Timer timerState={this.state.timerState} onStartTimer={() => this.onStartTimer()} group={this.state.formElementGroup}/> : null}
                         <View style={{flexDirection: 'column', paddingHorizontal: Distances.ScaledContentDistanceFromEdge}}>

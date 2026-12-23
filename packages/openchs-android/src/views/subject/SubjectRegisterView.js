@@ -171,7 +171,8 @@ class SubjectRegisterView extends AbstractComponent {
                     }}>
                     <AppHeader title={title}
                            func={() => this.onAppHeaderBack(this.state.saveDrafts)}
-                           displayHomePressWarning={!this.state.saveDrafts}/>
+                           displayHomePressWarning={!this.state.saveDrafts}
+                           beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.subject)}/>
 
                         <GeolocationFormElement
                             actionName={Actions.SET_LOCATION}

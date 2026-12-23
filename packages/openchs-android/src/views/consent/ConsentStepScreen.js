@@ -9,11 +9,12 @@ import Styles from "../primitives/Styles";
 import Distances from "../primitives/Distances";
 import ValidationErrorMessage from "../form/ValidationErrorMessage";
 import AbstractDataEntryState from "../../state/AbstractDataEntryState";
-import {CONSENT_PAGE} from "../../state/ConsentFormState";
+import {CONSENT_MODE, CONSENT_PAGE} from "../../state/ConsentFormState";
 import {confirmLeaveConsentStep, leaveConsentStep, openConsentPage} from "./ConsentStepNavigation";
 import {AvniAlert} from "../common/AvniAlert";
 import TypedTransition from "../../framework/routing/TypedTransition";
 import {ConsentFormActionNames as Actions} from "../../action/consent/ConsentFormActions";
+import {discardConsentEvidenceIfUnkept} from "./RegistrationEvidence";
 
 // What the four consent screens (#2285) share: one reducer, and every way out of the step deleting its files.
 class ConsentStepScreen extends AbstractComponent {
@@ -32,9 +33,11 @@ class ConsentStepScreen extends AbstractComponent {
         confirmLeaveConsentStep(this);
     }
 
+    // Home from a change of consent ends the registration under it too, so the files its consent held go unless a draft keeps them.
     onHome() {
         AvniAlert(this.I18n.t("consentExitTitle"), this.I18n.t("consentExitMessage"), () => {
             leaveConsentStep(this);
+            if (this.state.mode === CONSENT_MODE.change) discardConsentEvidenceIfUnkept(this, this.state.individual, this.state.originalDraft);
             TypedTransition.from(this).toBeginning();
         }, this.I18n, true);
     }

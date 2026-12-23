@@ -32,6 +32,8 @@ import ConsentNoticeView from "../../../src/views/consent/ConsentNoticeView";
 import ConsentSignerView from "../../../src/views/consent/ConsentSignerView";
 import ConsentFormView from "../../../src/views/consent/ConsentFormView";
 import ConsentConfirmView from "../../../src/views/consent/ConsentConfirmView";
+import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
+import IndividualService from "../../../src/service/IndividualService";
 
 const ALL_CONSENT_PATHS = ["/consentNotice", "/consentSigner", "/consentForm", "/consentConfirm"];
 const subjectType = (type = SubjectType.types.Person) => {
@@ -136,6 +138,36 @@ describe("changing the consent from the registration", () => {
         pressYes();
         leftTheStep(view, kept);
         expect(TypedTransition.calls.find((c) => c.resetStack).pushed).toEqual([]);
+    });
+
+    it("Home ends the registration too, so the files the registration held go when nothing else keeps them", () => {
+        const kept = [{concept: {uuid: "k"}}];
+        const view = fakeView({mode: "change", originalDraft: {observations: kept}, individual: {uuid: "p-1"}});
+        const services = new Map([
+            ["consentService", view.consentService],
+            [DraftSubjectService, {findByUUID: () => null}],
+            [IndividualService, {findByUUID: () => null}],
+        ]);
+        view.context = {getService: (k) => services.get(k)};
+        ConsentSignerView.prototype.onHome.call(view);
+        pressYes();
+        expect(view.consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers, kept);
+        expect(view.consentService.discardUnsavedEvidence).toHaveBeenCalledWith(kept);
+        expect(TypedTransition.calls).toContainEqual({toBeginning: true});
+    });
+
+    it("Home keeps the registration's files when its draft is saved", () => {
+        const kept = [{concept: {uuid: "k"}}];
+        const view = fakeView({mode: "change", originalDraft: {observations: kept}, individual: {uuid: "p-1"}});
+        const services = new Map([
+            ["consentService", view.consentService],
+            [DraftSubjectService, {findByUUID: () => ({uuid: "p-1"})}],
+            [IndividualService, {findByUUID: () => null}],
+        ]);
+        view.context = {getService: (k) => services.get(k)};
+        ConsentSignerView.prototype.onHome.call(view);
+        pressYes();
+        expect(view.consentService.discardUnsavedEvidence).toHaveBeenCalledTimes(1);
     });
 
     it("finishing hands the new draft to the registration and closes only the consent screens", () => {
