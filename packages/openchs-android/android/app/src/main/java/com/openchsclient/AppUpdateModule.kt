@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
@@ -25,7 +26,10 @@ import com.google.android.play.core.install.model.UpdateAvailability
 
 // Play's flexible in-app update: the app keeps running while Play downloads, then restarts on request (avni-client#2279).
 class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext), ActivityEventListener {
-    private val appUpdateManager: AppUpdateManager = AppUpdateManagerFactory.create(reactContext.applicationContext)
+    // A failure to create the manager reads as no update, never a crash at start.
+    private val appUpdateManager: AppUpdateManager? = runCatching {
+        AppUpdateManagerFactory.create(reactContext.applicationContext)
+    }.onFailure { Log.d(TAG, "Could not create the update manager: ${it.message}") }.getOrNull()
     private var pendingUpdatePromise: Promise? = null
 
     private val installStateListener = InstallStateUpdatedListener { state ->
@@ -46,11 +50,12 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
 
     override fun initialize() {
         super.initialize()
-        appUpdateManager.registerListener(installStateListener)
+        runCatching { appUpdateManager?.registerListener(installStateListener) }
+            .onFailure { Log.d(TAG, "Could not listen for update progress: ${it.message}") }
     }
 
     override fun invalidate() {
-        appUpdateManager.unregisterListener(installStateListener)
+        runCatching { appUpdateManager?.unregisterListener(installStateListener) }
         reactApplicationContext.removeActivityEventListener(this)
         super.invalidate()
     }
@@ -58,12 +63,14 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     // Never rejects: an app not installed from Play, a phone without Play or any failure reads as no update.
     @ReactMethod
     fun checkForUpdate(promise: Promise) {
-        if (BuildConfig.DEBUG) {
+        // Only a copy installed from Play can be updated from Play: a sideloaded release or QA build would be replaced by production.
+        val manager = appUpdateManager
+        if (BuildConfig.DEBUG || manager == null || !installedFromPlay()) {
             promise.resolve(notAvailable())
             return
         }
         try {
-            appUpdateManager.appUpdateInfo
+            manager.appUpdateInfo
                 .addOnSuccessListener { info -> promise.resolve(toMap(info)) }
                 .addOnFailureListener { e ->
                     Log.d(TAG, "Update check failed: ${e.message}")
@@ -78,12 +85,13 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     @ReactMethod
     fun startFlexibleUpdate(promise: Promise) {
         val activity = currentActivity
-        if (activity == null) {
+        val manager = appUpdateManager
+        if (activity == null || manager == null) {
             promise.resolve(FAILED)
             return
         }
         try {
-            appUpdateManager.appUpdateInfo
+            manager.appUpdateInfo
                 .addOnSuccessListener { info ->
                     if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE || !info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
                         promise.resolve(FAILED)
@@ -92,7 +100,7 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
                     try {
                         pendingUpdatePromise?.resolve(CANCELED)
                         pendingUpdatePromise = promise
-                        val started = appUpdateManager.startUpdateFlowForResult(
+                        val started = manager.startUpdateFlowForResult(
                             info, activity, AppUpdateOptions.defaultOptions(AppUpdateType.FLEXIBLE), REQUEST_CODE)
                         if (!started) settleUpdate(FAILED)
                     } catch (e: IntentSender.SendIntentException) {
@@ -112,8 +120,13 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
 
     @ReactMethod
     fun completeUpdate(promise: Promise) {
+        val manager = appUpdateManager
+        if (manager == null) {
+            promise.resolve(false)
+            return
+        }
         try {
-            appUpdateManager.completeUpdate()
+            manager.completeUpdate()
                 .addOnSuccessListener { promise.resolve(true) }
                 .addOnFailureListener { e ->
                     Log.d(TAG, "Could not complete the update: ${e.message}")
@@ -166,6 +179,19 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
         pendingUpdatePromise = null
     }
 
+    private fun installedFromPlay(): Boolean = try {
+        val packageManager = reactApplicationContext.packageManager
+        val packageName = reactApplicationContext.packageName
+        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            packageManager.getInstallSourceInfo(packageName).installingPackageName
+        else
+            @Suppress("DEPRECATION") packageManager.getInstallerPackageName(packageName)
+        installer == PLAY_STORE
+    } catch (e: Exception) {
+        Log.d(TAG, "Could not read the install source: ${e.message}")
+        false
+    }
+
     private fun startView(uri: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         reactApplicationContext.startActivity(intent)
@@ -199,6 +225,7 @@ class AppUpdateModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
 
     companion object {
         private const val TAG = "AppUpdateModule"
+        private const val PLAY_STORE = "com.android.vending"
         private const val STATUS_EVENT = "AppUpdateStatus"
         private const val REQUEST_CODE = 2279
         private const val FAILED = "FAILED"
