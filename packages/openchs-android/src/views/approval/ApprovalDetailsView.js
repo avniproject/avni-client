@@ -35,6 +35,7 @@ import Fonts from "../primitives/Fonts";
 import FormMappingService from "../../service/FormMappingService";
 import {ScrollView} from "native-base";
 import UserInfoService from "../../service/UserInfoService";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 @Path('/approvalDetailsView')
 class ApprovalDetailsView extends AbstractComponent {
@@ -130,6 +131,12 @@ class ApprovalDetailsView extends AbstractComponent {
             });
     }
 
+    // An approval or rejection form records answers about the person, so it does not open for a person who
+    // withdrew consent (#2288). Approving or rejecting with no form mapped opens no form and is not asked here.
+    refusedForWithdrawn(entity) {
+        return refuseIfWithdrawn(entity, (name) => this.context.getService(name));
+    }
+
     /**
      * Handed to the press actions so a mapped Approval or Rejection form can be opened. Navigation cannot
      * live in the reducer, so the reducer decides and calls back here - the same shape onApprove/onReject
@@ -146,7 +153,7 @@ class ApprovalDetailsView extends AbstractComponent {
      *   the form - or pops to a stale bookmark left by another screen.
      */
     navigateToApprovalForm(entity, status, titleKey) {
-        return (form) => TypedTransition.from(this).with({
+        return (form) => this.refusedForWithdrawn(entity) || TypedTransition.from(this).with({
             entity,
             schema: entity.getSchemaName(),
             form,
@@ -168,6 +175,7 @@ class ApprovalDetailsView extends AbstractComponent {
      * reachable by detaching a form from a combination that already has answers against it.
      */
     editDecisionAnswers(entity, pageNumber) {
+        if (this.refusedForWithdrawn(entity)) return;
         const decision = entity.latestEntityApprovalStatus;
         const form = this.getService(FormMappingService).findFormForDecision(decision);
         if (_.isNil(form)) return;

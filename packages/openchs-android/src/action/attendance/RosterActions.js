@@ -8,6 +8,7 @@ import AttendanceRecordService from "../../service/AttendanceRecordService";
 import ConceptService from "../../service/ConceptService";
 import UserInfoService from "../../service/UserInfoService";
 import {resolveFollowUps} from "../../service/attendance/FollowUpResolver";
+import {dataEntryRefusal} from "../../service/consent/ConsentGuard";
 
 export class RosterActions {
     static getInitialState() {
@@ -247,16 +248,28 @@ export class RosterActions {
             : state.groupSubject.subjectType;
 
         let followUps = [];
+        // A follow-up visit is new data about the member, so none is created for a member who withdrew consent
+        // (#2288). Their attendance is still saved, the others' follow-ups are still created, and the refusals are
+        // returned for the roster screen to show. The lookup is asked only for members who would get a follow-up.
+        const refusedFollowUps = [];
         const followUpResolution = memberSubjectType
             ? resolveFollowUps({attendanceType, studentSubjectType: memberSubjectType, context})
             : null;
         if (followUpResolution) {
+            const studentLookup = (subjectUUID) => {
+                const student = followUpResolution.studentLookup(subjectUUID);
+                if (_.isNil(student)) return null;
+                const message = dataEntryRefusal(student, (name) => context.get(name));
+                if (_.isNil(message)) return student;
+                refusedFollowUps.push({subjectUUID, message});
+                return null;
+            };
             followUps = session.autoCreateFollowUps({
                 attendanceRecords,
                 attendanceType,
                 encounterType: followUpResolution.encounterType,
                 programUUID: followUpResolution.programUUID,
-                studentLookup: followUpResolution.studentLookup,
+                studentLookup,
                 enrolmentLookup: followUpResolution.enrolmentLookup,
             });
         }
@@ -289,6 +302,7 @@ export class RosterActions {
                 })),
                 voidedFollowUpCount: saveResult.voidedFollowUps.length,
                 skippedFollowUps: saveResult.skippedFollowUps,
+                refusedFollowUps,
             },
             pendingAutoShareWorkItem,
             saveCompletedAt: Date.now(),
