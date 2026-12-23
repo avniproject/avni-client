@@ -17,7 +17,7 @@
  * parse — throws UnsupportedRealmQueryError rather than silently returning the
  * full or empty set (#1981).
  */
-import {UnsupportedRealmQueryError, toBindValue, realmLowerCase} from "./RealmQueryParser";
+import {UnsupportedRealmQueryError, toBindValue, realmLowerCase, maskQuotedLiterals} from "./RealmQueryParser";
 import {parseDescriptors, extractTrailingCall, parseSortKeys, parseDistinctFields} from "./SortDistinctGrammar";
 
 class JsFallbackFilterEvaluator {
@@ -40,16 +40,18 @@ class JsFallbackFilterEvaluator {
     static _applyOne(entities, filter, schemaName) {
         const {query, args} = filter;
         let trimmed = query.trim();
+        // Keyword checks read the masked text, so a quoted value is never taken for a keyword (#2273).
+        const masked = maskQuotedLiterals(trimmed);
 
         // TRUEPREDICATE DISTINCT(field, …)
-        if (/TRUEPREDICATE/i.test(trimmed) && parseDescriptors(trimmed).descriptors.some(d => d.keyword === "distinct")) {
+        if (/TRUEPREDICATE/i.test(masked) && parseDescriptors(masked).descriptors.some(d => d.keyword === "distinct")) {
             return this._applyDistinct(entities, trimmed, args, schemaName);
         }
 
         // @links.@count — inverse relationships aren't evaluable client-side. Fail loud like the
         // terminal branch rather than silently returning [] (matching nobody is as wrong as matching
         // everybody). No active caller relies on the empty degradation (#1981).
-        if (/@links/i.test(trimmed)) {
+        if (/@links/i.test(masked)) {
             throw new UnsupportedRealmQueryError(trimmed, `@links (inverse relationship) not evaluable for ${schemaName}`);
         }
 
@@ -78,7 +80,7 @@ class JsFallbackFilterEvaluator {
         }
 
         // SUBQUERY(listProp, $var, conditions).@count OP N
-        if (/SUBQUERY\s*\(/i.test(trimmed)) {
+        if (/SUBQUERY\s*\(/i.test(maskQuotedLiterals(trimmed))) {
             return this._applySubqueryCount(entities, trimmed, args, schemaName);
         }
 
@@ -355,7 +357,7 @@ class JsFallbackFilterEvaluator {
             const listProp = stringOpMatch[1];
             const fieldPath = stringOpMatch[2];
             const op = stringOpMatch[3].toUpperCase();
-            const caseInsensitive = /\[c\]/i.test(query);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(query));
             const rawValue = this._resolveConditionValue(stringOpMatch[4].trim(), args, schemaName);
 
             return entities.filter(entity => {
@@ -492,7 +494,7 @@ class JsFallbackFilterEvaluator {
         const shape = this._atomicConditionShape(condition);
         if (shape && shape.kind === "stringOp") {
             const {fieldPath, op} = shape;
-            const caseInsensitive = /\[c\]/i.test(condition);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(condition));
             const rawValue = this._resolveConditionValue(shape.rhs, args, schemaName);
             return this._matchText(this._resolveItemFieldValue(item, fieldPath, varName), op, rawValue, caseInsensitive);
         }
@@ -587,11 +589,10 @@ class JsFallbackFilterEvaluator {
         return this._resolveFieldValue(item, path);
     }
 
-    // As in Realm and the SQL translation, a null search text matches every value (null too) and [c] folds case only for ASCII and Latin-1.
-    // undefined (a $N past the end of args) is not null: it matches nothing, as before.
+    // As in Realm: a null or undefined search text matches every value (null too); [c] folds only ASCII and Latin-1.
     static _matchText(fieldValue, op, rawValue, caseInsensitive) {
-        if (rawValue === null) return true;
-        if (rawValue === undefined || fieldValue == null) return false;
+        if (rawValue == null) return true;
+        if (fieldValue == null) return false;
         const fv = caseInsensitive ? realmLowerCase(String(fieldValue)) : String(fieldValue);
         const rv = caseInsensitive ? realmLowerCase(String(rawValue)) : String(rawValue);
         switch (op) {
@@ -612,15 +613,16 @@ class JsFallbackFilterEvaluator {
         // Quoted string (single or double)
         if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
             (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-            // A backslash keeps the next character as it is, as in the SQL tokenizer.
-            return trimmed.substring(1, trimmed.length - 1).replace(/\\([\s\S])/g, "$1");
+            // Realm keeps a backslash as part of the value.
+            return trimmed.substring(1, trimmed.length - 1);
         }
 
         // Parameter $N
         const paramMatch = trimmed.match(/^\$(\d+)$/);
         if (paramMatch && args) {
             const idx = parseInt(paramMatch[1], 10);
-            return idx < args.length ? args[idx] : undefined;
+            if (idx >= args.length) throw new UnsupportedRealmQueryError(rawValue, `parameter ${trimmed} has no argument for ${schemaName}`);
+            return args[idx];
         }
 
         // Boolean

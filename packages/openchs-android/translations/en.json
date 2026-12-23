@@ -225,6 +225,8 @@
     "gpsCoordinates": "GPS Coordinates",
     "giveLocationPermissions": "Click on Get Location button and give permissions when asked",
     "giveLocationPermissionFromSettings": "Please enable location permission for Avni from Settings > Apps > Avni.",
+    "locationNotFound": "Could not get your location. Move to an open area and click Get GPS Location to try again.",
+    "waitingForLocation": "Getting your location. Please wait a few seconds and try again.",
     "giveMicrophonePermissionFromSettings": "Microphone permission is needed to record audio. Please enable it for Avni from Settings > Apps > Avni > Permissions.",
     "microphonePermissionRequired": "Microphone Permission Required",
     "cameraPermissionRequired": "Camera Permission Required",

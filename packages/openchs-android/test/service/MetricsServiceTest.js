@@ -37,6 +37,21 @@ describe("MetricsService", () => {
     afterEach(() => jest.restoreAllMocks());
 
     describe("getAppInfo, read as a sync starts", () => {
+        it("reports both databases' sizes, whichever is active", async () => {
+            setSizes({"/docs/default.realm": 999, "/docs/avni_sqlite.db": 4096, "/docs/avni_sqlite.db-wal": 1024});
+
+            expect(await serviceOn({isSqlite: true}, "sqlite").getAppInfo()).toMatchObject({realmDbSize: 999, sqliteDbSize: 5120});
+            const onRealm = serviceOn({}, "realm");
+            onRealm.getCount = () => 0;
+            expect(await onRealm.getAppInfo()).toMatchObject({dbSize: 999, realmDbSize: 999, sqliteDbSize: 5120});
+        });
+
+        it("sends a missing file's size blank and still reports the rest", async () => {
+            setSizes({"/docs/avni_sqlite.db": 4096});
+
+            expect(await serviceOn({isSqlite: true}, "sqlite").getAppInfo()).toMatchObject({dbSize: 4096, realmDbSize: null, sqliteDbSize: 4096});
+        });
+
         it("on SQLite, reports the SQLite file and its write-ahead log, not the leftover Realm file", async () => {
             setSizes({"/docs/default.realm": 999, "/docs/avni_sqlite.db": 4096, "/docs/avni_sqlite.db-wal": 1024});
 

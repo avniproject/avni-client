@@ -26,6 +26,9 @@ export default class MetricsService extends BaseService {
             // A count kept from an earlier spell on SQLite would be stale when the phone moves back.
             await SqliteCounts.forget();
         }
+        // Both files are on every phone, and a moved phone keeps the one it left.
+        appInfo.realmDbSize = await MetricsService._sizeOrNull(() => FileSystem.getRealmDBSize());
+        appInfo.sqliteDbSize = await MetricsService._sizeOrNull(() => FileSystem.getSqliteDBSize(SqliteFactory.getDbFullPath()));
         // Active backend for visibility in server-side sync telemetry. Lets ops
         // queries compare admin intent (group membership) vs reality on device.
         try {
@@ -37,6 +40,15 @@ export default class MetricsService extends BaseService {
         // reports phase durations at all, now that the phases themselves are sparse.
         appInfo.pageSize = this.getService(SettingsService).getSettings().pageSize ?? null;
         return appInfo;
+    }
+
+    static async _sizeOrNull(getSize) {
+        try {
+            return await getSize();
+        } catch (e) {
+            General.logWarn("MetricsService", `Could not read a database size: ${e.message}`);
+            return null;
+        }
     }
 
     // Not awaited by the sync. The scan runs on its own read-only connection, which neither blocks the JS thread nor holds the app connection's lock.

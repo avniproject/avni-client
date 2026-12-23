@@ -18,8 +18,8 @@ const styles = {
         fontSize: Styles.normalTextSize,
         fontStyle: 'normal',
         fontWeight: 'bold',
+        alignSelf: 'stretch',
         color: Styles.blackColor,
-        lineHeight: Styles.smallTextSizeLineHeight
     },
     subjectSubtext1: {
         fontSize: Styles.smallerTextSize,

@@ -1624,14 +1624,17 @@ describe("JsFallbackFilterEvaluator", () => {
         ];
         const names = (result) => result.map(e => e.name);
 
-        it("removes backslash escapes from a quoted search value", () => {
+        it("keeps a backslash in a quoted search value as part of the text, as Realm does", () => {
             const query = 'SUBQUERY(observations, $o, $o.concept.uuid = \'c\' AND $o.valueJSON CONTAINS "\\"a-pos\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
-            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual(["p1"]);
+            expect(names(JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual"))).toEqual([]);
+            const quoted = [makeEntity({name: "q", observations: [makeObservation({conceptUuid: "c", valueJSON: JSON.stringify({answer: 'say "hi"'})})]})];
+            const hi = 'SUBQUERY(observations, $o, $o.valueJSON CONTAINS "\\"hi\\"" AND $o.valueJSON BEGINSWITH \'{\').@count > 0';
+            expect(names(JsFallbackFilterEvaluator.apply(quoted, [{query: hi, args: []}], "Individual"))).toEqual(["q"]);
         });
 
-        it("reads \\\\ in a quoted value as one backslash", () => {
-            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\slash");
-            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it's");
+        it("reads a quoted value with its backslashes kept", () => {
+            expect(JsFallbackFilterEvaluator._resolveConditionValue('"back\\\\slash"', [], "T")).toBe("back\\\\slash");
+            expect(JsFallbackFilterEvaluator._resolveConditionValue("'it\\'s'", [], "T")).toBe("it\\'s");
         });
 
         it("[c] folds only ASCII and Latin-1 letters, like Realm", () => {
@@ -1653,8 +1656,13 @@ describe("JsFallbackFilterEvaluator", () => {
             }
         });
 
-        it("a $N past the end of args matches nothing rather than everything", () => {
-            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toBe(false);
+        it("an undefined search value matches every value, as Realm does", () => {
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $0", "$x", [undefined], "T")).toBe(true);
+            expect(JsFallbackFilterEvaluator._evaluateAtomicCondition({name: null}, "$x.name BEGINSWITH[c] $0", "$x", [undefined], "T")).toBe(true);
+        });
+
+        it("throws for a $N with no argument, as Realm and the SQL translation do", () => {
+            expect(() => JsFallbackFilterEvaluator._evaluateAtomicCondition({name: "Asha"}, "$x.name CONTAINS $1", "$x", ["A"], "T")).toThrow(UnsupportedRealmQueryError);
         });
 
         it("ANY list CONTAINS uses the same rules", () => {
@@ -1664,4 +1672,44 @@ describe("JsFallbackFilterEvaluator", () => {
             expect(run("ANY media.url CONTAINS $0", [null])).toEqual(["e1", "e2"]);
         });
     });
+
+    describe("a query keyword inside a quoted value is data (#2273)", () => {
+        const people = [
+            {uuid: "u1", encounters: [{name: "SUBQUERY(x"}], observations: [{concept: {name: "see @links"}}]},
+            {uuid: "u2", encounters: [{name: "TRUEPREDICATE distinct(uuid)"}], observations: [{concept: {name: "Weight"}}]},
+            {uuid: "u3", encounters: [{name: "xA[C]"}], observations: []},
+            {uuid: "u4", encounters: [{name: "xa[c]"}], observations: []},
+        ];
+        const run = query => JsFallbackFilterEvaluator.apply(people, [{query, args: []}], "Individual").map(p => p.uuid);
+
+        it("evaluates a SUBQUERY whose value holds @links instead of failing as an inverse link", () => {
+            expect(run('SUBQUERY(observations, $o, $o.concept.name = "see @links").@count > 0')).toEqual(["u1"]);
+        });
+
+        it("evaluates an ANY whose value holds SUBQUERY( as an ANY", () => {
+            expect(run('ANY encounters.name = "SUBQUERY(x"')).toEqual(["u1"]);
+        });
+
+        it("evaluates an ANY whose value holds TRUEPREDICATE distinct(…) as an ANY, not a distinct", () => {
+            expect(run('ANY encounters.name = "TRUEPREDICATE distinct(uuid)"')).toEqual(["u2"]);
+        });
+
+        it("compares case-sensitively when [c] is only inside the value, for ANY", () => {
+            expect(run('ANY encounters.name CONTAINS "A[C]"')).toEqual(["u3"]);
+        });
+
+        it("compares case-sensitively when [c] is only inside the value, inside a SUBQUERY", () => {
+            expect(run('SUBQUERY(encounters, $e, $e.name CONTAINS "A[C]").@count > 0')).toEqual(["u3"]);
+        });
+
+        it("still treats a real CONTAINS[c] as case-insensitive", () => {
+            expect(run('ANY encounters.name CONTAINS[c] "A[C]"')).toEqual(["u3", "u4"]);
+        });
+
+        it("still throws on a real @links and on a shape it cannot evaluate (INV-008)", () => {
+            expect(() => run("@links.Individual.lowestAddressLevel.@count > 0")).toThrow(UnsupportedRealmQueryError);
+            expect(() => run('name = "Any congenital malformations"')).toThrow(UnsupportedRealmQueryError);
+        });
+    });
 });
+

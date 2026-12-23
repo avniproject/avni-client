@@ -1,4 +1,4 @@
-import RealmQueryParser from "../../../src/framework/db/RealmQueryParser";
+import RealmQueryParser, {maskQuotedLiterals} from "../../../src/framework/db/RealmQueryParser";
 import General from "../../../src/utility/General";
 
 jest.mock("../../../src/framework/errorHandling/ErrorUtil", () => ({
@@ -1205,3 +1205,144 @@ describe("RealmQueryParser", () => {
         });
     });
 });
+
+describe("maskQuotedLiterals (#2273)", () => {
+    it("blanks the text inside double quotes and keeps the quotes", () => {
+        expect(maskQuotedLiterals('name="Any congenital malformations"'))
+            .toBe('name="' + " ".repeat("Any congenital malformations".length) + '"');
+    });
+
+    it("blanks the text inside single quotes", () => {
+        expect(maskQuotedLiterals("name = 'All villages' AND voided = false"))
+            .toBe("name = '" + " ".repeat(12) + "' AND voided = false");
+    });
+
+    it("leaves a query with no quotes unchanged", () => {
+        const q = "ANY enrolments.voided = false AND encounters.@count > 0 limit(1)";
+        expect(maskQuotedLiterals(q)).toBe(q);
+    });
+
+    it("treats a backslash-quote as data, as the tokenizer does", () => {
+        // name = "a\"b" — the literal is a"b and ends at the last quote
+        expect(maskQuotedLiterals('name = "a\\"b" AND x = 1')).toBe('name = "    " AND x = 1');
+    });
+
+    it("closes the literal after an escaped backslash, as the tokenizer does", () => {
+        // name = "a\\" — the literal is a\ and the quote after the escaped backslash closes it
+        expect(maskQuotedLiterals('name = "a\\\\" AND x = 1')).toBe('name = "   " AND x = 1');
+    });
+
+    it("keeps an escaped quote inside the literal", () => {
+        const q = 'name = "say \\"Any\\"" AND voided = false';
+        const masked = maskQuotedLiterals(q);
+        expect(masked.length).toBe(q.length);
+        expect(masked).not.toMatch(/Any/);
+        expect(masked.endsWith(' AND voided = false')).toBe(true);
+    });
+
+    it("masks an unclosed quote to the end", () => {
+        expect(maskQuotedLiterals('name = "Any')).toBe('name = "   ');
+    });
+
+    it("keeps the length for any input", () => {
+        ['', '"', "''", 'a = "x" OR b = \'y\'', 'SUBQUERY(o, $o, $o.concept.name = "None").@count > 0']
+            .forEach(q => expect(maskQuotedLiterals(q).length).toBe(q.length));
+    });
+});
+
+describe("a quoted value holding a query keyword is still a plain comparison (#2273)", () => {
+    const parse = q => RealmQueryParser.parse(q, [], "Concept", new Map());
+
+    [
+        'name="Any congenital malformations"',
+        'name="Referred to any medical facility?"',
+        'name="None"',
+        "name='All villages'",
+        'name="Visit SUBQUERY(x"',
+        'name="see @links"',
+        'name="Count @count"',
+        'name="TRUEPREDICATE"',
+    ].forEach(q => {
+        it(`translates ${q} to SQL`, () => {
+            const result = parse(q);
+            const value = q.slice(q.indexOf("=") + 2, -1);
+            expect(result.unsupported).toBe(false);
+            expect(result.where).toBe('t0."name" = ?');
+            expect(result.params).toEqual([value]);
+        });
+    });
+
+    it("translates a compound query whose name holds 'Any'", () => {
+        const result = parse('voided = false AND name = "Any congenital malformations"');
+        expect(result.unsupported).toBe(false);
+        expect(result.partialParse).toBeFalsy();
+        expect(result.where).toBe('(t0."voided" = ? AND t0."name" = ?)');
+        expect(result.params).toEqual([0, "Any congenital malformations"]);
+    });
+
+    it("still sends a real ANY, @links, @count and bare TRUEPREDICATE to the fallback", () => {
+        ["ANY enrolments.voided = false", "@links.Individual.lowestAddressLevel.@count > 0",
+         "enrolments.@count > 0", "TRUEPREDICATE"].forEach(q => {
+            const result = parse(q);
+            expect(result.unsupported || result.partialParse).toBeTruthy();
+        });
+    });
+
+    it("routes an observation SUBQUERY the same whatever words the concept name holds", () => {
+        const q = name => `SUBQUERY(observations, $o, $o.concept.name = "${name}").@count > 0`;
+        const withKeyword = parse(q("Any congenital malformations"));
+        const without = parse(q("Xny congenital malformations"));
+        expect(JSON.stringify(withKeyword).replace(/Any/g, "Xny")).toBe(JSON.stringify(without));
+    });
+});
+
+describe("limit(N) inside a quoted value is not a result limit (#2273)", () => {
+    const parse = q => RealmQueryParser.parse(q, [], "Concept", new Map());
+
+    it("keeps the value whole and sets no limit", () => {
+        const result = parse('name = "Visit limit(3)"');
+        expect(result.unsupported).toBe(false);
+        expect(result.limit).toBeNull();
+        expect(result.params).toEqual(["Visit limit(3)"]);
+    });
+
+    it("takes the real limit and leaves a quoted limit(N) in the value", () => {
+        const result = parse('name = "Visit limit(3)" limit(1)');
+        expect(result.limit).toBe(1);
+        expect(result.where).toBe('t0."name" = ?');
+        expect(result.params).toEqual(["Visit limit(3)"]);
+    });
+
+    it("still strips a plain trailing limit", () => {
+        const result = parse("voided = false limit(1)");
+        expect(result.limit).toBe(1);
+        expect(result.where).toBe('t0."voided" = ?');
+    });
+});
+
+describe("an OR branch whose quoted value holds != (#2273)", () => {
+    const schemaMap = new Map();
+    schemaMap.set("Individual", {name: "Individual", primaryKey: "uuid", properties: {
+        uuid: "string", voided: "bool", name: "string",
+        enrolments: {type: "list", objectType: "ProgramEnrolment"},
+    }});
+    schemaMap.set("ProgramEnrolment", {name: "ProgramEnrolment", primaryKey: "uuid", properties: {
+        uuid: "string", voided: "bool",
+        individual: {type: "object", objectType: "Individual"},
+    }});
+    const subquery = "SUBQUERY(enrolments, $e, $e.voided = false).@count > 0";
+
+    it("translates the branch to SQL instead of sending it to the JS fallback", () => {
+        const r = RealmQueryParser.parse(`${subquery} OR name = "a != b"`, [], "Individual", schemaMap);
+        expect(r.unsupported).toBe(false);
+        expect(r.partialParse).toBeFalsy();
+        expect(r.where).toContain('t0."name" = ?');
+        expect(r.params).toContain("a != b");
+    });
+
+    it("still declines a real != so NULL compares as Realm does", () => {
+        const r = RealmQueryParser.parse(`${subquery} OR name != "x"`, [], "Individual", schemaMap);
+        expect(r.where || "").not.toContain('t0."name" != ?');
+    });
+});
+

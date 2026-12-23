@@ -424,6 +424,43 @@ describe("SqliteResultsProxy fallback filter integration", () => {
         });
     });
 
+    // ──── #2075: the count guard, where the fallback makes SQL counting wrong ────
+
+    describe("canCountInSql — a fallback-filtered query must not be counted in SQL", () => {
+        function createFallbackProxy() {
+            // Three rows come back from SQL; the fallback keeps only the one with a matching url.
+            const rows = [{uuid: "1"}, {uuid: "2"}, {uuid: "3"}];
+            const executeQuery = jest.fn(() => rows);
+            const hydrator = createMockHydrator(row => ({
+                uuid: row.uuid,
+                media: row.uuid === "2" ? [{url: "photo-keep.png"}] : [],
+            }));
+
+            const proxy = SqliteResultsProxy.create({
+                schemaName: "Individual",
+                tableName: "individual",
+                entityClass: MockEntity,
+                executeQuery,
+                hydrator,
+            }).filtered('ANY media.url CONTAINS[c] "keep"');
+
+            return {proxy, executeQuery};
+        }
+
+        it("refuses SQL counting once a predicate has fallen through to JS", () => {
+            const {proxy} = createFallbackProxy();
+            expect(proxy.canCountInSql()).toBe(false);
+        });
+
+        it("the guarded count is the post-fallback number, not the row count SQL would return", () => {
+            const {proxy} = createFallbackProxy();
+
+            // SQL returns 3 rows; only 1 survives the JS fallback. The card must show 1.
+            expect(proxy.length).toBe(1);
+            expect(proxy.count()).toBe(1);
+        });
+    });
+
     // ──── Multi-branch OR (the approval-dashboard shape) through proxy → evaluator ────
 
     describe("compound OR clause routed entirely to the JS fallback", () => {
@@ -471,6 +508,21 @@ describe("SqliteResultsProxy fallback filter integration", () => {
 
         it("applies the trailing SORT to the result", () => {
             expect(approvalProxy().map(e => e.firstName)).toEqual(["A", "B", "C", "D"]);
+        });
+    });
+
+    describe("a name lookup whose value holds a query keyword (#2273)", () => {
+        it("runs as SQL with the name as a parameter and does not throw", () => {
+            const rows = [{uuid: "c1", name: "Any congenital malformations"}];
+            const executeQuery = jest.fn(() => rows);
+            const proxy = SqliteResultsProxy.create({
+                schemaName: "Concept", tableName: "concept",
+                entityClass: MockEntity, executeQuery, hydrator: createMockHydrator(),
+            });
+            expect(proxy.filtered('name="Any congenital malformations"').getLength()).toBe(1);
+            const [sql, params] = executeQuery.mock.calls[0];
+            expect(sql).toContain('t0."name" = ?');
+            expect(params).toContain("Any congenital malformations");
         });
     });
 });

@@ -34,7 +34,7 @@ class SubjectApprovalView extends AbstractComponent {
         return <View style={styles.cardContainer} key={subject.uuid}>
             <View style={{flexDirection: 'row'}}>
                 <View style={styles.leftContainer}>
-                    <Text style={Styles.textStyle}>{nameToDisplay}</Text>
+                    <Text style={styles.subjectName}>{nameToDisplay}</Text>
                 </View>
             </View>
             {_.isEmpty(entities) &&
@@ -50,6 +50,12 @@ class SubjectApprovalView extends AbstractComponent {
 }
 
 const styles = StyleSheet.create({
+    // Styles.textStyle without its custom lineHeight, which can cut a name such as "AN/10/132" to "AN/" (avni-client#2281)
+    subjectName: {
+        fontSize: Styles.normalTextSize,
+        fontStyle: 'normal',
+        color: Styles.blackColor,
+    },
     cardContainer: {
         marginHorizontal: 16,
         elevation: 2,

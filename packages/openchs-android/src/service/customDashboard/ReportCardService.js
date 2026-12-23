@@ -106,6 +106,15 @@ class ReportCardService extends BaseService {
     // The tile shows the number of subjects the approval list will show, not the query's rows.
     getCountForCustomApprovalCard(reportCard, reportFilters) {
         const ruleService = this.getService(RuleEvaluationService);
+        // On SQLite a query that cannot run throws when its results are read, below; only this card shows the error.
+        try {
+            return this.countCustomApprovalCard(ruleService, reportCard, reportFilters);
+        } catch (error) {
+            return ruleService.dashboardCardErrorResult(reportCard, error);
+        }
+    }
+
+    countCustomApprovalCard(ruleService, reportCard, reportFilters) {
         const queryResult = ruleService.executeDashboardCardRule(reportCard, reportFilters);
         const tile = ruleService.toDashboardCardResult(reportCard, queryResult);
         const subjectCount = (lineListFunction) => _.toString(toApprovalListSubjects(ruleService.runLineListFunction(reportCard, lineListFunction)).length);

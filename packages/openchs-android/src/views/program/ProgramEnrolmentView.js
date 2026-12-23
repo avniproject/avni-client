@@ -110,7 +110,7 @@ class ProgramEnrolmentView extends AbstractComponent {
     renderLoaded() {
         General.logDebug(this.viewName(), 'render');
         this.displayMessage(this.props.message);
-        return <ProgramFormComponent editing={this.state.isNewEntity}
+        return <ProgramFormComponent editing={!this.state.isNewEntity}
                                      state={this.state}
                                      context={ProgramEnrolmentView.usageContext}
                                      backFunction={() => this.onAppHeaderBack(this.state.saveDrafts)}

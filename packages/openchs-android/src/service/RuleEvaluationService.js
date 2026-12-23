@@ -71,6 +71,11 @@ function executeLineListFunction(lineListFunction, reportCard, saveFailedRules) 
     }
 }
 
+// Both count-related methods together, so an incidental count() on a rule's own result object is not read as a collection (#2075).
+function isSqliteCollection(queryResult) {
+    return typeof queryResult.count === 'function' && typeof queryResult.canCountInSql === 'function';
+}
+
 function getGlobalRuleFunction(ruleService) {
     const globalRuleDependency = ruleService.findByUUID(GlobalRuleUUID, RuleDependency.schema.name);
     if (!_.isNil(globalRuleDependency)) {
@@ -1119,23 +1124,50 @@ class RuleEvaluationService extends BaseService {
                 imports: getImports(this.globalRuleFunction)
             }, `reportCard:${reportCard.name}:${reportCard.uuid}`);
         } catch (error) {
-            General.logError("Rule-Failure", `DashboardCard report card rule failed for uuid: ${reportCard.uuid}, name: ${reportCard.name}`);
-            General.logError("Rule-Failure", error);
-            this.saveFailedRules(error, reportCard.uuid, '',
-                'ReportCard', reportCard.uuid, null, null);
-            return reportCard.nested ?
-                reportCard.createNestedErrorResults(this.I18n.t("Error"), `${this.I18n.t("queryExecutionError")}: ${_.get(error, "message", error)}`)
-                : ReportCardResult.create(this.I18n.t("Error"), this.I18n.t("queryExecutionError"), false, true);
+            return this.dashboardCardErrorResult(reportCard, error);
         }
+    }
+
+    // The tile, or the nested tiles, of a report card whose query failed. The failure is logged and saved as a rule failure.
+    dashboardCardErrorResult(reportCard, error) {
+        General.logError("Rule-Failure", `DashboardCard report card rule failed for uuid: ${reportCard.uuid}, name: ${reportCard.name}`);
+        General.logError("Rule-Failure", error);
+        this.saveFailedRules(error, reportCard.uuid, '',
+            'ReportCard', reportCard.uuid, null, null);
+        return reportCard.nested ?
+            reportCard.createNestedErrorResults(this.I18n.t("Error"), `${this.I18n.t("queryExecutionError")}: ${_.get(error, "message", error)}`)
+            : ReportCardResult.create(this.I18n.t("Error"), this.I18n.t("queryExecutionError"), false, true);
     }
 
     isOldStyleQueryResult(queryResult) {
         //The result can either be an array or a RealmResultsProxy. We are verifying this by looking for existence of the length key.
+        // Reading .length on a SQLite collection hydrates every row, so recognise one without touching it (#2075).
+        if (isSqliteCollection(queryResult)) return true;
         return queryResult.length !== undefined;
     }
 
+    // #1865's wiring, guarded: Realm and anything canCountInSql() rejects fall through to .length, so no card's number moves (#2075).
+    countOfQueryResult(queryResult) {
+        if (!isSqliteCollection(queryResult) || !queryResult.canCountInSql()) return queryResult.length;
+        try {
+            return queryResult.count();
+        } catch (e) {
+            // COUNT(*) wraps the base SQL in a subquery, a shape .length never ran. Rules are
+            // org-authored, so rather than break a card that worked, fall back to loading it.
+            General.logWarn("CardCount", `COUNT(*) failed, falling back to hydration: ${e.message}`);
+            return queryResult.length;
+        }
+    }
+
     getDashboardCardResult(reportCard, ruleInput) {
-        return this.toDashboardCardResult(reportCard, this.executeDashboardCardRule(reportCard, ruleInput));
+        const queryResult = this.executeDashboardCardRule(reportCard, ruleInput);
+        // On SQLite the query's results are read only when counted, so a query that cannot run throws here, not in
+        // the rule; Realm throws in the rule. Either way only this card shows the error.
+        try {
+            return this.toDashboardCardResult(reportCard, queryResult);
+        } catch (error) {
+            return this.dashboardCardErrorResult(reportCard, error);
+        }
     }
 
     runLineListFunction(reportCard, lineListFunction) {
@@ -1146,8 +1178,9 @@ class RuleEvaluationService extends BaseService {
         // A failed nested rule already comes back as one error tile per card; counting it as a list hid the error.
         if (reportCard.nested && Array.isArray(queryResult) && queryResult.length > 0 && queryResult.every(r => r && r.hasErrorMsg === true)) return queryResult;
         if (!queryResult.hasErrorMsg && this.isOldStyleQueryResult(queryResult)) {
-            General.logInfo("CardCount", `${reportCard.name} = ${queryResult.length}`);
-            return ReportCardResult.create(queryResult.length, null, true);
+            const count = this.countOfQueryResult(queryResult);
+            General.logInfo("CardCount", `${reportCard.name} = ${count}`);
+            return ReportCardResult.create(count, null, true);
         } else if (reportCard.nested) {
             const nestedResults = _.map(queryResult.reportCards, (result, index) => {
                 return NestedReportCardResult.fromQueryResult(result, reportCard, index);
@@ -1163,7 +1196,19 @@ class RuleEvaluationService extends BaseService {
 
     getDashboardCardQueryResult(reportCard, ruleInput) {
         const queryResult = this.executeDashboardCardRule(reportCard, ruleInput);
-        if (this.isOldStyleQueryResult(queryResult)) {//The result can either be an array or a RealmResultsProxy. We are looking for existence of the length key.
+        let oldStyle;
+        try {
+            oldStyle = this.isOldStyleQueryResult(queryResult);
+            // isOldStyleQueryResult recognises a SQLite collection without running it (#2075), so run it here, where a
+            // failure is caught. The list opened from it needs the rows anyway, and the run is kept for it.
+            if (isSqliteCollection(queryResult)) void queryResult.length;
+        } catch (error) {
+            // On SQLite a query that cannot run throws when its results are read. Nothing opens, as on Realm, where
+            // the rule throws and the error tile it gives back has no list.
+            this.dashboardCardErrorResult(reportCard, error);
+            return null;
+        }
+        if (oldStyle) {//The result can either be an array or a RealmResultsProxy. We are looking for existence of the length key.
             return queryResult;
         } else if (reportCard.nested) {
             const selectedCardItem = queryResult.reportCards.find((x, index) => reportCard.itemKey === reportCard.getCardId(index));

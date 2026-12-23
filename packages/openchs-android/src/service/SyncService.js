@@ -149,6 +149,7 @@ class SyncService extends BaseService {
         const updatedSyncSource = this.getUpdatedSyncSource(syncSource);
         const isOnlyUploadRequired = updatedSyncSource === SyncService.syncSources.ONLY_UPLOAD_BACKGROUND_JOB;
         const appInfo = await this.metricsService.getAppInfo();
+        const sqliteAtStart = !!this.db.isSqlite;
         // Down for the duration of this sync. A sync the app never finishes writes no telemetry
         // row at all, so without this the previous sync's "complete" would stand as the newest
         // answer and the catchment upload would read a dead device as healthy (#2141).
@@ -158,7 +159,8 @@ class SyncService extends BaseService {
         // block a healthy phone from an hour after each full sync until the next.
         if (!isOnlyUploadRequired) await LastSyncCompleted.clear();
         this.dispatchAction(SyncTelemetryActions.START_SYNC, {connectionInfo, syncSource: updatedSyncSource, appInfo});
-        const syncCompleted = () => Promise.resolve(this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED))
+        const syncCompleted = () => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, appInfoAtEnd ? {appInfo: appInfoAtEnd} : undefined))
             .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
             .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
             .then(() => { this.resendAbhaEvents(); })
@@ -192,7 +194,24 @@ class SyncService extends BaseService {
         } else {
             promise = Promise.resolve();
         }
-        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompletedThenCount);
+        // The caller records a failed sync. A failure during the move goes back to the old database; one after its commit stays on the new one.
+        const handAppInfoToFailure = (e) => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => appInfoAtEnd && this.dispatchAction(SyncTelemetryActions.APP_INFO_REFRESHED, {appInfo: appInfoAtEnd}))
+            .catch((x) => General.logWarn("SyncService", `Could not hand the app info to the failed sync: ${x.message}`))
+            .then(() => { throw e; });
+        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired))
+            .then(syncCompletedThenCount, handAppInfoToFailure);
+    }
+
+    // A first sync can move the phone from Realm to SQLite; the app info read at its start then describes the old database.
+    async appInfoIfBackendChanged(sqliteAtStart) {
+        try {
+            if (!!this.db.isSqlite === sqliteAtStart) return null;
+            return await this.metricsService.getAppInfo();
+        } catch (e) {
+            General.logWarn("SyncService", `Could not check or re-read the app info at the end of the sync: ${e.message}`);
+            return null;
+        }
     }
 
     // ABDM M1: audit records of ABHA actions that have not reached the server go again with every sync. The sync
@@ -1100,6 +1119,11 @@ class SyncService extends BaseService {
             return null;
         }
 
+        // Realm is kept as the fallback, so the phone needs room for both. SQLite data the user left counts towards it.
+        if (desired === BACKENDS.SQLITE && !(await this._roomForSqlite(migrationService))) {
+            return null;
+        }
+
         General.logInfo("SyncService",
             `Mid-sync migration: switching ${state.activeBackend} → ${desired} before transactional data sync`);
         statusMessageCallBack('switchingBackendMessage');
@@ -1117,6 +1141,23 @@ class SyncService extends BaseService {
 
         General.logInfo("SyncService", `Mid-sync migration switch complete — continuing sync on ${desired}`);
         return leg;
+    }
+
+    // A phone whose space cannot be measured is not moved either.
+    async _roomForSqlite(migrationService) {
+        let short;
+        try {
+            short = await migrationService.spaceShortForSqlite();
+        } catch (e) {
+            General.logWarn("SyncService", `Backend migration is due but free space could not be measured: ${e.message}`);
+            await migrationService.recordBlocked("Free space could not be measured; migration deferred");
+            return false;
+        }
+        if (!short) return true;
+        General.logWarn("SyncService",
+            `Backend migration is due but the phone has ${short.freeSpace} bytes free and needs ${short.needed}; syncing on the current backend`);
+        await migrationService.recordBlocked("Not enough free space to keep both databases; migration deferred");
+        return false;
     }
 
     // Nothing else reopens the committed backend after launch fails to, so the user's own sync
@@ -1199,8 +1240,10 @@ class SyncService extends BaseService {
             {schemaName: 'IndividualRelationshipType', depth: 1, skipLists: true},
             {schemaName: 'GroupRole', depth: 1, skipLists: true},
             {schemaName: 'Concept', depth: 2, skipLists: false},
-            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
+            // Form before ChecklistItemDetail: a checklist item's form would otherwise resolve to the previous
+            // build's Form and run its old rules until the next sync.
             {schemaName: 'Form', depth: 3, skipLists: false},
+            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
         ];
 
         const start = Date.now();

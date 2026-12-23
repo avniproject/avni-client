@@ -148,7 +148,8 @@ class SyncTelemetryActions {
         // A mid-sync migration may have switched from Realm to SQLite after the
         // initial appInfo was recorded at START_SYNC.
         try {
-            const appInfo = JSON.parse(syncTelemetry.appInfo || '{}');
+            // When the backend changed, the sync read the app info again: the start's size and counts are the old database's.
+            const appInfo = {...JSON.parse(syncTelemetry.appInfo || '{}'), ...(action && action.appInfo)};
             appInfo.activeBackend = entityService.db && entityService.db.isSqlite ? 'sqlite' : 'realm';
             syncTelemetry.appInfo = JSON.stringify(appInfo);
         } catch (e) { /* ignore — telemetry is best-effort */ }
@@ -172,6 +173,13 @@ class SyncTelemetryActions {
         entityService.saveAndPushToEntityQueue(syncTelemetry, SyncTelemetry.schema.name);
         newState.syncStarted = false;
 
+        return newState;
+    }
+
+    static appInfoRefreshed(state, action) {
+        if (!_.get(state, "syncStarted") || !action.appInfo) return state;
+        const newState = SyncTelemetryActions.clone(state);
+        newState.syncTelemetry.appInfo = JSON.stringify({...JSON.parse(newState.syncTelemetry.appInfo || '{}'), ...action.appInfo});
         return newState;
     }
 
@@ -207,6 +215,7 @@ const SyncTelemetryActionNames = {
     ENTITY_PULL_COMPLETED: 'SyncTelemetryActions.ENTITY_PULL_COMPLETED',
     SYNC_COMPLETED: 'SyncTelemetryActions.SYNC_COMPLETED',
     SYNC_FAILED: 'SyncTelemetryActions.SYNC_FAILED',
+    APP_INFO_REFRESHED: 'SyncTelemetryActions.APP_INFO_REFRESHED',
     START_SYNC: 'SyncTelemetryActions.START_SYNC'
 };
 
@@ -217,6 +226,7 @@ const SyncTelemetryActionsMap = new Map([
     [SyncTelemetryActionNames.ENTITY_PULL_COMPLETED, SyncTelemetryActions.entityPullCompleted],
     [SyncTelemetryActionNames.SYNC_COMPLETED, SyncTelemetryActions.syncCompleted],
     [SyncTelemetryActionNames.SYNC_FAILED, SyncTelemetryActions.syncFailed],
+    [SyncTelemetryActionNames.APP_INFO_REFRESHED, SyncTelemetryActions.appInfoRefreshed],
     [SyncTelemetryActionNames.START_SYNC, SyncTelemetryActions.onSyncStart],
 ]);
 

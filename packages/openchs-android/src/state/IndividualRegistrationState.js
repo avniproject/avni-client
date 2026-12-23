@@ -95,7 +95,7 @@ class IndividualRegistrationState extends AbstractDataEntryState {
 
     get staticFormElementIds() {
         const groupAffiliationFormElements = this.filteredFormElements.filter(({concept}) => concept.dataType === Concept.dataType.GroupAffiliation).map(({uuid}) => uuid);
-        return this.wizard.isFirstPage() ? [..._.keys(Individual.validationKeys), ..._.keys(HouseholdState.validationKeys)] : [...groupAffiliationFormElements];
+        return this.wizard.isFirstPage() ? [..._.keys(Individual.validationKeys), ..._.values(HouseholdState.validationKeys)] : [...groupAffiliationFormElements];
     }
 
     validateEntity(context) {
