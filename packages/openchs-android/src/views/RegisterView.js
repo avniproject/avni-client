@@ -31,6 +31,14 @@ import ContextAction from "./viewmodel/ContextAction";
 import ObservationsSectionOptions from "./common/ObservationsSectionOptions";
 import {confirmDraftDelete} from "./common/AvniAlert";
 import {allowsNewRegistration} from "../service/consent/RegistrationGate";
+import {consentStepRoute, openConsentStep} from "./consent/ConsentStepNavigation";
+
+const draftNeedsConsent = (context, subject) => {
+    const consentService = context.getService("consentService");
+    if (!consentService.isConsentRequired(subject.subjectType)) return false;
+    const draftSubject = context.getService(DraftSubjectService).findByUUID(subject.uuid);
+    return _.isNil(draftSubject) || _.isNil(consentService.consentDraftForResume(draftSubject));
+};
 
 class RegisterView extends AbstractComponent {
     static propTypes = {
@@ -140,13 +148,20 @@ class RegisterView extends AbstractComponent {
     openDraft(subject) {
         const subjectType = subject.subjectType;
         if (!allowsNewRegistration(subjectType, this.context, this)) return;
-        TypedTransition.from(this).with({
+        const registerParams = {
             subjectUUID: subject.uuid,
             individualUUID: subject.uuid,
             isDraftEntity: true,
             workLists: new WorkLists(new WorkList(this.I18n.t(`${subjectType.name}`)).withRegistration(subjectType.name))
-        }).to(subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView);
+        };
+        // A draft whose consent cannot be resumed asks for consent again before the registration reopens (#2285).
+        if (draftNeedsConsent(this.context, subject)) {
+            const route = consentStepRoute(this.context, subjectType, registerParams);
+            if (!_.isNil(route)) return openConsentStep(this, route);
+        }
+        TypedTransition.from(this).with(registerParams).to(subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView);
     }
+
 
     renderDraft(subject) {
         const actions = [

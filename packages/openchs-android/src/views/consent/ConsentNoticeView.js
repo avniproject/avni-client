@@ -9,7 +9,8 @@ import Colors from "../primitives/Colors";
 import Distances from "../primitives/Distances";
 import NoticeDisplay, {NOTICE_KIND} from "./NoticeDisplay";
 import ConsentStepScreen from "./ConsentStepScreen";
-import {CONSENT_PATHS, confirmLeaveConsentStep} from "./ConsentStepNavigation";
+import {confirmLeaveConsentStep} from "./ConsentStepNavigation";
+import {CONSENT_PATHS} from "./ConsentPaths";
 import {ConsentFormActionNames as Actions} from "../../action/consent/ConsentFormActions";
 // Imported here so every consent screen is registered with the router once the step can be opened.
 import "./ConsentSignerView";

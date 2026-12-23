@@ -60,12 +60,13 @@ jest.mock("../../../src/views/common/CHSContainer", () => ({__esModule: true, de
 jest.mock("../../../src/views/common/CHSContent", () => ({__esModule: true, default: () => null}));
 jest.mock("../../../src/framework/routing/TypedTransition", () => {
     const transitions = [];
+    let lastWith = null;
     const chain = {
-        with: () => chain,
-        to: (view) => { transitions.push({to: view}); return chain; },
+        with: (params) => { lastWith = params; return chain; },
+        to: (view, isTyped) => { transitions.push({to: view, params: lastWith, isTyped}); lastWith = null; return chain; },
         resetStack: (popped, routes) => { transitions.push({resetStack: routes || []}); return chain; },
     };
-    return {__esModule: true, default: {from: () => chain, createRoute: (view, params) => ({view, params}), transitions}};
+    return {__esModule: true, default: {from: () => chain, createRoute: (view, params, isTyped) => ({view, params, queryParams: params, isTyped}), transitions}};
 });
 
 import {SubjectType, WorkItem, WorkList, WorkLists} from "avni-models";
@@ -80,6 +81,7 @@ import FormMappingService from "../../../src/service/FormMappingService";
 import IdentifierAssignmentService from "../../../src/service/IdentifierAssignmentService";
 import {allowsNewRegistration, CONSENT_NOTICE_NOT_SYNCED} from "../../../src/service/consent/RegistrationGate";
 import en from "../../../translations/en.json";
+import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
 
 const subjectType = (type = SubjectType.types.Person) => {
     const st = SubjectType.create(type === SubjectType.types.Person ? "Person" : "Household", false, false, type);
@@ -87,14 +89,20 @@ const subjectType = (type = SubjectType.types.Person) => {
     return st;
 };
 
-const fakeView = ({allowed, st = subjectType()}) => {
-    const consentService = {canRegister: jest.fn(() => (allowed ? {allowed: true} : {allowed: false, reason: "needsSync"}))};
+const fakeView = ({allowed, st = subjectType(), required = false, resumes = null}) => {
+    const consentService = {
+        canRegister: jest.fn(() => (allowed ? {allowed: true} : {allowed: false, reason: "needsSync"})),
+        isConsentRequired: jest.fn(() => required),
+        consentDraftForResume: jest.fn(() => resumes),
+    };
+    const draftSubjectService = {findByUUID: jest.fn((uuid) => ({uuid, getConsentDraft: () => null}))};
     const identifierAssignmentService = {haveEnoughIdentifiers: jest.fn(() => true)};
     const services = new Map([
         ["consentService", consentService],
         [EntityService, {findByKey: () => st}],
         [FormMappingService, {findRegistrationForm: () => ({})}],
         [IdentifierAssignmentService, identifierAssignmentService],
+        [DraftSubjectService, draftSubjectService],
     ]);
     const context = {getService: (k) => services.get(k)};
     return {context, consentService, identifierAssignmentService, handleError: jest.fn(), I18n: {t: (k) => k}};
@@ -170,7 +178,7 @@ describe("the gate stays out of the way", () => {
         const view = fakeView({allowed: true});
         expect(PersonRegisterView.canLoad({subjectTypeName: "Person"}, view)).toBe(true);
         RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
-        expect(TypedTransition.transitions).toEqual([{to: PersonRegisterView}]);
+        expect(TypedTransition.transitions.map((t) => t.to)).toEqual([PersonRegisterView]);
         TypedTransition.transitions.splice(0);
         const workLists = new WorkLists(new WorkList("w", [
             new WorkItem("1", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"}),
@@ -179,5 +187,93 @@ describe("the gate stays out of the way", () => {
         CHSNavigator.performNextWorkItemFromRecommendationsView(view, new WorkListState(workLists, () => ({})), view.context);
         expect(TypedTransition.transitions[0].resetStack[0].view).toBe(PersonRegisterView);
         expect(view.handleError).not.toHaveBeenCalled();
+    });
+});
+
+describe("on a subject type with consent on, every new registration opens the notice first (#2285)", () => {
+    const CONSENT_NOTICE = "/consentNotice";
+    const pushedNotice = () => {
+        const t = TypedTransition.transitions.find((x) => x.to && x.to.path() === CONSENT_NOTICE);
+        expect(t).toBeDefined();
+        expect(t.isTyped).toBe(true);
+        return t.params;
+    };
+    const registration = (params = {subjectTypeName: "Person"}) => new WorkLists(new WorkList("w", [new WorkItem("1", WorkItem.type.REGISTRATION, params)]));
+    const noRegisterViewOpened = () => expect(TypedTransition.transitions.map((t) => t.to)).not.toEqual(expect.arrayContaining([PersonRegisterView]));
+
+    it("from the Register tab", () => {
+        const view = fakeView({allowed: true, required: true});
+        const workLists = registration();
+        CHSNavigator.navigateToRegisterView(view, {workLists, taskUuid: "t-1"});
+        const params = pushedNotice();
+        expect(params).toMatchObject({mode: "registration", subjectTypeUUID: "st"});
+        expect(params.registerParams).toMatchObject({editing: false, workLists, taskUuid: "t-1"});
+        noRegisterViewOpened();
+    });
+
+    it("from a household's add member, keeping the household", () => {
+        const view = fakeView({allowed: true, required: true});
+        const workLists = new WorkLists(new WorkList("w", [new WorkItem("1", WorkItem.type.ADD_MEMBER, {subjectTypeName: "Person", groupSubjectUUID: "h-1"})]));
+        CHSNavigator.navigateToRegisterView(view, {workLists, groupSubjectUUID: "h-1"});
+        expect(pushedNotice().registerParams).toMatchObject({groupSubjectUUID: "h-1", workLists});
+    });
+
+    it("from register-and-enrol, with the same work list carried", () => {
+        const view = fakeView({allowed: true, required: true});
+        const workLists = new WorkLists(new WorkList("Enrolment").withRegistration("Person").withEnrolment("Mother"));
+        CHSNavigator.navigateToRegisterView(view, {workLists});
+        expect(pushedNotice().registerParams.workLists).toBe(workLists);
+    });
+
+    it("a registration a rule queues, or register another, keeps its saved message", () => {
+        const view = fakeView({allowed: true, required: true});
+        const workLists = new WorkLists(new WorkList("w", [
+            new WorkItem("1", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"}),
+            new WorkItem("2", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"}),
+        ]));
+        CHSNavigator.performNextWorkItemFromRecommendationsView(view, new WorkListState(workLists, () => ({})), view.context);
+        const [route] = TypedTransition.transitions[0].resetStack;
+        expect(route.view.path()).toBe(CONSENT_NOTICE);
+        expect(route.isTyped).toBe(true);
+        expect(route.params.registerParams).toMatchObject({editing: false, workLists, message: "registrationSavedMsg"});
+    });
+
+    it("with consent off, the registration opens as today", () => {
+        const view = fakeView({allowed: true, required: false});
+        CHSNavigator.navigateToRegisterView(view, {workLists: registration()});
+        expect(TypedTransition.transitions.map((t) => t.to)).toEqual([PersonRegisterView]);
+    });
+
+    it("a household type, which cannot have consent on, opens as today", () => {
+        const view = fakeView({allowed: true, required: false, st: subjectType(SubjectType.types.Household)});
+        CHSNavigator.navigateToRegisterView(view, {workLists: registration({subjectTypeName: "Household"})});
+        expect(TypedTransition.transitions.map((t) => t.to)).toEqual([SubjectRegisterView]);
+    });
+
+    it("an edit never opens the notice", () => {
+        const view = fakeView({allowed: true, required: true});
+        CHSNavigator.navigateToRegisterView(view, {workLists: registration({subjectTypeName: "Person", uuid: "p-1"})});
+        expect(TypedTransition.transitions.map((t) => t.to)).toEqual([PersonRegisterView]);
+        expect(view.consentService.isConsentRequired).not.toHaveBeenCalled();
+    });
+
+    it("a draft whose consent can be resumed opens the registration", () => {
+        const view = fakeView({allowed: true, required: true, resumes: {publishedNoticeUuid: "n-1"}});
+        RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
+        expect(TypedTransition.transitions.map((t) => t.to)).toEqual([PersonRegisterView]);
+    });
+
+    it("a draft whose consent cannot be resumed opens the notice, carrying the draft", () => {
+        const view = fakeView({allowed: true, required: true, resumes: null});
+        RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
+        expect(pushedNotice().registerParams).toMatchObject({isDraftEntity: true, subjectUUID: "d1", individualUUID: "d1"});
+        noRegisterViewOpened();
+    });
+
+    it("the sync gate still comes first", () => {
+        const view = fakeView({allowed: false, required: true});
+        CHSNavigator.navigateToRegisterView(view, {workLists: registration()});
+        refusedWithSync(view);
+        expect(TypedTransition.transitions).toEqual([]);
     });
 });

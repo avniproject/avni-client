@@ -4,18 +4,11 @@ import PersonRegisterView from "../individual/PersonRegisterView";
 import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
+import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen} from "./ConsentPaths";
 
-// How the consent step (#2285) is entered, left and handed over. The screens are named by path here, so the
+// How the consent step (#2285) is entered, left and handed over. The screens are named by path (ConsentPaths), so the
 // navigation does not import the screens (they import it).
-export const CONSENT_PATHS = Object.freeze({
-    notice: "/consentNotice",
-    signer: "/consentSigner",
-    form: "/consentForm",
-    confirm: "/consentConfirm",
-});
-const screen = (path) => ({path: () => path});
-export const CONSENT_SCREENS = Object.values(CONSENT_PATHS).map(screen);
-export const consentScreen = (page) => screen(CONSENT_PATHS[page]);
+export {CONSENT_PATHS, CONSENT_SCREENS, consentScreen};
 
 // The route that opens the step for a new registration, or null when the subject type does not need consent.
 // Called only after the registration gate (allowsNewRegistration) has let the registration through.

@@ -54,6 +54,9 @@ import CalendarService from "../service/CalendarService";
 import {ReportCard} from "avni-models";
 import {subjectDashboardParams} from "./SubjectDashboardRoute";
 import {allowsNewRegistration} from "../service/consent/RegistrationGate";
+import {consentStepRoute, openConsentStep} from "../views/consent/ConsentStepNavigation";
+// Registers the consent step's screens with the router.
+import "../views/consent/ConsentNoticeView";
 
 
 class CHSNavigator {
@@ -219,11 +222,19 @@ class CHSNavigator {
             editing: !_.isNil(uuid),
             workLists,
         };
+        // On a subject type with consent on, a new registration opens the consent step first (#2285), after the gate.
+        const openConsentFirst = () => {
+            if (params.editing) return false;
+            const route = consentStepRoute(source.context, subjectType, params);
+            if (_.isNil(route)) return false;
+            openConsentStep(source, route);
+            return true;
+        };
         if (subjectType.isPerson()) {
             if (PersonRegisterView.canLoad({uuid, subjectTypeName}, source)) {
                 if (pageNumber > 0 && canMoveToNextView) {
                     TypedTransition.from(source).with({...params, pageNumber: pageNumber + 1}).to(PersonRegisterFormView)
-                } else {
+                } else if (!openConsentFirst()) {
                     TypedTransition.from(source).with({...params}).to(PersonRegisterView)
                 }
             }
@@ -231,7 +242,7 @@ class CHSNavigator {
             if (SubjectRegisterView.canLoad({uuid, subjectTypeName}, source)) {
                 if (pageNumber > 0 && canMoveToNextView) {
                     TypedTransition.from(source).with({...params, pageNumber: pageNumber + 1}).to(SubjectRegisterFormView)
-                } else {
+                } else if (!openConsentFirst()) {
                     TypedTransition.from(source).with({...params}).to(SubjectRegisterView)
                 }
             }
@@ -461,15 +472,17 @@ class CHSNavigator {
                     break;
                 }
                 const target = subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView;
+                const registerParams = {
+                    subjectUUID: uuid,
+                    individualUUID: uuid,
+                    editing: !_.isNil(uuid),
+                    workLists: workListState.workLists,
+                    message: message
+                };
+                const consentRoute = _.isNil(uuid) ? consentStepRoute(context, subjectType, registerParams) : null;
                 TypedTransition.from(recommendationsView)
                     .resetStack(toBePoped, [
-                        TypedTransition.createRoute(target, {
-                            subjectUUID: uuid,
-                            individualUUID: uuid,
-                            editing: !_.isNil(uuid),
-                            workLists: workListState.workLists,
-                            message: message
-                        })
+                        _.isNil(consentRoute) ? TypedTransition.createRoute(target, registerParams) : consentRoute
                     ]);
                 break;
             }

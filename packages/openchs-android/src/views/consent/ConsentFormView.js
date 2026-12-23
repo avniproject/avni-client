@@ -7,7 +7,7 @@ import CHSContent from "../common/CHSContent";
 import WizardButtons from "../common/WizardButtons";
 import FormElementGroup from "../form/FormElementGroup";
 import ConsentStepScreen from "./ConsentStepScreen";
-import {CONSENT_PATHS} from "./ConsentStepNavigation";
+import {CONSENT_PATHS} from "./ConsentPaths";
 import {ConsentFormActionNames as Actions} from "../../action/consent/ConsentFormActions";
 import {CONSENT_PAGE} from "../../state/ConsentFormState";
 
