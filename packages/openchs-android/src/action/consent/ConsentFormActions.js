@@ -196,9 +196,11 @@ class ConsentFormActions {
     }
 
     // The organisation's form pages run through the shared wizard, so its rules and mandatory questions apply as on any form.
-    // The step's own results are kept out of the wizard's way and put back afterwards.
+    // The step's own results are kept out of the wizard's way and put back afterwards. Next and Previous are pressed on a
+    // form page, which stays mounted when the last page closes, so they set the page: the tick and date are not checked here.
     static onNext(state, action, context) {
         const newState = state.clone();
+        newState.page = CONSENT_PAGE.form;
         const ownResults = _.remove(newState.validationResults, (result) => isConsentKey(result.formIdentifier));
         let completed = false;
         newState.handleNext({...action, completed: () => completed = true}, context);
@@ -211,7 +213,9 @@ class ConsentFormActions {
     }
 
     static onPrevious(state, action, context) {
-        const newState = state.clone().handlePrevious(action, context);
+        const onForm = state.clone();
+        onForm.page = CONSENT_PAGE.form;
+        const newState = onForm.handlePrevious(action, context);
         newState.formComplete = false;
         return ConsentFormActions._refresh(newState);
     }

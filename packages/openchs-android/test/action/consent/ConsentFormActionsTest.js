@@ -210,20 +210,21 @@ describe("the last page", () => {
     });
 });
 
+const formWith = () => {
+    const form = EntityFactory.createForm("Consent");
+    form.uuid = "f-1";
+    const group = EntityFactory.createFormElementGroup("Evidence", 1, form);
+    group.uuid = "g-1";
+    const shown = EntityFactory.createFormElement("Witness", true, EntityFactory.createConcept("Witness", Concept.dataType.Text), 1);
+    const hidden = EntityFactory.createFormElement("Thumb", true, EntityFactory.createConcept("Thumb", Concept.dataType.Text), 2);
+    shown.formElementGroup = group;
+    hidden.formElementGroup = group;
+    group.addFormElement(shown);
+    group.addFormElement(hidden);
+    return {form, shown, hidden};
+};
+
 describe("the organisation's Consent form", () => {
-    const formWith = () => {
-        const form = EntityFactory.createForm("Consent");
-        form.uuid = "f-1";
-        const group = EntityFactory.createFormElementGroup("Evidence", 1, form);
-        group.uuid = "g-1";
-        const shown = EntityFactory.createFormElement("Witness", true, EntityFactory.createConcept("Witness", Concept.dataType.Text), 1);
-        const hidden = EntityFactory.createFormElement("Thumb", true, EntityFactory.createConcept("Thumb", Concept.dataType.Text), 2);
-        shown.formElementGroup = group;
-        hidden.formElementGroup = group;
-        group.addFormElement(shown);
-        group.addFormElement(hidden);
-        return {form, shown, hidden};
-    };
 
     it("is skipped when none is mapped", () => {
         expect(load(contextWith({form: null})).hasFormPages).toBe(false);
@@ -261,6 +262,48 @@ describe("the organisation's Consent form", () => {
         state = A.onNext(state, {completed}, context);
         expect(completed).not.toHaveBeenCalled();
         expect(state.validationResults.find((r) => r.formIdentifier === shown.uuid && !r.success).messageKey).toBe("Witness must be an adult");
+    });
+});
+
+describe("back from the last page onto the form", () => {
+    it("Next on the form checks only the form, not the tick and date, and reports nothing to Bugsnag", () => {
+        const ErrorUtil = require("../../../src/framework/errorHandling/ErrorUtil").default;
+        const notify = jest.spyOn(ErrorUtil, "notifyBugsnag").mockImplementation(() => {});
+        const {form, shown, hidden} = formWith();
+        const statuses = () => [new FormElementStatus(shown.uuid, true), new FormElementStatus(hidden.uuid, false)];
+        const context = contextWith({form, statuses});
+        let state = A.onSignerNext(fillGuardian(under18(agreed(context), true, context), context), {}, context);
+        state = A.onPrimitiveValueChange(state, {formElement: shown, value: "Ravi"}, context);
+        state = A.onNext(state, {completed: jest.fn()}, context);
+        state = A.onShowPage(state, {page: "confirm"}, context);
+        state = A.onConfirmTick(state, {value: false}, context);
+        // Back on the form page, which stays mounted, so nothing announces the page.
+        const completed = jest.fn();
+        state = A.onNext(state, {completed}, context);
+        expect(state.validationResults.filter((r) => !r.success).map((r) => r.formIdentifier)).toEqual([]);
+        expect(notify).not.toHaveBeenCalled();
+        expect(completed).toHaveBeenCalled();
+        expect(state.page).toBe("confirm");
+        notify.mockRestore();
+    });
+
+    it("Previous within the form puts the step on the form page", () => {
+        const form = EntityFactory.createForm("Consent");
+        const groups = [1, 2].map((order) => {
+            const group = EntityFactory.createFormElementGroup(`Page ${order}`, order, form);
+            const element = EntityFactory.createFormElement(`Q${order}`, false, EntityFactory.createConcept(`Q${order}`, Concept.dataType.Text), 1);
+            element.formElementGroup = group;
+            group.addFormElement(element);
+            return group;
+        });
+        const context = contextWith({form});
+        let state = A.onSignerNext(fillGuardian(under18(agreed(context), true, context), context), {}, context);
+        state = A.onNext(state, {completed: jest.fn()}, context);
+        expect(state.formElementGroup.uuid).toBe(groups[1].uuid);
+        state = A.onShowPage(state, {page: "confirm"}, context);
+        state = A.onPrevious(state, {}, context);
+        expect(state.formElementGroup.uuid).toBe(groups[0].uuid);
+        expect(state.page).toBe("form");
     });
 });
 
