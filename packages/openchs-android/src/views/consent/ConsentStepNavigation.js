@@ -5,6 +5,10 @@ import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
 import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT} from "./ConsentPaths";
+import {CONSENT_NOTICE_NOT_SYNCED} from "../../service/consent/RegistrationGate";
+import {ENGLISH} from "../../utility/NoticeLanguage";
+import {styleFor} from "./ConsentStatusStyle";
+import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
 
 // How the consent step (#2285) is entered, left and handed over. The screens are named by path (ConsentPaths), so the
 // navigation does not import the screens (they import it).
@@ -68,4 +72,31 @@ export function changeConsentRoute(subjectType, individual, consentDraft) {
 export function openConsentChange(view, {subjectType, individual, consentDraft}) {
     const route = changeConsentRoute(subjectType, individual, consentDraft);
     TypedTransition.from(view).with(route.queryParams).to(consentScreen("signer"), true);
+}
+
+// Capture consent from a person's profile (#2286): the same pages as registration, on the live notice.
+export function captureConsentRoute(individual) {
+    return TypedTransition.createRoute(consentScreen("notice"), {mode: CONSENT_MODE.profile, individualUUID: individual.uuid}, true);
+}
+
+// The live notice must be on the phone with English text, as for a registration; otherwise the user is asked to sync.
+export function openCaptureConsent(view, individual) {
+    const noticeService = view.context.getService("publishedConsentNoticeService");
+    const document = noticeService.documentFor(noticeService.getLive(individual.subjectType), ENGLISH);
+    if (_.isNil(document)) return view.handleError({syncRequiredError: CONSENT_NOTICE_NOT_SYNCED});
+    openConsentStep(view, captureConsentRoute(individual));
+}
+
+// The profile tab with its Consent section open, on the dashboard already showing.
+export function openConsentSection(view) {
+    view.dispatchAction(SubjectDashboardActions.ON_CONSENT_CLICK);
+}
+
+// The header's Consent button: a pending person goes to Capture consent when this user may record it. Anyone else,
+// and a person whose consent is given or withdrawn, gets the Consent section.
+export function onConsentStatusPress(view, individual, status) {
+    const style = styleFor(status);
+    if (_.isNil(style)) return;
+    if (style.pending && view.context.getService("consentService").canCaptureConsent(individual)) return openCaptureConsent(view, individual);
+    openConsentSection(view);
 }

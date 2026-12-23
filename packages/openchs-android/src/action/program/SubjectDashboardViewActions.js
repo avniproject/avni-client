@@ -24,7 +24,7 @@ export default class SubjectDashboardViewActions {
     }
 
     static onLoad(state, action, context) {
-        const {enrolmentUUID, individualUUID, backFunction, tab, messageDisplayed} = action;
+        const {enrolmentUUID, individualUUID, backFunction, tab, messageDisplayed, openConsent} = action;
         const newState = SubjectDashboardViewActions.reset(state);
         const hideEnrol = context.get(UserInfoService).getUserSettings().hideEnrol;
         const programsAvailable = context.get(ProgramService).programsAvailable;
@@ -47,7 +47,8 @@ export default class SubjectDashboardViewActions {
             messageDisplayed: !!_.isNil(messageDisplayed),
             displayProgramTab,
             displayGeneralTab,
-            displayGeneralInfoInProfileTab
+            displayGeneralInfoInProfileTab,
+            consentOpenRequest: openConsent === true ? 1 : null,
         };
     }
 
@@ -82,6 +83,15 @@ export default class SubjectDashboardViewActions {
         }
     }
 
+    // The Consent button (#2286): the profile tab, with its Consent section opened. Each tap is a new request, so the
+    // section opens again even after it was folded. Nothing about it is kept past the dashboard.
+    static onConsentClick(state) {
+        return {
+            ...SubjectDashboardViewActions.onProfileClick(state),
+            consentOpenRequest: (state.consentOpenRequest || 0) + 1,
+        };
+    }
+
     static onProgramClick(state) {
         const newState = SubjectDashboardViewActions.reset(state);
         return {
@@ -113,6 +123,7 @@ const ActionPrefix = 'PET';
 export const Names = SubjectDashboardViewActions.Names = {
     ON_LOAD: `${ActionPrefix}.ON_LOAD`,
     ON_PROFILE_CLICK: `${ActionPrefix}.ON_PROFILE_CLICK`,
+    ON_CONSENT_CLICK: `${ActionPrefix}.ON_CONSENT_CLICK`,
     ON_PROGRAM_CLICK: `${ActionPrefix}.ON_PROGRAM_CLICK`,
     ON_HISTORY_CLICK: `${ActionPrefix}.ON_HISTORY_CLICK`,
     DISPLAY_MESSAGE: `${ActionPrefix}.DISPLAY_MESSAGE`,
@@ -121,6 +132,7 @@ export const Names = SubjectDashboardViewActions.Names = {
 SubjectDashboardViewActions.Map = new Map([
     [Names.ON_LOAD, SubjectDashboardViewActions.onLoad],
     [Names.ON_PROFILE_CLICK, SubjectDashboardViewActions.onProfileClick],
+    [Names.ON_CONSENT_CLICK, SubjectDashboardViewActions.onConsentClick],
     [Names.ON_PROGRAM_CLICK, SubjectDashboardViewActions.onProgramClick],
     [Names.ON_HISTORY_CLICK, SubjectDashboardViewActions.onHistoryClick],
     [Names.DISPLAY_MESSAGE, SubjectDashboardViewActions.displayMessage],

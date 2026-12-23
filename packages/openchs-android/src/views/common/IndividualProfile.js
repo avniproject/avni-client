@@ -31,6 +31,10 @@ import GlificScheduledAndSentMsgsView from '../glific/GlificScheduledAndSentMsgs
 import deferPastInteractions from "../../utility/deferPastInteractions";
 import Perf from "../../utility/perf";
 import {profileHeadingSuffix, programProfileHeadingText} from "./IndividualProfileHeading";
+import IndividualService from "../../service/IndividualService";
+import ConsentService from "../../service/consent/ConsentService";
+import ConsentStatusButton from "../consent/ConsentStatusButton";
+import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
 
 class IndividualProfile extends AbstractComponent {
     static propTypes = {
@@ -39,7 +43,9 @@ class IndividualProfile extends AbstractComponent {
         programsAvailable: PropTypes.bool,
         hideEnrol: PropTypes.bool,
         textColor: PropTypes.string,
-        displayOnly: PropTypes.bool.isRequired
+        displayOnly: PropTypes.bool.isRequired,
+        // Only the subject dashboard passes it, so the beneficiary dashboard and the wizards never show Consent (#2286).
+        showConsent: PropTypes.bool
     };
 
     static viewContext = {
@@ -79,6 +85,16 @@ class IndividualProfile extends AbstractComponent {
             return null;
         }
 
+    }
+
+    // The status is worked out on each render and never kept (#2286). The person is read afresh because the copy the
+    // header was given can be stale on SQLite (see displayedIndividual).
+    renderConsentButton() {
+        if (this.props.showConsent !== true) return null;
+        const person = this.getService(IndividualService).findByUUID(this.props.individual.uuid) || this.props.individual;
+        const {status} = this.getService(ConsentService).statusFor(person);
+        return <ConsentStatusButton status={status} I18n={this.I18n}
+                                    onPress={() => onConsentStatusPress(this, person, status)}/>;
     }
 
     renderWhatsappButton(individualUUID) {
@@ -320,7 +336,8 @@ class IndividualProfile extends AbstractComponent {
             this.renderSubjectLocationIcon(),
             this.renderCommentIcon(),
             this.renderCallButton(),
-            this.renderWhatsappButton(this.props.individual.uuid)
+            this.renderWhatsappButton(this.props.individual.uuid),
+            this.renderConsentButton()
         ];
         
         const icons = allIcons.filter(icon => icon !== null);
@@ -447,6 +464,7 @@ class IndividualProfile extends AbstractComponent {
             || nextProps.displayOnly !== this.props.displayOnly
             || nextProps.programsAvailable !== this.props.programsAvailable
             || nextProps.hideEnrol !== this.props.hideEnrol
+            || nextProps.showConsent !== this.props.showConsent
             || !General.objectsShallowEquals(nextState, this.state);
     }
 

@@ -27,7 +27,8 @@ class SubjectDashboardView extends AbstractComponent {
         message: PropTypes.string,
         backFunction: PropTypes.func,
         tab: PropTypes.number,
-        messageDisplayed: PropTypes.bool
+        messageDisplayed: PropTypes.bool,
+        openConsent: PropTypes.bool
     };
 
     constructor(props, context) {
@@ -119,6 +120,7 @@ class SubjectDashboardView extends AbstractComponent {
                                            viewContext={IndividualProfile.viewContext.NonWizard}
                                            programsAvailable={this.state.programsAvailable}
                                            hideEnrol={this.state.hideEnrol}
+                                           showConsent={true}
                         />
                     </View>
                         {this.state.individualProfile && (
