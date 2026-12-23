@@ -17,8 +17,11 @@ const createDeleteDrafts = (drafts = {}) => {
         draftSubjectService: stubDraftService(drafts.subjects || [], 'deleteDraftSubjectByUUID'),
         draftEncounterService: stubDraftService(drafts.encounters || [], 'deleteDraftByUUID'),
         draftEnrolmentService: stubDraftService(drafts.enrolments || [], 'deleteDraftByUUID'),
-        draftProgramEncounterService: stubDraftService(drafts.programEncounters || [], 'deleteDraftByUUID')
+        draftProgramEncounterService: stubDraftService(drafts.programEncounters || [], 'deleteDraftByUUID'),
+        consentService: {discardDraftEvidence: jest.fn().mockResolvedValue([])}
     };
+    const storedConsents = drafts.storedConsents || {};
+    services.draftSubjectService.findByUUID = jest.fn().mockImplementation(uuid => ({uuid, consentDraft: storedConsents[uuid]}));
     // The Realm handle: on a SQLite user it holds none of the drafts, so the job must not read it.
     const realm = {objects: jest.fn(), write: jest.fn()};
     const mockPostScheduledJobError = jest.fn();
@@ -74,7 +77,7 @@ describe('DeleteDrafts', () => {
         await DeleteDrafts.execute();
 
         const expectedCutoff = moment().subtract(30, 'days').endOf('day').toDate();
-        Object.values(services).forEach(service => {
+        Object.values(services).filter(service => service.filtered).forEach(service => {
             const [query, cutoff] = service.filtered.mock.calls[0];
             expect(query).to.equal('updatedOn <= $0');
             expect(cutoff.getTime()).to.equal(expectedCutoff.getTime());
@@ -94,6 +97,36 @@ describe('DeleteDrafts', () => {
 
         expect(services.draftEncounterService.deleteDraftByUUID.mock.calls).to.deep.equal([['e1'], ['e2']]);
         expect(services.draftProgramEncounterService.deleteDraftByUUID.mock.calls).to.deep.equal([['pe1']]);
+        expect(mockPostScheduledJobError.mock.calls.length).to.equal(1);
+    });
+
+    it("deletes an old draft registration's consent photos and recordings once the draft is gone, and asks nothing of a draft with no consent", async () => {
+        const stored = {publishedNoticeUuid: 'n1', observations: [{concept: {uuid: 'photo'}, valueJSON: '{"answer":"a.jpg"}'}]};
+        const {DeleteDrafts, services} = createDeleteDrafts({subjects: ['s1', 's2'], storedConsents: {s1: JSON.stringify(stored)}});
+        const order = [];
+        services.draftSubjectService.deleteDraftSubjectByUUID.mockImplementation(uuid => order.push(`delete ${uuid}`));
+        services.consentService.discardDraftEvidence.mockImplementation(held => {
+            order.push(`files ${held.uuid}`);
+            return Promise.resolve([]);
+        });
+
+        await DeleteDrafts.execute();
+
+        expect(order).to.deep.equal(['delete s1', 'files s1', 'delete s2']);
+        const [[held]] = services.consentService.discardDraftEvidence.mock.calls;
+        expect(held.uuid).to.equal('s1');
+        expect(held.getConsentDraft()).to.deep.equal(stored);
+    });
+
+    it('keeps the consent files of a draft registration it could not delete', async () => {
+        const {DeleteDrafts, services, mockPostScheduledJobError} = createDeleteDrafts({subjects: ['s1'], storedConsents: {s1: '{"observations":[]}'}});
+        services.draftSubjectService.deleteDraftSubjectByUUID.mockImplementation(() => {
+            throw new Error('locked');
+        });
+
+        await DeleteDrafts.execute();
+
+        expect(services.consentService.discardDraftEvidence.mock.calls.length).to.equal(0);
         expect(mockPostScheduledJobError.mock.calls.length).to.equal(1);
     });
 });
