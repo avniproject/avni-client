@@ -42,17 +42,19 @@ class WithdrawalNoticeView extends AbstractComponent {
         this.setState({document: withdrawalDocument((key) => this.getService(key), this.state.individual, locale)});
     }
 
+    onFailed(messageKey) {
+        this.showError(this.I18n.t(messageKey));
+        if (messageKey === WITHDRAWAL_KEYS.changed) TypedTransition.from(this).goBack();
+    }
+
     onWithdraw() {
         const {individual, document} = this.state;
-        if (_.isNil(individual)) return;
+        if (_.isNil(individual)) return this.onFailed(WITHDRAWAL_KEYS.changed);
         confirmWithdrawal({
             individual, document, I18n: this.I18n, guard: this.guard,
             getService: (key) => this.getService(key),
             onSaved: () => returnToProfile(this, individual.uuid, WITHDRAWAL_KEYS.saved),
-            onFailed: (messageKey) => {
-                this.showError(this.I18n.t(messageKey));
-                if (messageKey === WITHDRAWAL_KEYS.changed) TypedTransition.from(this).goBack();
-            },
+            onFailed: (messageKey) => this.onFailed(messageKey),
         });
     }
 

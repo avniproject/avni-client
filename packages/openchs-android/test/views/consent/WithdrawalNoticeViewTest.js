@@ -29,10 +29,10 @@ const I18n = {t: (key, params) => (params ? `${key}${JSON.stringify(params)}` : 
 const person = {uuid: "p1", nameString: "Asha", subjectType: {uuid: "st"}};
 const shown = {notice: {uuid: "v2"}, language: "en", completeLanguages: ["en"], sections: [], withdrawalSections: [{heading: "Withdrawing your consent", paragraphs: [], items: []}]};
 
-const render = ({document = shown, saveThrows = false} = {}) => {
+const render = ({document = shown, saveThrows = false, found = true} = {}) => {
     const noticeService = {withdrawalDocumentFor: jest.fn(() => document)};
     const consentService = {
-        findByUUID: jest.fn(() => person),
+        findByUUID: jest.fn(() => found ? person : null),
         canWithdraw: jest.fn(() => true),
         statusFor: jest.fn(() => ({status: "Active"})),
         withdrawalFieldsFor: jest.fn(() => ({})),
@@ -115,6 +115,15 @@ describe("the withdrawal screen", () => {
         expect(Alert.alert).toHaveBeenCalledTimes(3);
         act(() => Alert.alert.mock.calls[2][2].find((b) => b.text === "yes").onPress());
         expect(returnToProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the consent changed, and saves nothing, when the person can no longer be found", () => {
+        const {renderer, consentService} = render({found: false});
+        act(() => withdrawButton(renderer).props.onPress());
+        expect(Alert.alert).toHaveBeenCalledTimes(1);
+        expect(Alert.alert.mock.calls[0].slice(0, 2)).toEqual(["validationError", WITHDRAWAL_KEYS.changed]);
+        expect(consentService.saveWithdrawal).not.toHaveBeenCalled();
+        expect(returnToProfile).not.toHaveBeenCalled();
     });
 
     it("No saves nothing and leaves the screen as it was", () => {
