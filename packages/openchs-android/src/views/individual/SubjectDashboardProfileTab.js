@@ -50,6 +50,7 @@ import FormShareActionSheetController from "../common/FormShareActionSheetContro
 import ConsentSection from "../consent/ConsentSection";
 import ConsentStatusBanner from "../consent/ConsentStatusBanner";
 import {consentProfileProps} from "../consent/ConsentProfile";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
 import {ConsentStatus} from "openchs-models";
 
@@ -113,11 +114,19 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         } else return []
     }
 
+    // A membership changes both the group's data and the member's, so either one's withdrawal refuses it (#2288).
+    membershipRefused(groupSubject) {
+        const getService = (name) => this.context.getService(name);
+        return refuseIfWithdrawn(groupSubject.groupSubject, getService) || refuseIfWithdrawn(groupSubject.memberSubject, getService);
+    }
+
     onMemberEdit(groupSubject) {
+        if (this.membershipRefused(groupSubject)) return;
         TypedTransition.from(this).with({groupSubject}).to(AddNewMemberView)
     }
 
     onMemberRemove(groupSubject) {
+        if (this.membershipRefused(groupSubject)) return;
         TypedTransition.from(this).with({groupSubject}).to(RemoveMemberView);
     }
 

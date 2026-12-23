@@ -51,6 +51,7 @@ import AttendanceSheetView from "../views/attendance/AttendanceSheetView";
 import RosterView from "../views/attendance/RosterView";
 import DidntHappenPickerView from "../views/attendance/DidntHappenPickerView";
 import CalendarService from "../service/CalendarService";
+import {refuseIfWithdrawn} from "../service/consent/ConsentGuard";
 import {ReportCard} from "avni-models";
 import {subjectDashboardParams} from "./SubjectDashboardRoute";
 import {allowsNewRegistration} from "../service/consent/RegistrationGate";
@@ -59,6 +60,10 @@ import {consentStepRoute, openConsentStep} from "../views/consent/ConsentStepNav
 import "../views/consent/ConsentNoticeView";
 import "../views/consent/WithdrawalNoticeView";
 
+
+// A person who withdrew consent gets no new form and no edit (#2288): each screen that adds or changes a person's data
+// refuses on open, with a toast, and opens nothing. Viewing and Capture consent never come through here.
+const refused = (source, record) => refuseIfWithdrawn(record, (name) => source.context.getService(name));
 
 class CHSNavigator {
     static navigateToLoginView(source, allowSkipLogin, backFunction) {
@@ -73,6 +78,7 @@ class CHSNavigator {
     }
 
     static navigateToProgramEnrolmentView(source, enrolment, workLists, editing = false, pageNumber) {
+        if (refused(source, enrolment)) return;
         if (ProgramEnrolmentView.canLoad({enrolment}, source)) {
             TypedTransition.from(source).with({
                 enrolment: enrolment,
@@ -108,6 +114,7 @@ class CHSNavigator {
 
     // Pinned attendance type -> roster directly; otherwise the sheet to pick one.
     static navigateToMarkAttendance(source, groupSubject, attendanceType, date, onActionCompletion) {
+        if (refused(source, groupSubject)) return;
         const from = TypedTransition.from(source);
         if (attendanceType) {
             const dayStatus = source.context.getService(CalendarService).dayStatusFor(groupSubject, date);
@@ -162,10 +169,12 @@ class CHSNavigator {
     }
 
     static navigateToExitProgram(source, enrolment, workLists, editing = false, pageNumber) {
+        if (refused(source, enrolment)) return;
         TypedTransition.from(source).with({enrolment, workLists, editing, pageNumber}).to(ProgramExitView);
     }
 
     static navigateToStartEncounterPage(source, enrolmentUUID, allowedEncounterTypeUuids) {
+        if (refused(source, source.context.getService(ProgramEnrolmentService).findByUUID(enrolmentUUID))) return;
         TypedTransition.from(source).with({
             enrolmentUUID: enrolmentUUID,
             allowedEncounterTypeUuids: allowedEncounterTypeUuids
@@ -177,6 +186,7 @@ class CHSNavigator {
     }
 
     static navigateToProgramEncounterView(source, programEncounter, editing = false, encounterTypeName, enrolmentUUID, message, backFn, onSaveCallback, pageNumber) {
+        if (refused(source, programEncounter)) return;
         TypedTransition.from(source).with({
             programEncounter: programEncounter,
             editing,
@@ -190,10 +200,12 @@ class CHSNavigator {
     }
 
     static navigateToChecklistItemView(source, checklistItem) {
+        if (refused(source, checklistItem)) return;
         TypedTransition.from(source).with({checklistItem: checklistItem}).to(ChecklistItemView);
     }
 
     static navigateToProgramEncounterCancelView(source, programEncounter, editing = false, pageNumber, onSaveCallback) {
+        if (refused(source, programEncounter)) return;
         TypedTransition.from(source).with({
             programEncounter: programEncounter,
             editing,
@@ -214,6 +226,8 @@ class CHSNavigator {
         const workItem = workLists.getCurrentWorkItem();
         const uuid = workItem.parameters.uuid;
         const subjectTypeName = workItem.parameters.subjectTypeName;
+        // Only an edit names a person already on the phone; a new registration has no uuid yet.
+        if (!_.isNil(uuid) && refused(source, {uuid})) return;
         const subjectType = source.context.getService(EntityService).findByKey('name', subjectTypeName, SubjectType.schema.name);
         const params = {
             subjectUUID: uuid,
@@ -251,6 +265,7 @@ class CHSNavigator {
     }
 
     static navigateToIndividualEncounterLandingView(source, individualUUID, encounter, editing = false, pageNumber, onSaveCallback) {
+        if (refused(source, _.isNil(encounter) ? {uuid: individualUUID} : encounter)) return;
         const params = {
             encounter: encounter,
             individualUUID: individualUUID,
@@ -378,6 +393,7 @@ class CHSNavigator {
     }
 
     static navigateToAddRelativeView(source, individual, onSaveCallback) {
+        if (refused(source, individual)) return;
         TypedTransition.from(source).with({
             individual: individual,
             onSaveCallback: onSaveCallback
@@ -385,6 +401,7 @@ class CHSNavigator {
     }
 
     static navigateToAddMemberView(source, individual) {
+        if (refused(source, individual)) return;
         TypedTransition.from(source).with({
             groupSubject: individual,
         }).to(AddNewMemberView, true);

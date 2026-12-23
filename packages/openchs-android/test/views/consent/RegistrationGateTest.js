@@ -95,6 +95,8 @@ const fakeView = ({allowed, st = subjectType(), required = false, resumes = null
         isConsentRequired: jest.fn(() => required),
         consentDraftForResume: jest.fn(() => resumes),
         discardDraftEvidence: jest.fn(() => Promise.resolve()),
+        // An edit asks whether the person withdrew consent (#2288); no one here is on the phone.
+        findByUUID: jest.fn(() => null),
     };
     const draftSubjectService = {findByUUID: jest.fn((uuid) => ({uuid, getConsentDraft: () => null}))};
     const identifierAssignmentService = {haveEnoughIdentifiers: jest.fn(() => true)};
