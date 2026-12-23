@@ -1,5 +1,6 @@
 /**
- * avni-client#2285: every word the consent step shows is in English, Hindi, Kannada, Gujarati, Marathi and Tamil.
+ * avni-client#2285, #2286: every word the consent step and the profile's consent show is in English, Hindi, Kannada,
+ * Gujarati, Marathi and Tamil.
  *
  * Run: npx jest --selectProjects unit --testPathPattern ConsentTranslationKeysTest
  */
@@ -21,12 +22,30 @@ export const CONSENT_STEP_KEYS = [
     "consentSigner", "consentNeedsReview", "consentFieldWorkerConfirm", "consentDate", "consentContinueToRegister",
     "consentFieldWorkerConfirmRequired", "consentDateRequired", "consentDateInFuture", "consentMinorNeedsGuardian",
     "consentChange", "consentGivenSummary", "consentSaveTitle", "consentSaveMessage",
+    // The profile (#2286).
+    "consentGiven", "consentPending", "consentWithdrawn", "consentSectionTitle", "consentCapture", "consentSaveConsent",
+    "consentSaveConsentTitle", "consentSaveConsentMessage", "consentSavedMsg", "consentVersion", "consentUnknownVersion",
+    "consentGivenBy", "consentNoticeLanguage", "consentRecordedBy", "consentEvidence", "consentSyncState", "consentSynced",
+    "consentNotSyncedYet", "consentWithdrawalDate", "consentWithdrawalRequestedBy", "consentWithdrawalMethod",
+    "consentRequestedBy_PERSON", "consentRequestedBy_PARENT_OR_GUARDIAN", "consentMethod_FIELD_WORKER",
+    "consentHistory", "consentHistoryEntry", "consentBannerOutdated", "consentBannerRegisteredBefore", "consentBannerMissing",
+    "consentBannerWithdrawn", "consentDateBeforeLatestRecord",
 ];
+
+// The values each filled-in message needs, in every language.
+const PLACEHOLDERS = {
+    consentHistoryEntry: ["kind", "date", "by"],
+    consentBannerOutdated: ["name", "date", "version"],
+    consentBannerRegisteredBefore: ["name"],
+    consentBannerMissing: ["name"],
+    consentBannerWithdrawn: ["date", "name"],
+    consentDateBeforeLatestRecord: ["date"],
+};
 
 const sourceFiles = () => {
     const root = path.join(__dirname, "../../src");
     const files = [...fs.readdirSync(path.join(root, "views/consent")).map((f) => `views/consent/${f}`),
-        "service/consent/ConsentRules.js", "views/individual/PersonRegisterView.js", "views/conclusion/SystemRecommendationView.js"];
+        "service/consent/ConsentRules.js", "views/individual/PersonRegisterView.js", "views/individual/SubjectDashboardProfileTab.js", "views/conclusion/SystemRecommendationView.js"];
     return files.map((f) => fs.readFileSync(path.join(root, f), "utf8"));
 };
 
@@ -41,6 +60,11 @@ describe("the consent step's words", () => {
 
     it("keep the version label in the folded summary in every language", () => {
         LANGUAGES.forEach((language) => expect([language, read(language).consentGivenSummary]).toEqual([language, expect.stringContaining("{{versionLabel}}")]));
+    });
+
+    it("keep every value a filled-in message needs, in every language", () => {
+        LANGUAGES.forEach((language) => Object.entries(PLACEHOLDERS).forEach(([key, names]) =>
+            names.forEach((name) => expect([language, key, read(language)[key]]).toEqual([language, key, expect.stringContaining(`{{${name}}}`)]))));
     });
 
     it("cover every consent key the screens and rules name", () => {
