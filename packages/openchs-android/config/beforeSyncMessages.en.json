@@ -131,6 +131,7 @@
   "consentSaveConsentMessage": "The consent will be saved for this person now.",
   "consentSavedMsg": "Consent saved",
   "consentSaveFailed": "The consent could not be saved, and nothing was saved. Please take the consent again.",
+  "consentChangedDuringCapture": "This person's consent changed while it was being taken, probably after a sync, so this consent was not saved. Please check the profile before taking it again.",
   "consentVersion": "Notice version",
   "consentUnknownVersion": "Unknown version",
   "consentGivenBy": "Given by",

@@ -127,3 +127,38 @@ describe("ConsentService.isSynced", () => {
         expect(build([{entityUUID: "other"}]).service.isSynced(consent("c1", "2027-02-01"))).toBe(true);
     });
 });
+
+describe("ConsentService.captureStillAllowed, checked just before a captured consent is saved", () => {
+    const withFresh = (fresh, {mayRecord = true} = {}) => {
+        const {service} = build();
+        jest.spyOn(service, "findByUUID").mockImplementation(() => fresh);
+        jest.spyOn(service, "hasEditOrRegister").mockImplementation(() => mayRecord);
+        return service;
+    };
+    const opened = person([], [withdrawal("w1", "2027-03-01")]);
+
+    it("allows the save when nothing changed during the step", () => {
+        expect(withFresh(opened).captureStillAllowed(opened, {consentDate: new Date("2027-03-02")})).toBe(true);
+    });
+
+    it("reads the person afresh, and refuses when a sync brought in a consent during the step", () => {
+        const fresh = person([consent("c9", "2027-03-02")], [withdrawal("w1", "2027-03-01")]);
+        const service = withFresh(fresh);
+        expect(service.captureStillAllowed(opened, {consentDate: new Date("2027-03-03")})).toBe(false);
+        expect(service.findByUUID).toHaveBeenCalledWith("p", "Individual");
+    });
+
+    it("refuses when a sync brought in a later record, so the date entered is now before it", () => {
+        const fresh = person([], [withdrawal("w1", "2027-03-01"), withdrawal("w2", "2027-03-10")]);
+        expect(withFresh(fresh).captureStillAllowed(opened, {consentDate: new Date("2027-03-05")})).toBe(false);
+        expect(withFresh(fresh).captureStillAllowed(opened, {consentDate: new Date("2027-03-10")})).toBe(true);
+    });
+
+    it("refuses when the user may no longer record consent for this subject type", () => {
+        expect(withFresh(opened, {mayRecord: false}).captureStillAllowed(opened, {consentDate: new Date("2027-03-02")})).toBe(false);
+    });
+
+    it("refuses when the person is no longer on the phone", () => {
+        expect(withFresh(null).captureStillAllowed(opened, {consentDate: new Date("2027-03-02")})).toBe(false);
+    });
+});

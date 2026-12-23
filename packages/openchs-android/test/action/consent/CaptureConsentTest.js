@@ -154,7 +154,7 @@ describe("a child consenting for themselves", () => {
 });
 
 const fakeConfirmView = (routes) => {
-    const consentService = {saveConsent: jest.fn(), discardUnsavedEvidence: jest.fn(() => Promise.resolve())};
+    const consentService = {saveConsent: jest.fn(), discardUnsavedEvidence: jest.fn(() => Promise.resolve()), captureStillAllowed: jest.fn(() => true)};
     const navigator = {getCurrentRoutes: () => routes, immediatelyResetRouteStack: jest.fn()};
     const view = Object.create(ConsentConfirmView.prototype);
     view.context = {getService: (k) => (k === "consentService" ? consentService : undefined), navigator: () => navigator};
@@ -229,6 +229,29 @@ describe("saving a captured consent", () => {
         view.onConfirmed({...draft, observations: answers}, {mode: "profile", individual: person});
         expect(() => answer("yes")).not.toThrow();
         expect(view.showError).toHaveBeenCalledWith("consentSaveFailed");
+        expect(consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers, []);
+        expect(navigator.immediatelyResetRouteStack).not.toHaveBeenCalled();
+        expect(TypedTransition.calls).toEqual([{resetStack: ["/consentNotice", "/consentSigner", "/consentForm", "/consentConfirm"], pushed: []}]);
+    });
+
+    it("checks again, on the answer, that a sync has not changed the person's consent or the user's rights during the step", () => {
+        const {view, consentService} = fakeConfirmView([route("/GenericDashboardView", {individualUUID: "p1"}), ...CONSENT_ROUTES]);
+        view.onConfirmed(draft, {mode: "profile", individual: person});
+        expect(consentService.captureStillAllowed).not.toHaveBeenCalled();
+        answer("yes");
+        expect(consentService.captureStillAllowed).toHaveBeenCalledWith(person, draft);
+    });
+
+    it("refuses with a sentence, saves nothing and deletes the step's files when a sync changed them during the step", () => {
+        const answers = [{concept: {uuid: "photo"}}];
+        const {view, consentService, navigator} = fakeConfirmView([route("/GenericDashboardView", {individualUUID: "p1"}), ...CONSENT_ROUTES]);
+        consentService.captureStillAllowed.mockImplementation(() => false);
+        view.showError = jest.fn();
+        view.state = {mode: "profile", consent: {observations: answers}};
+        view.onConfirmed({...draft, observations: answers}, {mode: "profile", individual: person});
+        answer("yes");
+        expect(consentService.saveConsent).not.toHaveBeenCalled();
+        expect(view.showError).toHaveBeenCalledWith("consentChangedDuringCapture");
         expect(consentService.discardUnsavedEvidence).toHaveBeenCalledWith(answers, []);
         expect(navigator.immediatelyResetRouteStack).not.toHaveBeenCalled();
         expect(TypedTransition.calls).toEqual([{resetStack: ["/consentNotice", "/consentSigner", "/consentForm", "/consentConfirm"], pushed: []}]);

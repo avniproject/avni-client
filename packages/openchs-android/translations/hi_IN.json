@@ -554,6 +554,7 @@
     "consentSaveConsentMessage": "इस व्यक्ति की सहमति अभी सेव हो जाएगी।",
     "consentSavedMsg": "सहमति सेव हो गई",
     "consentSaveFailed": "सहमति सेव नहीं हो सकी, और कुछ भी सेव नहीं हुआ। कृपया सहमति फिर से लें।",
+    "consentChangedDuringCapture": "सहमति लेते समय इस व्यक्ति की सहमति बदल गई, शायद सिंक के बाद, इसलिए यह सहमति सेव नहीं हुई। कृपया फिर से लेने से पहले प्रोफ़ाइल देखें।",
     "consentVersion": "सूचना का संस्करण",
     "consentUnknownVersion": "अज्ञात संस्करण",
     "consentGivenBy": "किसने दी",

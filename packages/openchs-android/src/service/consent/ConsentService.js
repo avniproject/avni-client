@@ -253,6 +253,17 @@ class ConsentService extends BaseService {
     canCaptureConsent(individual) {
         return this.hasEditOrRegister(individual.subjectType) && ConsentStatus.canCaptureConsent(this.statusFor(individual).status);
     }
+
+    // Asked again just before a captured consent is saved (#2286), on the person read afresh: a sync during the step
+    // may have brought in a consent, a withdrawal or a change to what this user may do, and the date entered must not
+    // be before the latest record.
+    captureStillAllowed(individual, consentDraft) {
+        const person = this.findByUUID(individual.uuid, Individual.schema.name);
+        if (_.isNil(person) || !this.canCaptureConsent(person)) return false;
+        const latest = this.latestRecordDate(person);
+        const date = _.get(consentDraft, "consentDate");
+        return _.isNil(latest) || _.isNil(date) || !moment(date).isBefore(moment(latest), "day");
+    }
 }
 
 export default ConsentService;

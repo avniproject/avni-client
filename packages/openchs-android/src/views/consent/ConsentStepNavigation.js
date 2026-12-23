@@ -131,11 +131,14 @@ function leaveCaptureUnsaved(view, messageKey) {
 }
 
 // Capture consent's last step: "Save this consent?", then the consent is saved at once and the profile reopens.
-// No saves nothing and leaves the page as it was. A save that fails writes nothing (it is one write) and leaves the step.
+// No saves nothing and leaves the page as it was. Yes first checks that a sync during the step changed nothing that
+// matters; a save that fails writes nothing (it is one write). Either way the step ends with nothing saved.
 export function confirmCapturedConsent(view, consentDraft, {individual}) {
     AvniAlert(view.I18n.t("consentSaveConsentTitle"), view.I18n.t("consentSaveConsentMessage"), () => {
+        const consentService = view.context.getService("consentService");
+        if (!consentService.captureStillAllowed(individual, consentDraft)) return leaveCaptureUnsaved(view, "consentChangedDuringCapture");
         try {
-            view.context.getService("consentService").saveConsent(individual, consentDraft);
+            consentService.saveConsent(individual, consentDraft);
         } catch (e) {
             General.logError("ConsentStepNavigation", e);
             return leaveCaptureUnsaved(view, "consentSaveFailed");
