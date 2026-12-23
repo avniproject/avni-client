@@ -69,6 +69,14 @@ export const canViewSubject = (getService, subjectType) => {
     return subjectType != null && _.includes(allowed, subjectType.uuid);
 };
 
+// A person who withdrew consent gets no edit and no new visit (#2288): the page shows the profile banner's sentence.
+// Asked only after the view check, so a user who may not see the person never sees their name or withdrawal date.
+const consentRefusal = (getService, subject) => {
+    const {dataEntryRefusal} = require("../consent/ConsentGuard");
+    const message = dataEntryRefusal(subject, getService);
+    return message == null ? null : {message};
+};
+
 const openOutcome = (getService, subject, enrolmentUUID, tab) => {
     if (!canViewSubject(getService, subject.subjectType)) return {message: MessageKeys.noPermission};
     return {navigate: view => chsNavigator().navigateToProgramEnrolmentDashboardView(view, subject.uuid, enrolmentUUID, false, null, null, tab)};
@@ -142,6 +150,8 @@ export const resolveEditRegistration = (getService, args) => {
     if (subject == null) return notOnPhone();
     const {subjectType} = subject;
     if (!canViewSubject(getService, subjectType)) return {message: MessageKeys.noPermission};
+    const withdrawn = consentRefusal(getService, subject);
+    if (withdrawn != null) return withdrawn;
     // The profile shows the registration section, and its Edit, only unless this setting is false (SubjectDashboardProfileTab.js:388).
     if (subjectType.getSetting(SubjectType.settingKeys.displayRegistrationDetails) === false) return {message: MessageKeys.notAvailable};
     const refusal = editRefusal(getService, {
@@ -169,6 +179,8 @@ const resolveEditProgramForm = (getService, args, {exitOnly, findForm, listName,
     const {subjectType} = subject;
     const {program} = enrolment;
     if (!canViewSubject(getService, subjectType)) return {message: MessageKeys.noPermission};
+    const withdrawn = consentRefusal(getService, subject);
+    if (withdrawn != null) return withdrawn;
     if (exitOnly && enrolment.isActive) return {message: MessageKeys.notAvailable};
     const refusal = editRefusal(getService, {
         criteria: editEnrolmentCriteria(subjectType, program),
@@ -243,6 +255,8 @@ export const resolveEditVisit = (getService, args) => {
     const {visit, isProgramVisit, subject, enrolment} = found;
     const {subjectType} = subject;
     if (!canViewSubject(getService, subjectType)) return {message: MessageKeys.noPermission};
+    const withdrawn = consentRefusal(getService, subject);
+    if (withdrawn != null) return withdrawn;
     const program = isProgramVisit ? enrolment.program : null;
     const {encounterType} = visit;
     // One clone, as PreviousEncounters.js:77-79 makes it. The rule and the visit screen both get this object.
@@ -294,6 +308,8 @@ export const resolveStartVisit = (getService, args) => {
     }
     const {subjectType} = subject;
     if (!canViewSubject(getService, subjectType)) return {message: MessageKeys.noPermission};
+    const withdrawn = consentRefusal(getService, subject);
+    if (withdrawn != null) return withdrawn;
     if (enrolment != null && !enrolment.isActive) return {message: MessageKeys.notAvailable};
     const program = enrolment == null ? null : enrolment.program;
     const formMappingService = getService(FormMappingService);
