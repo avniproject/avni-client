@@ -164,6 +164,21 @@ class ConsentService extends BaseService {
         }));
     }
 
+    // The photos and recordings of the consent a draft registration stored, deleted when that draft is deleted from the
+    // list or its consent is taken again (#2285). A stored consent that cannot be read is logged and left.
+    discardDraftEvidence(draftSubject, keep = []) {
+        let observations;
+        try {
+            const stored = draftSubject.getConsentDraft();
+            if (_.isNil(stored)) return Promise.resolve([]);
+            observations = ConsentDraft.fromStorable(stored, (conceptUUID) => this.findByUUID(conceptUUID, Concept.schema.name)).observations;
+        } catch (e) {
+            General.logWarn("ConsentService", `Could not read the consent of draft ${draftSubject.uuid} to delete its files: ${e.message}`);
+            return Promise.resolve([]);
+        }
+        return this.discardUnsavedEvidence(observations, keep);
+    }
+
     // The consent kept in a draft registration, or null when the consent step must ask again: no consent was taken,
     // it cannot be read, its notice is no longer on the phone, or a newer notice that needs fresh consent has arrived.
     consentDraftForResume(draftSubject) {

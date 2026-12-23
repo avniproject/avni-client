@@ -237,4 +237,29 @@ describe("ConsentService.discardUnsavedEvidence (#2285)", () => {
         await withMedia().discardUnsavedEvidence(null);
         expect(fs.unlink).not.toHaveBeenCalled();
     });
+
+    describe("of the consent a draft registration stored", () => {
+        const ConsentDraft = require("../../../src/service/consent/ConsentDraft").default;
+        const photo = mediaObservation(Concept.dataType.Image, "a.jpg");
+        const draftWith = (stored) => ({uuid: "d1", getConsentDraft: () => stored});
+        const serviceFor = () => {
+            const service = withMedia();
+            service.findByUUID = jest.fn((uuid) => (uuid === photo.concept.uuid ? photo.concept : null));
+            return service;
+        };
+
+        it("deletes its photos and recordings", async () => {
+            await serviceFor().discardDraftEvidence(draftWith(ConsentDraft.toStorable({signer: "SELF", observations: [photo]})));
+            expect(fs.unlink.mock.calls.map((c) => c[0])).toEqual([`${FileSystem.getImagesDir()}/a.jpg`]);
+        });
+
+        it("does nothing for a draft with no consent, and never throws on one that cannot be read", async () => {
+            await serviceFor().discardDraftEvidence(draftWith(null));
+            const warn = jest.spyOn(General, "logWarn").mockImplementation(() => {});
+            await serviceFor().discardDraftEvidence({uuid: "d2", getConsentDraft: () => { throw new SyntaxError("bad JSON"); }});
+            expect(fs.unlink).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalled();
+            warn.mockRestore();
+        });
+    });
 });

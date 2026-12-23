@@ -155,16 +155,18 @@ describe("Deleting a draft visit (PE-290)", () => {
 });
 
 describe("Deleting a draft registration on the Register screen (PE-290)", () => {
-    let draftSubjectService, register;
+    let draftSubjectService, consentService, storedDraft, register;
 
     const tapDelete = (uuid) => RegisterView.prototype.deleteDraftSubject.call(register, uuid);
 
     beforeEach(() => {
         watchAlerts();
-        draftSubjectService = {deleteDraftSubjectByUUID: jest.fn()};
+        storedDraft = {uuid: "s-1", getConsentDraft: () => null};
+        draftSubjectService = {deleteDraftSubjectByUUID: jest.fn(), findByUUID: jest.fn(() => storedDraft)};
+        consentService = {discardDraftEvidence: jest.fn(() => Promise.resolve())};
         register = {
             I18n,
-            context: {getService: (service) => service === DraftSubjectService ? draftSubjectService : null},
+            context: {getService: (service) => service === DraftSubjectService ? draftSubjectService : (service === "consentService" ? consentService : null)},
             setState: jest.fn()
         };
     });
@@ -190,6 +192,15 @@ describe("Deleting a draft registration on the Register screen (PE-290)", () => 
             expect(draftSubjectService.deleteDraftSubjectByUUID).toHaveBeenCalledTimes(1);
             expect(draftSubjectService.deleteDraftSubjectByUUID).toHaveBeenCalledWith("s-1");
             expect(register.setState).toHaveBeenCalledWith({refresh: expect.any(Number)});
+        });
+
+        it("deletes the photos and recordings of the draft's consent on Yes, and none on No", () => {
+            tapDelete("s-1");
+            question().no.onPress();
+            expect(consentService.discardDraftEvidence).not.toHaveBeenCalled();
+            tapDelete("s-1");
+            question().yes.onPress();
+            expect(consentService.discardDraftEvidence).toHaveBeenCalledWith(storedDraft);
         });
 
         it("keeps the draft and the list as they were on No", () => {

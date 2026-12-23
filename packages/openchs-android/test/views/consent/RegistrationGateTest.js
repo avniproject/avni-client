@@ -94,6 +94,7 @@ const fakeView = ({allowed, st = subjectType(), required = false, resumes = null
         canRegister: jest.fn(() => (allowed ? {allowed: true} : {allowed: false, reason: "needsSync"})),
         isConsentRequired: jest.fn(() => required),
         consentDraftForResume: jest.fn(() => resumes),
+        discardDraftEvidence: jest.fn(() => Promise.resolve()),
     };
     const draftSubjectService = {findByUUID: jest.fn((uuid) => ({uuid, getConsentDraft: () => null}))};
     const identifierAssignmentService = {haveEnoughIdentifiers: jest.fn(() => true)};
@@ -268,6 +269,18 @@ describe("on a subject type with consent on, every new registration opens the no
         RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
         expect(pushedNotice().registerParams).toMatchObject({isDraftEntity: true, subjectUUID: "d1", individualUUID: "d1"});
         noRegisterViewOpened();
+    });
+
+    it("a draft whose consent is taken again loses the old consent's files", () => {
+        const view = fakeView({allowed: true, required: true, resumes: null});
+        RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
+        expect(view.consentService.discardDraftEvidence).toHaveBeenCalledWith(expect.objectContaining({uuid: "d1"}));
+    });
+
+    it("a draft whose consent is resumed keeps its files", () => {
+        const view = fakeView({allowed: true, required: true, resumes: {publishedNoticeUuid: "n-1"}});
+        RegisterView.prototype.openDraft.call(view, {uuid: "d1", subjectType: subjectType()});
+        expect(view.consentService.discardDraftEvidence).not.toHaveBeenCalled();
     });
 
     it("the sync gate still comes first", () => {

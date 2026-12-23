@@ -140,7 +140,10 @@ class RegisterView extends AbstractComponent {
 
     deleteDraftSubject(uuid) {
         confirmDraftDelete(this.I18n, () => {
-            this.context.getService(DraftSubjectService).deleteDraftSubjectByUUID(uuid);
+            const draftSubjectService = this.context.getService(DraftSubjectService);
+            const draftSubject = draftSubjectService.findByUUID(uuid);
+            if (!_.isNil(draftSubject)) this.context.getService("consentService").discardDraftEvidence(draftSubject);
+            draftSubjectService.deleteDraftSubjectByUUID(uuid);
             this.setState({refresh: Date.now()});
         });
     }
@@ -154,10 +157,15 @@ class RegisterView extends AbstractComponent {
             isDraftEntity: true,
             workLists: new WorkLists(new WorkList(this.I18n.t(`${subjectType.name}`)).withRegistration(subjectType.name))
         };
-        // A draft whose consent cannot be resumed asks for consent again before the registration reopens (#2285).
+        // A draft whose consent cannot be resumed asks for consent again before the registration reopens (#2285). That
+        // stored consent is never used again, so its files go.
         if (draftNeedsConsent(this.context, subject)) {
             const route = consentStepRoute(this.context, subjectType, registerParams);
-            if (!_.isNil(route)) return openConsentStep(this, route);
+            if (!_.isNil(route)) {
+                const draftSubject = this.context.getService(DraftSubjectService).findByUUID(subject.uuid);
+                if (!_.isNil(draftSubject)) this.context.getService("consentService").discardDraftEvidence(draftSubject);
+                return openConsentStep(this, route);
+            }
         }
         TypedTransition.from(this).with(registerParams).to(subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView);
     }
