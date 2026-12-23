@@ -113,11 +113,11 @@ describe("the date lower bound", () => {
     const dateResult = (consentDate) => validateConfirmation({fieldWorkerConfirmed: true, consentDate}, {today, notBefore})
         .find((r) => r.formIdentifier === CONSENT_KEYS.consentDate);
 
-    it("refuses a day before the latest record, with the date filled in", () => {
+    it("refuses a day before the latest record, with the date filled in as numbers, so no English month shows in another language", () => {
         const result = dateResult(new Date("2026-12-19"));
         expect(result.success).toBe(false);
         expect(result.messageKey).toBe("consentDateBeforeLatestRecord");
-        expect(result.extra).toEqual({date: "20 Dec 2026"});
+        expect(result.extra).toEqual({date: "20-12-2026"});
     });
 
     it("accepts the same day, and any later day", () => {

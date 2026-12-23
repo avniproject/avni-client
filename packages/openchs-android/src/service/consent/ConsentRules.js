@@ -104,7 +104,7 @@ export function validateConfirmation(consent, {today = new Date(), notBefore = n
     if (_.isNil(consentDate)) date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateRequired");
     else if (moment(consentDate).isAfter(moment(today), "day")) date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateInFuture");
     else if (!_.isNil(notBefore) && moment(consentDate).isBefore(moment(notBefore), "day"))
-        date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateBeforeLatestRecord", {date: moment(notBefore).format("DD MMM YYYY")});
+        date = ValidationResult.failure(CONSENT_KEYS.consentDate, "consentDateBeforeLatestRecord", {date: moment(notBefore).format("DD-MM-YYYY")});
     else date = ValidationResult.successful(CONSENT_KEYS.consentDate);
     return [tick, date];
 }
