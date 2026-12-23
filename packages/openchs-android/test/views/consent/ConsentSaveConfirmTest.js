@@ -1,0 +1,121 @@
+/**
+ * avni-client#2285: saving a new person with a consent asks "Save this person and their consent?" first. Yes saves
+ * both, No returns to the summary. A save that reaches the register without a consent is refused loudly.
+ *
+ * Run: npx jest --selectProjects unit --testPathPattern ConsentSaveConfirmTest
+ */
+jest.mock("../../../src/utility/bugsnag", () => ({__esModule: true, default: {notify: jest.fn()}}));
+jest.mock("../../../src/utility/Analytics", () => ({logEvent: jest.fn(), firebaseEvents: {ABORT_FORM: "abort"}}));
+jest.mock("../../../src/utility/CHSNavigator", () => ({__esModule: true, default: {performNextWorkItemFromRecommendationsView: jest.fn()}}));
+jest.mock("../../../src/views/common/IndividualProfile", () => ({__esModule: true, default: () => null}));
+jest.mock("../../../src/views/familyfolder/FamilyProfile", () => ({__esModule: true, default: () => null}));
+jest.mock("../../../src/views/common/AppHeader", () => ({__esModule: true, default: () => null}));
+jest.mock("../../../src/views/individual/PersonRegisterView", () => ({__esModule: true, default: {path: () => "/personRegister"}}));
+jest.mock("../../../src/views/individual/PersonRegisterFormView", () => ({__esModule: true, default: {path: () => "/prf"}}));
+jest.mock("../../../src/views/subject/SubjectRegisterView", () => ({__esModule: true, default: {path: () => "/srv"}}));
+jest.mock("../../../src/views/program/ProgramEncounterView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/program/ProgramEncounterCancelView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/program/ProgramExitView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/program/NewVisitPageView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/program/ProgramEnrolmentView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/individual/IndividualEncounterView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/program/ChecklistItemView", () => ({__esModule: true, default: {}}));
+jest.mock("../../../src/views/common/Observations", () => ({__esModule: true, default: () => null}));
+jest.mock("../../../src/views/approval/ApprovalDialog", () => ({ApprovalDialog: () => null}));
+jest.mock("../../../src/views/approval/DecisionMessage", () => ({DecisionMessage: () => null}));
+
+import {Alert} from "react-native";
+import SystemRecommendationView from "../../../src/views/conclusion/SystemRecommendationView";
+import {PersonRegisterActions} from "../../../src/action/individual/PersonRegisterActions";
+import {SubjectRegisterActions} from "../../../src/action/subject/SubjectRegisterActions";
+import IndividualRegistrationState from "../../../src/state/IndividualRegistrationState";
+import SubjectRegistrationState from "../../../src/state/SubjectRegistrationState";
+import IndividualService from "../../../src/service/IndividualService";
+import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
+
+const fakeView = (props) => {
+    const view = Object.create(SystemRecommendationView.prototype);
+    view.props = {saveActionName: "IRA.SAVE", validationErrors: [], decisions: {}, checklists: [], nextScheduledVisits: [], ...props};
+    view._i18n = {t: (k) => k};
+    view.dispatchAction = jest.fn();
+    view.setState = jest.fn();
+    view.showError = jest.fn();
+    return view;
+};
+const answer = (text) => {
+    const [title, message, buttons] = Alert.alert.mock.calls[0];
+    expect([title, message]).toEqual(["consentSaveTitle", "consentSaveMessage"]);
+    buttons.find((b) => b.text === text).onPress();
+};
+
+beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
+afterEach(() => Alert.alert.mockRestore());
+
+describe("saving a person with their consent", () => {
+    it("asks first, and saves nothing before the answer", () => {
+        const view = fakeView({consentDraft: {signer: "SELF"}});
+        view.save(jest.fn());
+        expect(Alert.alert).toHaveBeenCalledTimes(1);
+        expect(view.dispatchAction).not.toHaveBeenCalled();
+    });
+
+    it("Yes saves the person and the consent once", () => {
+        const view = fakeView({consentDraft: {signer: "SELF"}});
+        const cb = jest.fn();
+        view.save(cb);
+        answer("yes");
+        expect(view.dispatchAction).toHaveBeenCalledTimes(1);
+        expect(view.dispatchAction.mock.calls[0][0]).toBe("IRA.SAVE");
+        expect(view.dispatchAction.mock.calls[0][1].cb).toBe(cb);
+    });
+
+    it("No returns to the summary", () => {
+        const view = fakeView({consentDraft: {signer: "SELF"}});
+        view.save(jest.fn());
+        answer("no");
+        expect(view.dispatchAction).not.toHaveBeenCalled();
+    });
+
+    it("Save and register another asks too", () => {
+        const view = fakeView({consentDraft: {signer: "SELF"}, workListState: {peekNextWorkItem: () => ({}), saveAndProceedButtonLabel: () => "next"}});
+        view.nextAndMore.func();
+        expect(Alert.alert).toHaveBeenCalledTimes(1);
+        expect(view.dispatchAction).not.toHaveBeenCalled();
+    });
+
+    it("with no consent, saves as today", () => {
+        const view = fakeView({});
+        view.save(jest.fn());
+        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(view.dispatchAction).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("a save that reaches the register without the consent it needs", () => {
+    const refusing = () => {
+        const services = new Map([
+            [IndividualService, {register: jest.fn(() => { throw new Error("A new person on a subject type that needs consent cannot be saved without a consent draft"); }), findByUUID: jest.fn()}],
+            [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
+        ]);
+        return {get: (k) => services.get(k)};
+    };
+    const household = {clone() { return this; }, member: null};
+
+    it("tells the person saving, and goes nowhere, for a person", () => {
+        const state = new IndividualRegistrationState();
+        Object.assign(state, {individual: {uuid: "p1"}, individualSubjectType: {clone() { return this; }}, household, groupAffiliation: {groupSubjectObservations: []}});
+        const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
+        PersonRegisterActions.onSave(state, action, refusing());
+        expect(action.error).toHaveBeenCalledWith(expect.stringMatching(/consent/));
+        expect(action.cb).not.toHaveBeenCalled();
+    });
+
+    it("tells the person saving, and goes nowhere, for a subject", () => {
+        const state = new SubjectRegistrationState();
+        Object.assign(state, {subject: {uuid: "s1"}, household, groupAffiliation: {groupSubjectObservations: []}});
+        const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
+        SubjectRegisterActions.onSave(state, action, refusing());
+        expect(action.error).toHaveBeenCalledWith(expect.stringMatching(/consent/));
+        expect(action.cb).not.toHaveBeenCalled();
+    });
+});

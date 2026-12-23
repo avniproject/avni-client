@@ -112,6 +112,9 @@ class SystemRecommendationView extends AbstractComponent {
                 this.I18n.t("voidedIndividualAlertMessage"));
         } else if (this.props.isRejectedEntity) {
             this.setState({showApprovalDialog: true});
+        } else if (!_.isNil(this.props.consentDraft)) {
+            // A new person and their consent are saved together (#2278), so the field worker confirms both (#2285).
+            AvniAlert(this.I18n.t('consentSaveTitle'), this.I18n.t('consentSaveMessage'), () => this.dispatchSaveAction(cb), this.I18n, true);
         } else {
             this.dispatchSaveAction(cb);
         }

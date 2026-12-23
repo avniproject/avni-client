@@ -161,6 +161,8 @@ export class SubjectRegisterActions {
             return newState;
         } catch (error) {
             General.logError('SubjectRegisterActions.onSave', error);
+            // A refused save (such as a new person without the consent their subject type needs) is shown, never swallowed.
+            if (_.isFunction(action.error)) action.error(error.message);
             return state.clone();
         }
     }
