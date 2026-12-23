@@ -27,6 +27,7 @@ import General from "../../utility/General";
 import moment from "moment";
 import AddressLevelService from "../../service/AddressLevelService";
 import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {saveFailureMessageKey} from "../../service/consent/RegistrationGate";
 import {SET_REGISTRATION_CONSENT_DRAFT} from "../../views/consent/ConsentPaths";
 
 export class PersonRegisterActions {
@@ -232,7 +233,7 @@ export class PersonRegisterActions {
         } catch (error) {
             General.logError('PersonRegisterActions.onSave', error);
             // A refused save (such as a new person without the consent their subject type needs) is shown, never swallowed.
-            if (_.isFunction(action.error)) action.error(error.message);
+            if (_.isFunction(action.error)) action.error(saveFailureMessageKey(error));
             return state.clone();
         }
     }

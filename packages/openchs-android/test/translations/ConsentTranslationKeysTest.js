@@ -30,6 +30,8 @@ export const CONSENT_STEP_KEYS = [
     "consentRequestedBy_PERSON", "consentRequestedBy_PARENT_OR_GUARDIAN", "consentMethod_FIELD_WORKER",
     "consentHistory", "consentHistoryEntry", "consentBannerOutdated", "consentBannerRegisteredBefore", "consentBannerMissing",
     "consentBannerWithdrawn", "consentDateBeforeLatestRecord",
+    // A save refused for want of a consent.
+    "consentNotTakenOnSave",
 ];
 
 // The values each filled-in message needs, in every language.
@@ -58,6 +60,10 @@ describe("the consent step's words", () => {
         });
     });
 
+    it("include the sentence for a registration that could not be saved, in every language", () => {
+        LANGUAGES.forEach((language) => expect([language, typeof read(language).registrationNotSaved]).toEqual([language, "string"]));
+    });
+
     it("keep the version label in the folded summary in every language", () => {
         LANGUAGES.forEach((language) => expect([language, read(language).consentGivenSummary]).toEqual([language, expect.stringContaining("{{versionLabel}}")]));
     });
@@ -77,7 +83,7 @@ describe("the consent step's words", () => {
     it("are in English before the first sync, as the English file has them, so a phone never shows a key", () => {
         const beforeSync = JSON.parse(fs.readFileSync(path.join(__dirname, "../../config/beforeSyncMessages.en.json"), "utf8"));
         const english = read("en");
-        const keys = [...CONSENT_STEP_KEYS, "consentNoticeNotSynced"];
+        const keys = [...CONSENT_STEP_KEYS, "consentNoticeNotSynced", "registrationNotSaved"];
         expect(keys.filter((key) => beforeSync[key] !== english[key])).toEqual([]);
     });
 });

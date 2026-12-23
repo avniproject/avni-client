@@ -31,6 +31,7 @@ import {DashboardReportFilter} from "../model/DashboardReportFilter";
 import CustomFilterService from "./CustomFilterService";
 import ConceptService from "./ConceptService";
 import UpdateMode from "../repository/UpdateMode";
+import {consentNotTakenError} from "./consent/RegistrationGate";
 import {INDIVIDUAL_CHILD_LISTS, keepStoredChildren} from "./StoredChildren";
 
 function uniqSubjectWithVisitName(individualsWithVisits, individualWithVisit) {
@@ -407,7 +408,7 @@ class IndividualService extends BaseService {
         const isNew = this.isNew(individual);
         const saveConsent = isNew && !_.isNil(consentDraft);
         if (isNew && _.isNil(consentDraft) && this.getService("consentService").isConsentRequired(individual.subjectType))
-            throw new Error("A new person on a subject type that needs consent cannot be saved without a consent draft");
+            throw consentNotTakenError();
         this.transactionManager.write(() => {
             if (!skipCreatingPendingStatus && isApprovalEnabled)
                 this.entityApprovalStatusService.createPendingStatus(individual, Individual.schema.name, individual.subjectType.uuid);

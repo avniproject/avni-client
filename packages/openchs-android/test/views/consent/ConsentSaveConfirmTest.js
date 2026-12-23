@@ -92,31 +92,52 @@ describe("saving a person with their consent", () => {
 });
 
 describe("a save that reaches the register without the consent it needs", () => {
-    const refusing = () => {
+    const failing = (error) => {
         const services = new Map([
-            [IndividualService, {register: jest.fn(() => { throw new Error("A new person on a subject type that needs consent cannot be saved without a consent draft"); }), findByUUID: jest.fn()}],
+            [IndividualService, {register: jest.fn(() => { throw error; }), findByUUID: jest.fn()}],
             [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
         ]);
         return {get: (k) => services.get(k)};
     };
+    const refused = () => {
+        const error = new Error("A new person on a subject type that needs consent cannot be saved without a consent draft");
+        error.messageKey = "consentNotTakenOnSave";
+        return error;
+    };
     const household = {clone() { return this; }, member: null};
-
-    it("tells the person saving, and goes nowhere, for a person", () => {
+    const personState = () => {
         const state = new IndividualRegistrationState();
         Object.assign(state, {individual: {uuid: "p1"}, individualSubjectType: {clone() { return this; }}, household, groupAffiliation: {groupSubjectObservations: []}});
-        const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
-        PersonRegisterActions.onSave(state, action, refusing());
-        expect(action.error).toHaveBeenCalledWith(expect.stringMatching(/consent/));
-        expect(action.cb).not.toHaveBeenCalled();
-    });
-
-    it("tells the person saving, and goes nowhere, for a subject", () => {
+        return state;
+    };
+    const subjectState = () => {
         const state = new SubjectRegistrationState();
         Object.assign(state, {subject: {uuid: "s1"}, household, groupAffiliation: {groupSubjectObservations: []}});
-        const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
-        SubjectRegisterActions.onSave(state, action, refusing());
-        expect(action.error).toHaveBeenCalledWith(expect.stringMatching(/consent/));
-        expect(action.cb).not.toHaveBeenCalled();
+        return state;
+    };
+    const cases = [["a person", PersonRegisterActions, personState], ["a subject", SubjectRegisterActions, subjectState]];
+
+    cases.forEach(([who, Actions, stateOf]) => {
+        it(`tells the person saving in their language, and goes nowhere, for ${who}`, () => {
+            const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
+            Actions.onSave(stateOf(), action, failing(refused()));
+            expect(action.error).toHaveBeenCalledWith("consentNotTakenOnSave");
+            expect(action.cb).not.toHaveBeenCalled();
+        });
+
+        it(`names any other failed save in a translated sentence, never the developer's text, for ${who}`, () => {
+            const action = {cb: jest.fn(), error: jest.fn(), nextScheduledVisits: []};
+            Actions.onSave(stateOf(), action, failing(new Error("SQLITE_CONSTRAINT: NOT NULL failed")));
+            expect(action.error).toHaveBeenCalledWith("registrationNotSaved");
+        });
+    });
+
+    it("the summary shows the message in the user's language", () => {
+        const view = fakeView({});
+        view._i18n = {t: (k) => `t:${k}`};
+        view.dispatchSaveAction(jest.fn());
+        view.dispatchAction.mock.calls[0][1].error("consentNotTakenOnSave");
+        expect(view.showError).toHaveBeenCalledWith("t:consentNotTakenOnSave");
     });
 });
 

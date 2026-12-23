@@ -26,6 +26,7 @@ import TaskService from "../../service/task/TaskService";
 import General from '../../utility/General';
 import AddressLevelService from '../../service/AddressLevelService';
 import {dispatchHandleNext} from "../common/DispatchHelpers";
+import {saveFailureMessageKey} from "../../service/consent/RegistrationGate";
 import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
 
 export class SubjectRegisterActions {
@@ -162,7 +163,7 @@ export class SubjectRegisterActions {
         } catch (error) {
             General.logError('SubjectRegisterActions.onSave', error);
             // A refused save (such as a new person without the consent their subject type needs) is shown, never swallowed.
-            if (_.isFunction(action.error)) action.error(error.message);
+            if (_.isFunction(action.error)) action.error(saveFailureMessageKey(error));
             return state.clone();
         }
     }

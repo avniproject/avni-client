@@ -166,6 +166,7 @@ describe("registering a person with their consent on SQLite", () => {
         switchConsentOn();
 
         expect(() => individualService.register(newPerson(), [], false, [])).toThrow(/consent/i);
+        expect(() => individualService.register(newPerson(), [], false, [])).toThrow(expect.objectContaining({messageKey: "consentNotTakenOnSave"}));
 
         expect(count("individual")).toBe(0);
         expect(count("consent")).toBe(0);

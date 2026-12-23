@@ -835,6 +835,8 @@
     "consentBannerRegisteredBefore": "{{name}} was registered before consent was switched on. Take consent at the next visit.",
     "consentBannerMissing": "No consent is recorded for {{name}}. Take consent at the next visit.",
     "consentBannerWithdrawn": "Consent withdrawn on {{date}}. New forms and edits can't be recorded for {{name}}. Information already recorded is kept until the organisation's deletion process.",
-    "consentDateBeforeLatestRecord": "The date must be on or after {{date}}, the date of the latest consent or withdrawal."
+    "consentDateBeforeLatestRecord": "The date must be on or after {{date}}, the date of the latest consent or withdrawal.",
+    "consentNotTakenOnSave": "Consent was not taken. Start the registration again.",
+    "registrationNotSaved": "The registration could not be saved. Please try again."
   }
 }

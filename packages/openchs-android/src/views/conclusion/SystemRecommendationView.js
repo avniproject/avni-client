@@ -128,7 +128,7 @@ class SystemRecommendationView extends AbstractComponent {
             nextScheduledVisits: this.props.nextScheduledVisits,
             message: this.props.message,
             cb,
-            error: (message) => this.showError(message),
+            error: (messageKey) => this.showError(this.I18n.t(messageKey)),
             ...otherParams
         });
     }
