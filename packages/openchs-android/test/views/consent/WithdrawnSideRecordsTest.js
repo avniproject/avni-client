@@ -1,8 +1,8 @@
 /**
  * avni-client#2288: the routes that save a person's data without a form of their own. Location, comments, the
- * eligibility check, manual eligibility, deleting a relative, marking attendance for a group and a task's status are
+ * eligibility check, manual eligibility, deleting a relative, marking attendance for a group and a task's form are
  * refused for a person who withdrew consent, and work as today for anyone else. A group's eligibility check skips
- * its withdrawn members.
+ * its withdrawn members. A task's status can still be changed.
  *
  * Run: npx jest --selectProjects unit --testPathPattern WithdrawnSideRecordsTest
  */
@@ -234,19 +234,34 @@ describe("marking attendance for a group", () => {
 
 describe("changing a task's status", () => {
     const picker = (status, subject = person) => screen(TaskStatusPicker, {[person.uuid]: status}, {task: {uuid: "t1", subject, taskStatus: {uuid: "s0"}}});
+    const statusChange = (view) => view.dispatchAction.mock.calls.find(([name]) => /STATUS_CHANGE$/.test(name));
 
-    it("is refused for a task about a withdrawn person, and the picker closes", () => {
+    it("changes as today for a task about a withdrawn person, so it can be closed or cancelled", () => {
         const view = picker(WITHDRAWN);
         view.onStatusSelect("s1");
-        toastShown();
-        const dispatched = view.dispatchAction.mock.calls.map(([name]) => name);
-        expect(dispatched.some((name) => /STATUS_CHANGE$/.test(name))).toBe(false);
-        expect(dispatched.some((name) => /HIDE_TASK_STATUS_CHANGE_MODAL/.test(name))).toBe(true);
+        expect(statusChange(view)).toBeDefined();
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
     });
 
     it("changes as today for a task with no person", () => {
         const view = picker(WITHDRAWN, null);
         view.onStatusSelect("s1");
-        expect(view.dispatchAction.mock.calls.map(([name]) => name).some((name) => /STATUS_CHANGE$/.test(name))).toBe(true);
+        expect(statusChange(view)).toBeDefined();
+    });
+
+    it("refuses opening the task form for a withdrawn person, and opens nothing", () => {
+        const view = picker(WITHDRAWN);
+        view.onStatusSelect("s1");
+        statusChange(view)[1].moveToDetailsPage("t1", "s1");
+        toastShown();
+        expect(TypedTransition.transitions).toEqual([]);
+    });
+
+    it("opens the task form as today for a person whose consent is given", () => {
+        const view = picker(GIVEN);
+        view.onStatusSelect("s1");
+        statusChange(view)[1].moveToDetailsPage("t1", "s1");
+        expect(TypedTransition.transitions.length).toBe(1);
+        expect(ToastAndroid.show).not.toHaveBeenCalled();
     });
 });

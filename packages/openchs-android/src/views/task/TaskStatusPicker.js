@@ -38,15 +38,15 @@ class TaskStatusPicker extends AbstractComponent {
     }
 
     onStatusSelect(value) {
-        // A task about a person who withdrew consent records nothing new (#2288); the picker closes unchanged.
-        if (refuseIfWithdrawn(this.props.task.subject, (name) => this.context.getService(name))) {
-            this.dispatchAction(TaskListActions.ON_HIDE_TASK_STATUS_CHANGE_MODAL, {task: this.props.task});
-            return;
-        }
-        const moveToDetailsPage = (taskUUID, statusUUID) => TypedTransition.from(this).with({
-            taskUUID,
-            statusUUID
-        }).bookmark().to(TaskFormView, true);
+        // A task about a person who withdrew consent can still be closed, cancelled or rescheduled. Its form
+        // records answers about the person, so it does not open for them (#2288), and the status stays as it was.
+        const moveToDetailsPage = (taskUUID, statusUUID) => {
+            if (refuseIfWithdrawn(this.props.task.subject, (name) => this.context.getService(name))) return;
+            TypedTransition.from(this).with({
+                taskUUID,
+                statusUUID
+            }).bookmark().to(TaskFormView, true);
+        };
         this.dispatchAction(Actions.ON_STATUS_CHANGE,
             {statusUUID: value, task: this.props.task, moveToDetailsPage});
         this.dispatchAction(TaskListActions.ON_REFRESH);
