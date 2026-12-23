@@ -503,6 +503,7 @@
     "registrationNotSaved": "नोंदणी सेव्ह होऊ शकली नाही. कृपया पुन्हा प्रयत्न करा.",
     "consentChangeExitTitle": "संमती बदलणे थांबवायचे?",
     "consentChangeExitMessage": "नोंदणी आणि तिची आधीची संमती तशीच राहील.",
-    "consentExitButton": "डेटा नोंदणी थांबवा"
+    "consentExitButton": "डेटा नोंदणी थांबवा",
+    "consentNoticeNotSynced": "या नोंदणीसाठी संमती सूचना लागते, जी अजून या फोनवर नाही. कृपया होम स्क्रीनवर जाऊन समक्रमण दाबा."
   }
 }

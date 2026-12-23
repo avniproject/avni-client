@@ -579,6 +579,7 @@
     "registrationNotSaved": "पंजीकरण सेव नहीं हो सका। कृपया फिर से कोशिश करें।",
     "consentChangeExitTitle": "सहमति बदलना बंद करें?",
     "consentChangeExitMessage": "पंजीकरण और उसकी पहले वाली सहमति बनी रहेगी।",
-    "consentExitButton": "डेटा दर्ज करना बंद करें"
+    "consentExitButton": "डेटा दर्ज करना बंद करें",
+    "consentNoticeNotSynced": "इस पंजीकरण के लिए सहमति सूचना चाहिए, जो अभी इस फ़ोन पर नहीं है। कृपया होम स्क्रीन पर जाकर सिंक दबाएँ।"
   }
 }

@@ -506,6 +506,7 @@
     "registrationNotSaved": "નોંધણી સેવ થઈ શકી નથી. કૃપા કરીને ફરી પ્રયાસ કરો.",
     "consentChangeExitTitle": "સંમતિ બદલવાનું બંધ કરવું છે?",
     "consentChangeExitMessage": "નોંધણી અને તેની અગાઉની સંમતિ જળવાઈ રહેશે.",
-    "consentExitButton": "ડેટા દાખલ કરવાનું બંધ કરો"
+    "consentExitButton": "ડેટા દાખલ કરવાનું બંધ કરો",
+    "consentNoticeNotSynced": "આ નોંધણી માટે સંમતિ સૂચના જોઈએ, જે હજી આ ફોન પર નથી. કૃપા કરીને હોમ સ્ક્રીન પર જઈને સમન્વય દબાવો."
   }
 }

@@ -34,6 +34,8 @@ export const CONSENT_STEP_KEYS = [
     "consentNotTakenOnSave",
     // Leaving a change of consent, and the blocked page's way out.
     "consentChangeExitTitle", "consentChangeExitMessage", "consentExitButton",
+    // The sync message before a registration on a subject type whose notice is not on the phone (#2278).
+    "consentNoticeNotSynced",
 ];
 
 // The values each filled-in message needs, in every language.
@@ -78,14 +80,14 @@ describe("the consent step's words", () => {
     it("cover every consent key the screens and rules name", () => {
         const named = new Set();
         sourceFiles().forEach((source) => (source.match(/["'`](consent[A-Z][A-Za-z0-9]*)["'`]/g) || []).forEach((m) => named.add(m.slice(1, -1))));
-        const notListed = [...named].filter((key) => !CONSENT_STEP_KEYS.includes(key) && key !== "consentService" && key !== "consentDraft" && key !== "consentNoticeNotSynced");
+        const notListed = [...named].filter((key) => !CONSENT_STEP_KEYS.includes(key) && key !== "consentService" && key !== "consentDraft");
         expect(notListed).toEqual([]);
     });
 
     it("are in English before the first sync, as the English file has them, so a phone never shows a key", () => {
         const beforeSync = JSON.parse(fs.readFileSync(path.join(__dirname, "../../config/beforeSyncMessages.en.json"), "utf8"));
         const english = read("en");
-        const keys = [...CONSENT_STEP_KEYS, "consentNoticeNotSynced", "registrationNotSaved"];
+        const keys = [...CONSENT_STEP_KEYS, "registrationNotSaved"];
         expect(keys.filter((key) => beforeSync[key] !== english[key])).toEqual([]);
     });
 });
