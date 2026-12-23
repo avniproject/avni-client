@@ -9,3 +9,6 @@ export const CONSENT_PATHS = Object.freeze({
 const screen = (path) => ({path: () => path});
 export const CONSENT_SCREENS = Object.values(CONSENT_PATHS).map(screen);
 export const consentScreen = (page) => screen(CONSENT_PATHS[page]);
+
+// The registration's action that takes a changed consent (Change consent, #2285).
+export const SET_REGISTRATION_CONSENT_DRAFT = "REGISTRATION_SET_CONSENT_DRAFT";

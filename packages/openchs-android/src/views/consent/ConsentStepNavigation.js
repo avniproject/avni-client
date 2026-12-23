@@ -4,11 +4,11 @@ import PersonRegisterView from "../individual/PersonRegisterView";
 import SubjectRegisterView from "../subject/SubjectRegisterView";
 import {AvniAlert} from "../common/AvniAlert";
 import {CONSENT_MODE} from "../../state/ConsentFormState";
-import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen} from "./ConsentPaths";
+import {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT} from "./ConsentPaths";
 
 // How the consent step (#2285) is entered, left and handed over. The screens are named by path (ConsentPaths), so the
 // navigation does not import the screens (they import it).
-export {CONSENT_PATHS, CONSENT_SCREENS, consentScreen};
+export {CONSENT_PATHS, CONSENT_SCREENS, consentScreen, SET_REGISTRATION_CONSENT_DRAFT};
 
 // The route that opens the step for a new registration, or null when the subject type does not need consent.
 // Called only after the registration gate (allowsNewRegistration) has let the registration through.
@@ -52,8 +52,6 @@ export function handOffToRegistration(view, {subjectType, registerParams, consen
     ]);
 }
 
-export const SET_REGISTRATION_CONSENT_DRAFT = "REGISTRATION_SET_CONSENT_DRAFT";
-
 // Change consent: the registration takes the new draft, files only the old draft had are deleted, and the consent
 // screens close over the registration, which kept everything entered.
 export function finishConsentChange(view, consentDraft) {
@@ -65,4 +63,9 @@ export function finishConsentChange(view, consentDraft) {
 
 export function changeConsentRoute(subjectType, individual, consentDraft) {
     return TypedTransition.createRoute(consentScreen("signer"), {mode: CONSENT_MODE.change, subjectType, individual, consentDraft}, true);
+}
+
+export function openConsentChange(view, {subjectType, individual, consentDraft}) {
+    const route = changeConsentRoute(subjectType, individual, consentDraft);
+    TypedTransition.from(view).with(route.queryParams).to(consentScreen("signer"), true);
 }

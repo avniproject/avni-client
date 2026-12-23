@@ -27,6 +27,7 @@ import General from "../../utility/General";
 import moment from "moment";
 import AddressLevelService from "../../service/AddressLevelService";
 import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {SET_REGISTRATION_CONSENT_DRAFT} from "../../views/consent/ConsentPaths";
 
 export class PersonRegisterActions {
     static getInitialState(context) {
@@ -271,6 +272,14 @@ export class PersonRegisterActions {
         return action.state;
     }
 
+    // Change consent (#2285): the consent is replaced and the age recheck redone; nothing else entered changes.
+    static onSetConsentDraft(state, action) {
+        const newState = state.clone();
+        newState.consentDraft = action.consentDraft;
+        newState.handleValidationResult(newState.validateConsentSignerAge());
+        return newState;
+    }
+
     static onAppBackground(state, action, context) {
         const individual = state.individual;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(individual)) return state;
@@ -317,6 +326,7 @@ const actions = {
     ON_TIMED_FORM: "IRA.ON_TIMED_FORM",
     ON_START_TIMER: "IRA.ON_START_TIMER",
     ON_APP_BACKGROUND: "IRA.ON_APP_BACKGROUND",
+    SET_CONSENT_DRAFT: SET_REGISTRATION_CONSENT_DRAFT,
 };
 
 export default new Map([
@@ -324,6 +334,7 @@ export default new Map([
     [actions.ON_FORM_LOAD, PersonRegisterActions.onFormLoad],
     [actions.NEXT, PersonRegisterActions.onNext],
     [actions.USE_THIS_STATE, PersonRegisterActions.onUseThisState],
+    [actions.SET_CONSENT_DRAFT, PersonRegisterActions.onSetConsentDraft],
     [actions.SUMMARY_PAGE, PersonRegisterActions.onSummaryPage],
     [actions.PREVIOUS, PersonRegisterActions.onPrevious],
     [actions.REGISTRATION_ENTER_REGISTRATION_DATE, PersonRegisterActions.enterRegistrationDate],

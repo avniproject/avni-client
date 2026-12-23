@@ -277,3 +277,15 @@ describe("on a subject type with consent on, every new registration opens the no
         expect(TypedTransition.transitions).toEqual([]);
     });
 });
+
+describe("Change consent from the registration (#2285)", () => {
+    it("opens who consents in change mode, with the consent and the person being registered", () => {
+        const individual = {uuid: "p-1", subjectType: subjectType()};
+        const consentDraft = {signer: "SELF"};
+        PersonRegisterView.prototype.onChangeConsent.call({state: {individual, consentDraft}});
+        const [t] = TypedTransition.transitions;
+        expect(t.to.path()).toBe("/consentSigner");
+        expect(t.isTyped).toBe(true);
+        expect(t.params).toEqual({mode: "change", subjectType: individual.subjectType, individual, consentDraft});
+    });
+});
