@@ -1,5 +1,5 @@
 import _ from "lodash";
-import {Individual} from "openchs-models";
+import {ConsentStatus, Individual} from "openchs-models";
 import UserInfoService from "../../service/UserInfoService";
 import {AvniAlert} from "../common/AvniAlert";
 import General from "../../utility/General";
@@ -47,7 +47,7 @@ export function confirmWithdrawal({individual, document, getService, I18n, guard
         let saved;
         try {
             const person = consentService.findByUUID(individual.uuid, Individual.schema.name);
-            if (_.isNil(person) || !consentService.canWithdraw(person)) {
+            if (_.isNil(person) || !consentService.canWithdraw(person) || consentService.statusFor(person).status === ConsentStatus.statuses.NotApplicable) {
                 release();
                 return onFailed(WITHDRAWAL_KEYS.changed);
             }
@@ -59,7 +59,12 @@ export function confirmWithdrawal({individual, document, getService, I18n, guard
             release();
             return onFailed(WITHDRAWAL_KEYS.saveFailed);
         }
-        onSaved(saved);
+        try {
+            onSaved(saved);
+        } catch (e) {
+            General.logError("WithdrawalScreen", e);
+            release();
+        }
     };
     alert(I18n.t(WITHDRAWAL_KEYS.confirmTitle), I18n.t(WITHDRAWAL_KEYS.confirmMessage, {name: individual.nameString}), onYes, I18n, true, release);
     return true;

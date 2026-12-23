@@ -242,6 +242,13 @@ describe("ConsentService.withdrawalFieldsFor (#2287)", () => {
         expect(fields.requestedBy).toBe("PERSON");
     });
 
+    it("still names the guardian's consent and signer when consent is switched off for the subject type", () => {
+        const off = subjectType({consentRequired: false});
+        const fields = fieldsFor(person(off, "2026-01-10", [signed("c1", "2027-02-01", "PARENT_OR_GUARDIAN_OF_MINOR")]));
+        expect(fields.consentUuid).toBe("c1");
+        expect(fields.requestedBy).toBe("PARENT_OR_GUARDIAN");
+    });
+
     it("is made in person to the field worker and dated now", () => {
         const now = new Date(2026, 11, 23, 10);
         const fields = fieldsFor(person(st, "2026-01-10"), now);

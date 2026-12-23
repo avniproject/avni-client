@@ -137,8 +137,10 @@ class ConsentService extends BaseService {
     // consent. A guardian's consent is withdrawn at the parent or guardian's request. A consent with no signer (paper,
     // an outside system) counts as the person's own, as does a direct withdrawal with no consent.
     withdrawalFieldsFor(individual, now = new Date()) {
-        const {status, current} = this.statusFor(individual);
-        const consent = status !== ConsentStatus.statuses.Withdrawn && !_.isNil(current) ? current : null;
+        // From the records, never from the status: a guardian's consent stays the guardian's even when consent is
+        // switched off and the status has nothing to say.
+        const latest = _.head(this.historyFor(individual));
+        const consent = !_.isNil(latest) && latest.kind === "consent" ? latest.record : null;
         const signer = _.get(consent, "signer");
         const byGuardian = !_.isNil(signer) && signer !== SIGNER.self;
         return {

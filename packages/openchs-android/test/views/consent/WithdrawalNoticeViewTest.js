@@ -34,6 +34,7 @@ const render = ({document = shown, saveThrows = false} = {}) => {
     const consentService = {
         findByUUID: jest.fn(() => person),
         canWithdraw: jest.fn(() => true),
+        statusFor: jest.fn(() => ({status: "Active"})),
         withdrawalFieldsFor: jest.fn(() => ({})),
         buildWithdrawal: jest.fn(() => ({uuid: "w1"})),
         saveWithdrawal: jest.fn((p, w) => { if (saveThrows) throw new Error("disk full"); return w; }),

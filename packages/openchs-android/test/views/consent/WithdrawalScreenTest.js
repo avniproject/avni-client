@@ -208,6 +208,35 @@ describe("confirming and saving a withdrawal", () => {
         expect(onFailed).toHaveBeenCalledWith(WITHDRAWAL_KEYS.changed);
     });
 
+    it("saves nothing when consent was switched off meanwhile, as by a sync, and says so", () => {
+        const switchedOff = person();
+        switchedOff.subjectType.settings = JSON.stringify({consentRequired: false});
+        const {getService, consentService} = setup({stored: switchedOff});
+        const {onYes, onSaved, onFailed} = ask(getService);
+        onYes();
+        expect(consentService.saveWithdrawal).not.toHaveBeenCalled();
+        expect(onSaved).not.toHaveBeenCalled();
+        expect(onFailed).toHaveBeenCalledWith(WITHDRAWAL_KEYS.changed);
+    });
+
+    it("saves nothing when the subject type settings cannot be read, and says so", () => {
+        const unreadable = person();
+        unreadable.subjectType.settings = "{broken";
+        const {getService, consentService} = setup({stored: unreadable});
+        const {onYes, onFailed} = ask(getService);
+        onYes();
+        expect(consentService.saveWithdrawal).not.toHaveBeenCalled();
+        expect(onFailed).toHaveBeenCalledWith(WITHDRAWAL_KEYS.changed);
+    });
+
+    it("frees the button when handing over the saved withdrawal throws", () => {
+        const {getService} = setup();
+        const onSaved = jest.fn(() => { throw new Error("navigation broke"); });
+        const {onYes, guard} = ask(getService, {onSaved});
+        expect(() => onYes()).not.toThrow();
+        expect(guard).toEqual({asking: false, saving: false});
+    });
+
     it("never asks for a sync and never reads the organisation's withdrawal form", () => {
         const {getService, consentService} = setup();
         withdrawalDocument(getService, person());
