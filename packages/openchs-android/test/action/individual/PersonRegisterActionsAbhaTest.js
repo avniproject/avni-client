@@ -49,7 +49,7 @@ function contextWith({abhaOn = false, hipId = null, form = abhaForm(), saved = n
         [GroupSubjectService, {populateGroups: jest.fn()}],
         [OrganisationConfigService, {getCustomRegistrationLocationsForSubjectType: () => undefined, isAbhaEnabled: jest.fn(() => abhaOn)}],
         [DraftConfigService, {shouldSaveDraft: () => false}],
-        [IndividualService, {findByUUID: () => saved && {cloneForEdit: () => saved}, register: jest.fn(), getSubjectWithTheNameAndType: () => sameName}],
+        [IndividualService, {findByUUID: () => saved && {cloneForEdit: () => saved}, register: jest.fn(), runInTransaction: (save) => save(), getSubjectWithTheNameAndType: () => sameName}],
         [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
         [AbhaService, {resendUnsentEvents: jest.fn(() => Promise.resolve([]))}],
         [SettingsService, {getSettings: () => ({})}],

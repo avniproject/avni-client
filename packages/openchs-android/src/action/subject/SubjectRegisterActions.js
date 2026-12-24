@@ -4,7 +4,7 @@ import {EDGE_MODEL_ACTION} from "../../service/EdgeModelService";
 import {RULE_SERVICE_ACTION} from "../../service/RuleService";
 import GeolocationActions from "../common/GeolocationActions";
 import EntityService from "../../service/EntityService";
-import {DraftSubject, Individual, ObservationsHolder, Point, SubjectType} from "avni-models";
+import {Individual, ObservationsHolder, Point, SubjectType} from "avni-models";
 import SubjectRegistrationState from '../../state/SubjectRegistrationState';
 import Wizard from '../../state/Wizard';
 import _ from 'lodash';
@@ -24,7 +24,8 @@ import TaskService from "../../service/task/TaskService";
 import General from '../../utility/General';
 import AddressLevelService from '../../service/AddressLevelService';
 import {dispatchHandleNext} from "../common/DispatchHelpers";
-import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {createRegistrationDraft, canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {rememberForRetry, reportRegistrationSaveFailure} from "../common/RegistrationSaveFailure";
 
 export class SubjectRegisterActions {
     static getInitialState(context) {
@@ -67,6 +68,7 @@ export class SubjectRegisterActions {
         let observationsHolder = new ObservationsHolder(subject.observations);
         context.get(IdentifierAssignmentService).populateIdentifiers(form, observationsHolder);
         context.get(GroupSubjectService).populateGroups(subject.uuid, form, groupAffiliationState);
+        if (action.isDraftEntity) GroupAffiliationActions.restoreFromDraft(subject.uuid, groupAffiliationState, context);
         let formElementStatuses = context.get(RuleEvaluationService).getFormElementsStatuses(subject, Individual.schema.name, firstGroupWithAtLeastOneVisibleElement);
         let filteredElements = firstGroupWithAtLeastOneVisibleElement.filterElements(formElementStatuses);
 
@@ -125,7 +127,7 @@ export class SubjectRegisterActions {
     static onNext(state, action, context) {
         const newState = dispatchHandleNext(state.clone(), action, context, 'SubjectRegisterActions.onNext');
         if (newState.saveDrafts && !newState.hasValidationError) {
-            const draftSubject = DraftSubject.create(newState.subject, newState.household.totalMembers);
+            const draftSubject = createRegistrationDraft(newState.subject, newState.household, newState.groupAffiliation);
             context.get(DraftSubjectService).saveDraftSubject(draftSubject);
         }
         return newState;
@@ -140,21 +142,32 @@ export class SubjectRegisterActions {
     }
 
     static onSave(state, action, context) {
+        const newState = state.clone();
+        const individualService = context.get(IndividualService);
+        const restoreForRetry = rememberForRetry(newState.subject);
         try {
-            const newState = state.clone();
-            context.get(IndividualService).register(newState.subject, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
-            const {member} = newState.household;
-            if (!_.isNil(member)) {
-                member.memberSubject = context.get(IndividualService).findByUUID(newState.subject.uuid);
-                context.get(GroupSubjectService).addMember(member, false);
-            }
-            action.cb();
-            context.get(DraftSubjectService).deleteDraftSubjectByUUID(newState.subject.uuid);
-            return newState;
+            individualService.runInTransaction(() => {
+                individualService.register(newState.subject, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
+                const {member} = newState.household;
+                if (!_.isNil(member)) {
+                    // A copy, because Add Member still shows this member if the save fails.
+                    const memberToSave = {...member, memberSubject: individualService.findByUUID(newState.subject.uuid)};
+                    context.get(GroupSubjectService).addMember(memberToSave, false);
+                }
+            });
         } catch (error) {
             General.logError('SubjectRegisterActions.onSave', error);
+            restoreForRetry();
+            reportRegistrationSaveFailure(error, context);
             return state.clone();
         }
+        try {
+            action.cb();
+            context.get(DraftSubjectService).deleteDraftSubjectByUUID(newState.subject.uuid);
+        } catch (error) {
+            General.logError('SubjectRegisterActions.onSave', error);
+        }
+        return newState;
     }
 
     static enterTotalMembers(state, action) {
@@ -207,7 +220,7 @@ export class SubjectRegisterActions {
         const subject = state.subject;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(subject)) return state;
         if (!_.isNil(context.get(IndividualService).findByUUID(subject.uuid))) return state;
-        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(subject, state.household.totalMembers));
+        context.get(DraftSubjectService).saveDraftSubject(createRegistrationDraft(subject, state.household, state.groupAffiliation));
         return state;
     }
 }

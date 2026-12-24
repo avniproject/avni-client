@@ -1,9 +1,10 @@
 import GroupSubjectService from "../../service/GroupSubjectService";
 import _ from 'lodash';
 import {ActionEligibilityResponse} from "rules-config";
-import {IndividualRelation, IndividualRelative, SubjectType, ValidationResult} from 'avni-models';
+import {Individual, IndividualRelation, IndividualRelative, SubjectType, ValidationResult} from 'avni-models';
 import EntityService from "../../service/EntityService";
 import IndividualRelationshipService from "../../service/relationship/IndividualRelationshipService";
+import IndividualRelationshipTypeService from "../../service/relationship/IndividualRelationshipTypeService";
 import IndividualRelationGenderMappingService from "../../service/relationship/IndividualRelationGenderMappingService";
 import General from '../../utility/General';
 import {IndividualRegistrationDetailsActions} from "../individual/IndividualRegistrationDetailsActions";
@@ -114,10 +115,12 @@ export class MemberAction {
         const newState = MemberAction.clone(state);
         newState.individualRelative.relation = action.value;
         newState.relativeGender = _.map(context.get(IndividualRelationGenderMappingService).getGenderForRelation(action.value), ({gender}) => gender);
-        if (!_.isEmpty(newState.member.memberSubject.uuid)) {
-            newState.individualRelative.relative = newState.member.memberSubject;
-        }
+        // Without a chosen member this may still hold the person from a registration form the user backed out of.
+        newState.individualRelative.relative = _.isEmpty(newState.member.memberSubject.uuid) ? Individual.createEmptyInstance() : newState.member.memberSubject;
         MemberAction.handleValidationResults(newState, MemberAction.validateRelative(newState, context));
+        const problem = context.get(IndividualRelationshipTypeService).findRelationProblem(newState.individualRelative);
+        if (!_.isNil(problem))
+            MemberAction.handleValidationResult(newState, ValidationResult.failure(IndividualRelative.validationKeys.RELATION, problem.messageKey, problem.params));
         return newState;
     }
 

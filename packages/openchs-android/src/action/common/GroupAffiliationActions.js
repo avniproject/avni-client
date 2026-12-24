@@ -3,6 +3,9 @@ import General from "../../utility/General";
 import EntityService from "../../service/EntityService";
 import {GroupRole, GroupSubject, Individual, ValidationResult} from 'avni-models';
 import ObservationsHolderActions from "./ObservationsHolderActions";
+import DraftSubjectService from "../../service/draft/DraftSubjectService";
+import MessageService from "../../service/MessageService";
+import {AlertMessage} from "../../views/common/AlertMessage";
 
 export default class GroupAffiliationActions {
 
@@ -18,14 +21,34 @@ export default class GroupAffiliationActions {
         }
         const existingGroupSubjectObs = _.find(newState.groupAffiliation.groupSubjectObservations,
             (obs) => !_.isNil(_.get(obs, "groupSubject.groupSubject.uuid")) && obs.concept.uuid === formElement.concept.uuid && groupSubject.uuid === obs.groupSubject.groupSubject.uuid);
-        const groupSubjectEntity = _.isNil(existingGroupSubjectObs) ? GroupAffiliationActions.createEmptyGroupSubject(groupRole, groupSubject) : existingGroupSubjectObs.groupSubject;
-        newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.updateGroupSubjectObservations(formElement.concept, groupSubjectEntity);
+        let groupSubjectEntity = null;
+        if (!_.isNil(existingGroupSubjectObs) && !existingGroupSubjectObs.groupSubject.voided) {
+            // Tapping the selected group clears it, as in other single-select questions.
+            newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.clearGroupSubjectObservation(formElement.concept);
+        } else {
+            groupSubjectEntity = _.isNil(existingGroupSubjectObs) ? GroupAffiliationActions.createEmptyGroupSubject(groupRole, groupSubject) : existingGroupSubjectObs.groupSubject;
+            newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.updateGroupSubjectObservations(formElement.concept, groupSubjectEntity);
+        }
         const formElementStatuses = ObservationsHolderActions._getFormElementStatuses(newState, context);
         const hiddenFormElementStatus = _.filter(formElementStatuses, (form) => form.visibility === false);
         newState.observationsHolder.updatePrimitiveCodedObs(newState.filteredFormElements, formElementStatuses);
         newState.removeHiddenFormValidationResults(hiddenFormElementStatus);
         newState.handleValidationResults(GroupAffiliationActions._validate(formElement, groupSubjectEntity, newState.validationResults), context);
         return newState;
+    }
+
+    static restoreFromDraft(draftSubjectUUID, groupAffiliationState, context) {
+        const {available, unavailableConcepts} = context.get(DraftSubjectService).getGroupAffiliations(draftSubjectUUID);
+        available.forEach(({concept, group, groupRole, membershipStartDate}) => {
+            const groupSubject = GroupAffiliationActions.createEmptyGroupSubject(groupRole, group);
+            groupSubject.membershipStartDate = membershipStartDate;
+            groupAffiliationState.groupSubjectObservations.push({concept, groupSubject});
+        });
+        if (!_.isEmpty(unavailableConcepts)) {
+            const I18n = context.get(MessageService).getI18n();
+            const questions = unavailableConcepts.map(({name}) => I18n.t(name)).join(', ');
+            AlertMessage(I18n.t('draftCannotAddToGroupTitle'), I18n.t('draftGroupChoiceNotFound', {questions}));
+        }
     }
 
     static createEmptyGroupSubject(groupRole, groupSubject) {

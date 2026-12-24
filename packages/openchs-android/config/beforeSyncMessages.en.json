@@ -74,5 +74,15 @@
   "unknownError": "An unknown error occurred.",
   "doingNothing": "Idle",
   "abhaRegistrationConsent": "This health worker will use your Aadhaar number or mobile number, and a one-time code sent to your phone, to find your ABHA or create one. This app does not keep your Aadhaar number. Your name, gender, date of birth, ABHA number and ABHA address will be saved with your record here, so that your health records can be linked to your ABHA. You can register without an ABHA, and you can ask for your ABHA to be removed from your record later.",
-  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support."
+  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support.",
+  "notSavedTitle": "Not saved",
+  "registrationSaveFailed": "This registration was not saved because of an error in the app. Please try again. If it fails again, share this with your support team: {{reason}}",
+  "relativeHasNoGender": "{{name}} has no gender recorded, so the relation \"{{relation}}\" cannot be saved. Add the gender for {{name}}, then try again.",
+  "relationNotSetUp": "The relation \"{{relation}}\" is not set up for {{name}} ({{gender}}). Ask your administrator to set it up, or start again and choose another relation.",
+  "relationSetUpMoreThanOnce": "The relation \"{{relation}}\" is set up more than once for {{name}} ({{gender}}), so the app cannot tell which one to use. Ask your administrator to correct it.",
+  "draftCannotAddToGroupTitle": "Cannot add to the group",
+  "draftGroupNotFound": "The group this draft was started from is no longer on this phone.",
+  "draftGroupChoiceNotFound": "The group chosen for \"{{questions}}\" in this draft is no longer on this phone. Please check the form and choose again.",
+  "draftHouseholdRelationChanged": "The head of this household, or the relation chosen for this member, has changed since the draft was saved.",
+  "draftRegisterWithoutGroup": "Register without the group"
 }

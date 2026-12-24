@@ -4,7 +4,7 @@ import ObservationsHolderActions from "../common/ObservationsHolderActions";
 import {EDGE_MODEL_ACTION} from "../../service/EdgeModelService";
 import {RULE_SERVICE_ACTION} from "../../service/RuleService";
 import EntityService from "../../service/EntityService";
-import {DraftSubject, Gender, Individual, Observation, ObservationsHolder, Point, SubjectType} from "avni-models";
+import {Gender, Individual, Observation, ObservationsHolder, Point, SubjectType} from "avni-models";
 import IndividualRegistrationState from "../../state/IndividualRegistrationState";
 import Wizard from "../../state/Wizard";
 import _ from "lodash";
@@ -24,7 +24,8 @@ import TaskService from "../../service/task/TaskService";
 import General from "../../utility/General";
 import moment from "moment";
 import AddressLevelService from "../../service/AddressLevelService";
-import {canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {createRegistrationDraft, canSaveRegistrationDraft} from "../../state/RegistrationDraft";
+import {rememberForRetry, reportRegistrationSaveFailure} from "../common/RegistrationSaveFailure";
 import UserInfoService from "../../service/UserInfoService";
 import ConceptService from "../../service/ConceptService";
 import {ABHA_CONCEPT_NAMES} from "../../views/abha/AbhaProfile";
@@ -59,6 +60,7 @@ export class PersonRegisterActions {
         context.get(IdentifierAssignmentService).populateIdentifiers(form, new ObservationsHolder(individual.observations));
         const groupAffiliationState = new GroupAffiliationState();
         context.get(GroupSubjectService).populateGroups(individual.uuid, form, groupAffiliationState);
+        if (action.isDraftEntity) GroupAffiliationActions.restoreFromDraft(individual.uuid, groupAffiliationState, context);
         const organisationConfigService = context.get(OrganisationConfigService);
         const customRegistrationLocations = organisationConfigService.getCustomRegistrationLocationsForSubjectType(subjectType.uuid);
         const saveDrafts = context.get(DraftConfigService).shouldSaveDraft(isNewEntity, action.isDraftEntity);
@@ -387,7 +389,7 @@ export class PersonRegisterActions {
         const newStatePromise = newStateForPromise.handleNextAsync(action, context);
         return newStatePromise.then(() => {
             if (newStateForPromise.saveDrafts && !newStateForPromise.hasValidationError) {
-                const draftIndividual = DraftSubject.create(newStateForPromise.individual);
+                const draftIndividual = createRegistrationDraft(newStateForPromise.individual, newStateForPromise.household, newStateForPromise.groupAffiliation);
                 context.get(DraftSubjectService).saveDraftSubject(draftIndividual);
             }
             action.onCompletion(newStateForPromise); //Used to update state in view
@@ -414,23 +416,34 @@ export class PersonRegisterActions {
     }
 
     static onSave(state, action, context) {
+        const newState = state.clone();
+        const individualService = context.get(IndividualService);
+        const restoreForRetry = rememberForRetry(newState.individual);
         try {
-            const newState = state.clone();
-            context.get(IndividualService).register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
-            const {member, headOfHousehold, individualRelative} = newState.household;
-            if (!_.isNil(member)) {
-                member.memberSubject = context.get(IndividualService).findByUUID(newState.individual.uuid);
-                const addRelative = member.groupSubject.isHousehold() && !headOfHousehold;
-                individualRelative.relative = newState.individual;
-                context.get(GroupSubjectService).addMember(member, addRelative, individualRelative);
-            }
-            action.cb();
-            context.get(DraftSubjectService).deleteDraftSubjectByUUID(newState.individual.uuid);
-            return newState;
+            individualService.runInTransaction(() => {
+                individualService.register(newState.individual, action.nextScheduledVisits, action.skipCreatingPendingStatus, newState.groupAffiliation.groupSubjectObservations);
+                const {member, headOfHousehold, individualRelative} = newState.household;
+                if (!_.isNil(member)) {
+                    // A copy, because Add Member still shows this member if the save fails.
+                    const memberToSave = {...member, memberSubject: individualService.findByUUID(newState.individual.uuid)};
+                    const addRelative = member.groupSubject.isHousehold() && !headOfHousehold;
+                    individualRelative.relative = newState.individual;
+                    context.get(GroupSubjectService).addMember(memberToSave, addRelative, individualRelative);
+                }
+            });
         } catch (error) {
             General.logError('PersonRegisterActions.onSave', error);
+            restoreForRetry();
+            reportRegistrationSaveFailure(error, context);
             return state.clone();
         }
+        try {
+            action.cb();
+            context.get(DraftSubjectService).deleteDraftSubjectByUUID(newState.individual.uuid);
+        } catch (error) {
+            General.logError('PersonRegisterActions.onSave', error);
+        }
+        return newState;
     }
 
     static getDraftIndividual(action, context) {
@@ -470,7 +483,7 @@ export class PersonRegisterActions {
         const individual = state.individual;
         if (!state.saveDrafts || _.isNil(state.wizard) || !canSaveRegistrationDraft(individual)) return state;
         if (!_.isNil(context.get(IndividualService).findByUUID(individual.uuid))) return state;
-        context.get(DraftSubjectService).saveDraftSubject(DraftSubject.create(individual));
+        context.get(DraftSubjectService).saveDraftSubject(createRegistrationDraft(individual, state.household, state.groupAffiliation));
         return state;
     }
 }

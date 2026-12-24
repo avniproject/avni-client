@@ -3,14 +3,8 @@ import Service from "../../framework/bean/Service";
 import {IndividualRelationshipType} from 'avni-models';
 import _ from 'lodash';
 import IndividualRelationGenderMappingService from "./IndividualRelationGenderMappingService";
-import General from "../../utility/General";
 import {AlertMessage} from "../../views/common/AlertMessage";
-
-function logAlertAndThrowError(applicableRelationshipTypes, title, message) {
-    General.logDebug("IndividualRelationshipTypeService", applicableRelationshipTypes);
-    AlertMessage(title, message);
-    throw Error(title);
-}
+import MessageService from "../MessageService";
 
 @Service("individualRelationshipTypeService")
 class IndividualRelationshipService extends BaseService {
@@ -28,26 +22,44 @@ class IndividualRelationshipService extends BaseService {
             (possibleRelation.uuid === relationshipType.individualAIsToBRelation.uuid && relation.uuid === relationshipType.individualBIsToARelation.uuid) || (possibleRelation.uuid === relationshipType.individualBIsToARelation.uuid && relation.uuid === relationshipType.individualAIsToBRelation.uuid));
     }
 
-    getRelationshipType(individualRelative) {
+    getApplicableRelationshipTypes({individual, relation}) {
         const relationshipTypes = this.repository.findAll()
             .filtered(`voided=false`)
-            .filtered(`individualAIsToBRelation.uuid="${individualRelative.relation.uuid}" OR individualBIsToARelation.uuid="${individualRelative.relation.uuid}"`);
-        General.logDebug("IndividualRelationshipTypeService", "Attempting to determine relationshipType based on gender");
-        const possibleRelationsWithIndividual = this.getService(IndividualRelationGenderMappingService).getRelationsForGender(individualRelative.individual.gender);
-        const applicableRelationshipTypes = relationshipTypes
-            .filter(rt => this.isRelationshipTypeApplicable(rt, possibleRelationsWithIndividual, individualRelative.relation));
-        if (applicableRelationshipTypes.length === 1) {
-            return applicableRelationshipTypes[0];
-        } else if (applicableRelationshipTypes.length < 1) {
-            logAlertAndThrowError(applicableRelationshipTypes,
-              `Unsupported Relationship Type`,
-              `If needed, create relationshipType "${individualRelative.relation.name}" for individual with gender "${individualRelative.individual.gender.name}"`);
+            .filtered(`individualAIsToBRelation.uuid="${relation.uuid}" OR individualBIsToARelation.uuid="${relation.uuid}"`);
+        const possibleRelationsWithIndividual = this.getService(IndividualRelationGenderMappingService).getRelationsForGender(individual.gender);
+        return relationshipTypes.filter(rt => this.isRelationshipTypeApplicable(rt, possibleRelationsWithIndividual, relation));
+    }
 
-        } else if (applicableRelationshipTypes.length > 1) {
-            logAlertAndThrowError(applicableRelationshipTypes,
-              `Non determinate Relationship Type`,
-              `Please delete or correct relationshipTypes "${individualRelative.relation.name}" for individual with gender "${individualRelative.individual.gender.name}"`);
-        }
+    // Why the relation cannot be recorded for this individual, or null when it can.
+    findRelationProblem(individualRelative) {
+        const {individual, relation} = individualRelative;
+        const I18n = this.getService(MessageService).getI18n();
+        const problem = (messageKey) => ({
+            messageKey,
+            params: {
+                relation: I18n.t(relation.name),
+                name: individual.nameString,
+                gender: I18n.t(_.get(individual, 'gender.name', ''))
+            }
+        });
+        if (_.isEmpty(_.get(individual, 'gender.uuid'))) return problem('relativeHasNoGender');
+        const applicableCount = this.getApplicableRelationshipTypes(individualRelative).length;
+        if (applicableCount === 0) return problem('relationNotSetUp');
+        if (applicableCount > 1) return problem('relationSetUpMoreThanOnce');
+        return null;
+    }
+
+    getRelationshipType(individualRelative) {
+        const problem = this.findRelationProblem(individualRelative);
+        if (_.isNil(problem)) return this.getApplicableRelationshipTypes(individualRelative)[0];
+
+        const I18n = this.getService(MessageService).getI18n();
+        const message = I18n.t(problem.messageKey, problem.params);
+        AlertMessage(I18n.t('notSavedTitle'), message);
+        const error = new Error(message);
+        // Callers must not show another alert over this one.
+        error.userAlerted = true;
+        throw error;
     }
 }
 
