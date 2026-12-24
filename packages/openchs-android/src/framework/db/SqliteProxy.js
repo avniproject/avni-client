@@ -88,7 +88,8 @@ class SqliteProxy {
             }
             return rows;
         } catch (e) {
-            console.error("SqliteProxy._executeQuery error:", sql, params, e);
+            // Without the values: they are people's details, and Bugsnag attaches console lines to its reports.
+            console.error("SqliteProxy._executeQuery error:", sql, e);
             throw e;
         }
     }
@@ -97,7 +98,7 @@ class SqliteProxy {
         try {
             return this.db.executeSync(sql, params);
         } catch (e) {
-            console.error("SqliteProxy._executeRaw error:", sql, params, e);
+            console.error("SqliteProxy._executeRaw error:", sql, e);
             throw e;
         }
     }
