@@ -35,7 +35,7 @@ class GroupSubjectService extends BaseService {
             membershipEndDate: groupSubject.membershipEndDate,
         };
         const groupSubjectEntity = GroupSubject.create(freshMember);
-        this.transactionManager.write(() => {
+        this.runInTransaction(() => {
             if (addRelative && individualRelative.isRelationPresent()) {
                 this.getService(IndividualRelationshipService).addOrUpdateRelative(individualRelative)
             }
@@ -110,11 +110,14 @@ class GroupSubjectService extends BaseService {
 
     addSubjectToGroup(subject) {
         return ({groupSubject}) => {
-            groupSubject.memberSubject = subject;
-            if (groupSubject.voided) {
-                groupSubject.membershipEndDate = new Date();
+            // A changed choice is copied, because the form still holds it if the save fails.
+            const isChanged = _.isNil(groupSubject.memberSubject) || groupSubject.voided;
+            const groupSubjectToSave = isChanged ? groupSubject.cloneForEdit() : groupSubject;
+            groupSubjectToSave.memberSubject = subject;
+            if (groupSubjectToSave.voided) {
+                groupSubjectToSave.membershipEndDate = new Date();
             }
-            this.saveGroupSubject(groupSubject);
+            this.saveGroupSubject(groupSubjectToSave);
         };
     }
 

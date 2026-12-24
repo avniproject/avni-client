@@ -40,6 +40,13 @@ describe("IndividualProfileHeading", () => {
         assert.match(programProfileHeadingText(person, i18n), /^Female, .+[^, ]$/);
     });
 
+    it("leaves the gender out for a person without one", () => {
+        const person = subject({isPerson: true, lowestAddressLevel: null});
+        person.gender = null;
+        assert.match(profileHeadingSuffix(person, i18n), /^[^, ].+[^, ]$/);
+        assert.match(programProfileHeadingText(person, i18n), /^[^, ].+[^, ]$/);
+    });
+
     it("keeps the village and the levels above it when they are on this phone", () => {
         const person = subject({isPerson: true, lowestAddressLevel: village()});
         assert.match(profileHeadingSuffix(person, i18n), /^Female, .+, Koraput, Kotpad$/);

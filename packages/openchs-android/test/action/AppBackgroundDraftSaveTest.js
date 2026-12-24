@@ -37,14 +37,14 @@ const handlers = [
     {name: "enrolment", handler: ProgramEnrolmentActions.onAppBackground, saver: DraftEnrolmentService, save: "saveDraft",
         state: (saveDrafts) => ({saveDrafts, wizard, usage: ProgramEnrolmentState.UsageKeys.Enrol, enrolment: {uuid: "en1"}})},
     {name: "person registration", handler: PersonRegisterActions.onAppBackground, saver: DraftSubjectService, save: "saveDraftSubject",
-        state: (saveDrafts) => ({saveDrafts, wizard, individual: filledSubject()})},
+        state: (saveDrafts) => ({saveDrafts, wizard, individual: filledSubject(), household: {}})},
     {name: "subject registration", handler: SubjectRegisterActions.onAppBackground, saver: DraftSubjectService, save: "saveDraftSubject",
         state: (saveDrafts) => ({saveDrafts, wizard, subject: filledSubject(), household: {totalMembers: 1}})},
 ];
 const alreadySaved = (name) => name === "enrolment" ? {enrolmentExists: true} : {saved: {uuid: "x", encounterDateTime: new Date()}};
 
 describe("Saving a draft when the app goes to the background", () => {
-    beforeEach(() => jest.spyOn(DraftSubject, "create").mockImplementation((subject) => ({uuid: subject.uuid})));
+    beforeEach(() => jest.spyOn(DraftSubject, "create").mockImplementation((subject) => ({uuid: subject.uuid, setGroupMembership: jest.fn(), setGroupAffiliations: jest.fn()})));
     afterEach(() => jest.restoreAllMocks());
 
     handlers.forEach(({name, handler, saver, save, state}) => {
@@ -95,7 +95,7 @@ describe("Saving a draft when the app goes to the background", () => {
     it("saves no registration while the address is still the placeholder", () => {
         const context = contextWith();
         const individual = {...filledSubject(), lowestAddressLevel: {uuid: require("avni-models").Individual.getAddressLevelDummyUUID()}};
-        PersonRegisterActions.onAppBackground({saveDrafts: true, wizard, individual}, {}, context);
+        PersonRegisterActions.onAppBackground({saveDrafts: true, wizard, individual, household: {}}, {}, context);
         expect(context.get(DraftSubjectService).saveDraftSubject).not.toHaveBeenCalled();
     });
 });

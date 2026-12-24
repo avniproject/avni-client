@@ -82,7 +82,7 @@ class AddNewMemberView extends AbstractComponent {
               this.I18n.t("voidedIndividualAlertMessage"));
         } else if (!_.isEmpty(this.state.validationResults)) {
             Alert.alert(this.I18n.t("validationResult"),
-              this.I18n.t(this.state.validationResults[0].messageKey));
+              this.I18n.t(this.state.validationResults[0].messageKey, this.state.validationResults[0].extra));
         } else {
             this.dispatchAction(Actions.ON_SAVE, {cb});
         }
@@ -125,7 +125,7 @@ class AddNewMemberView extends AbstractComponent {
                   this.I18n.t("voidedIndividualAlertMessage"));
             } else if (!_.isEmpty(this.state.validationResults)) {
                 Alert.alert(this.I18n.t("validationResult"),
-                  this.I18n.t(this.state.validationResults[0].messageKey));
+                  this.I18n.t(this.state.validationResults[0].messageKey, this.state.validationResults[0].extra));
             } else {
                 CHSNavigator.navigateToRegisterView(this, {workLists: WorklistsFactory.createForAddMemberWizardLastPage(memberSubject, this.state.member, this.state.individualRelative, this.isHeadOfHousehold(), this.state.relativeGender)});
             }
@@ -164,7 +164,8 @@ class AddNewMemberView extends AbstractComponent {
     }
 
     displayRegistrationOption() {
-        return _.isEmpty(this.state.member.memberSubject)
+        return _.isEmpty(this.state.member.memberSubject) && !_.isNil(this.state.member.membershipStartDate.value)
+            && _.isNil(AbstractDataEntryState.getValidationError(this.state, IndividualRelative.validationKeys.RELATION));
     }
 
     render() {

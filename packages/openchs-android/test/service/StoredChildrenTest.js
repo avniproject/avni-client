@@ -57,7 +57,7 @@ const harness = (ServiceClass, extra = []) => {
         [ProgramEncounterService, {saveScheduledVisits: noop}],
         ...extra,
     ]);
-    const context = {getService: (k) => services.get(k), getRepositoryFactory: () => ({getRepository: repository, transactionManager: {write: (fn) => fn()}})};
+    const context = {getService: (k) => services.get(k), getRepositoryFactory: () => ({getRepository: repository, transactionManager: {write: (fn) => fn(), runInTransaction: (fn) => fn()}})};
     const service = new ServiceClass(null, context);
     if (service.init) service.init();
     return {service, created, services};

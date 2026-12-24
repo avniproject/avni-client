@@ -12,7 +12,7 @@ export const profileHeadingSuffix = (individual, i18n) => {
 
 export const programProfileHeadingText = (individual, i18n) => {
     const parts = individual.subjectType.isPerson()
-        ? [i18n.t(individual.gender.name), individual.getAgeAndDateOfBirthDisplay(i18n)]
+        ? [individual.userProfileSubtext1(i18n), individual.getAgeAndDateOfBirthDisplay(i18n)]
         : [];
     return joinNonEmpty([...parts, fullAddressOf(individual, i18n)]);
 };

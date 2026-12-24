@@ -73,5 +73,15 @@
   "switchingBackendMessage": "Switching backend, please wait...",
   "unknownError": "An unknown error occurred.",
   "doingNothing": "Idle",
-  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support."
+  "committedDatabaseUnavailable": "Data on this phone could not be opened. Contact support.",
+  "notSavedTitle": "Not saved",
+  "registrationSaveFailed": "This registration was not saved because of an error in the app. Please try again. If it fails again, share this with your support team: {{reason}}",
+  "relativeHasNoGender": "{{name}} has no gender recorded, so the relation \"{{relation}}\" cannot be saved. Add the gender for {{name}}, then try again.",
+  "relationNotSetUp": "The relation \"{{relation}}\" is not set up for {{name}} ({{gender}}). Ask your administrator to set it up, or start again and choose another relation.",
+  "relationSetUpMoreThanOnce": "The relation \"{{relation}}\" is set up more than once for {{name}} ({{gender}}), so the app cannot tell which one to use. Ask your administrator to correct it.",
+  "draftCannotAddToGroupTitle": "Cannot add to the group",
+  "draftGroupNotFound": "The group this draft was started from is no longer on this phone.",
+  "draftGroupChoiceNotFound": "The group chosen for \"{{questions}}\" in this draft is no longer on this phone. Please check the form and choose again.",
+  "draftHouseholdRelationChanged": "The head of this household, or the relation chosen for this member, has changed since the draft was saved.",
+  "draftRegisterWithoutGroup": "Register without the group"
 }

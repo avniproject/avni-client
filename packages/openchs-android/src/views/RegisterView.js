@@ -1,6 +1,6 @@
 import AbstractComponent from "../framework/view/AbstractComponent";
 import General from "../utility/General";
-import {ScrollView, StyleSheet, Text, TouchableNativeFeedback, View} from "react-native";
+import {Alert, ScrollView, StyleSheet, Text, TouchableNativeFeedback, View} from "react-native";
 import React from "react";
 import CHSContainer from "./common/CHSContainer";
 import AppHeader from "./common/AppHeader";
@@ -8,6 +8,7 @@ import CHSContent from "./common/CHSContent";
 import EntityService from "../service/EntityService";
 import {Privilege, SubjectType, WorkList, WorkLists} from "avni-models";
 import CHSNavigator from "../utility/CHSNavigator";
+import WorklistsFactory from "../model/WorklistsFactory";
 import Colors from "./primitives/Colors";
 import _ from "lodash";
 import Distances from "./primitives/Distances";
@@ -134,13 +135,34 @@ class RegisterView extends AbstractComponent {
     }
 
     openDraft(subject) {
+        const groupMembership = this.getService(DraftSubjectService).getGroupMembership(subject.uuid);
+        if (_.isNil(groupMembership)) {
+            this.openDraftWithoutGroup(subject);
+        } else if (groupMembership.unavailableReason) {
+            Alert.alert(this.I18n.t('draftCannotAddToGroupTitle'), this.I18n.t(groupMembership.unavailableReason), [
+                {text: this.I18n.t('draftRegisterWithoutGroup'), onPress: () => this.openDraftWithoutGroup(subject)},
+                {text: this.I18n.t('cancel'), style: 'cancel'}
+            ]);
+        } else {
+            const {member, individualRelative, headOfHousehold, relativeGender} = groupMembership;
+            const workLists = WorklistsFactory.createForAddMemberStart(subject.subjectType, member, individualRelative, headOfHousehold, relativeGender);
+            this.navigateToDraft(subject, workLists, member.groupSubject.uuid);
+        }
+    }
+
+    openDraftWithoutGroup(subject) {
         const subjectType = subject.subjectType;
+        this.navigateToDraft(subject, new WorkLists(new WorkList(this.I18n.t(`${subjectType.name}`)).withRegistration(subjectType.name)));
+    }
+
+    navigateToDraft(subject, workLists, groupSubjectUUID) {
         TypedTransition.from(this).with({
             subjectUUID: subject.uuid,
             individualUUID: subject.uuid,
             isDraftEntity: true,
-            workLists: new WorkLists(new WorkList(this.I18n.t(`${subjectType.name}`)).withRegistration(subjectType.name))
-        }).to(subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView);
+            groupSubjectUUID,
+            workLists
+        }).to(subject.subjectType.isPerson() ? PersonRegisterView : SubjectRegisterView);
     }
 
     renderDraft(subject) {
