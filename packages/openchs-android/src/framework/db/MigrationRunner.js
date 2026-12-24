@@ -26,6 +26,23 @@ class MigrationRunner {
         );
     }
 
+    // A migration cut off halfway, by the app closing or a full disk, would fail on every later start because its
+    // first changes are already there. In one transaction it is either all there with its version, or not at all.
+    runWhole(migrate) {
+        this.db.executeSync("BEGIN TRANSACTION");
+        try {
+            migrate();
+            this.db.executeSync("COMMIT");
+        } catch (error) {
+            try {
+                this.db.executeSync("ROLLBACK");
+            } catch (rollbackError) {
+                General.logError("MigrationRunner", rollbackError);
+            }
+            throw error;
+        }
+    }
+
     /**
      * Run migrations from drizzle-kit generated SQL files.
      *
@@ -53,13 +70,15 @@ class MigrationRunner {
                 ? sql.split("--> statement-breakpoint").map(s => s.trim()).filter(Boolean)
                 : [sql.trim()];
 
-            for (const stmt of statements) {
-                if (stmt) {
-                    this.db.executeSync(stmt);
+            this.runWhole(() => {
+                for (const stmt of statements) {
+                    if (stmt) {
+                        this.db.executeSync(stmt);
+                    }
                 }
-            }
 
-            this.setVersion(entry.idx, entry.tag);
+                this.setVersion(entry.idx, entry.tag);
+            });
             General.logInfo("MigrationRunner", `Migration ${entry.tag} applied`);
         }
 
