@@ -52,6 +52,8 @@ class CommentCard extends AbstractComponent {
     }
 
     renderStatus(comment) {
+        // A comment can reach the phone without its thread (#2297).
+        if (_.isNil(comment.commentThread)) return null;
         const status = comment.commentThread.status;
         const statusColor = CommentThread.threadStatus.Open === status ? Colors.SubjectTypeColor : Colors.AccentColor;
         return <View style={[styles.statusContainer, {borderColor: statusColor}]}>

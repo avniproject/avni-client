@@ -50,7 +50,7 @@ class CommentView extends AbstractComponent {
     renderItem(item, onThreadPress) {
         return (
             <TouchableNativeFeedback key={item.uuid}
-                                     onPress={() => onThreadPress(item.commentThread.uuid)}
+                                     onPress={() => item.commentThread && onThreadPress(item.commentThread.uuid)}
                                      background={TouchableNativeFeedback.SelectableBackground()}>
                 <View style={styles.cardContainer}>
                     <CommentCard renderStatus={true} comment={item}/>
