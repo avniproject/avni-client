@@ -36,17 +36,19 @@ import PersonRegisterView from "../../../src/views/individual/PersonRegisterView
 import IndividualNameFormElement from "../../../src/views/form/formElement/IndividualNameFormElement";
 import DateOfBirthAndAgeFormElement from "../../../src/views/form/formElement/DateOfBirthAndAgeFormElement";
 import GenderFormElement from "../../../src/views/form/formElement/GenderFormElement";
+import WizardButtons from "../../../src/views/common/WizardButtons";
 
-const lockPassedTo = (element, type) => {
+const propsPassedTo = (element, type) => {
     const found = [];
     const walk = (node) => {
         if (!node || typeof node !== "object") return;
-        if (node.type === type) found.push(node.props.locked);
+        if (node.type === type) found.push(node.props);
         React.Children.forEach(node.props && node.props.children, walk);
     };
     walk(element);
     return found;
 };
+const lockPassedTo = (element, type) => propsPassedTo(element, type).map((props) => props.locked);
 
 // renderLoaded reads only state, props and I18n, so it runs on a bare instance without mounting the screen.
 const drawn = (abha) => {
@@ -82,5 +84,16 @@ describe("PersonRegisterView, locking what an ABHA verified", () => {
             expect(lockPassedTo(tree, DateOfBirthAndAgeFormElement)).toEqual([false]);
             expect(lockPassedTo(tree, GenderFormElement)).toEqual([false]);
         });
+    });
+});
+
+// Past the first page this screen draws nothing, so a duplicate or replace question asked then is never seen.
+describe("PersonRegisterView, Next while an ABHA is being checked", () => {
+    const next = (abha) => propsPassedTo(drawn(abha), WizardButtons)[0].next;
+
+    it("is held back until the check is over, and is there otherwise", () => {
+        expect(next({enabledForUser: true, busy: true}).visible).toBe(false);
+        [{enabledForUser: true, busy: false}, {enabledForUser: true}, {enabledForUser: false}, undefined].forEach((abha) =>
+            expect(next(abha).visible).toBe(true));
     });
 });

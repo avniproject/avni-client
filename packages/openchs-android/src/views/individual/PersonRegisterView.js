@@ -244,8 +244,9 @@ class PersonRegisterView extends AbstractComponent {
                                 this.dispatchAction(Actions.REGISTRATION_ENTER_ADDRESS_LEVEL, {value: _.head(lowestSelectedAddresses)})}
                             minLevelTypeUUIDs={this.state.minLevelTypeUUIDs}
                         />
+                        {/* No Next while an ABHA is being checked: its duplicate and replace questions are drawn on this page only. */}
                         <WizardButtons
-                            next={{func: () => PersonRegisterViewsMixin.next(this), label: this.I18n.t('next')}}/>
+                            next={{func: () => PersonRegisterViewsMixin.next(this), label: this.I18n.t('next'), visible: !_.get(this.state, 'abha.busy')}}/>
                     </ScrollView>
                 </CHSContent>
             </CHSContainer>
