@@ -85,6 +85,13 @@
       "when": 1798036963858,
       "tag": "0011_draft_subject_group_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798110644023,
+      "tag": "0012_refetch_comments_and_threads",
+      "breakpoints": true
     }
   ]
 }

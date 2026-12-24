@@ -1,0 +1,1 @@
+UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` IN ('CommentThread', 'Comment');

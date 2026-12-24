@@ -90,6 +90,13 @@ export const journal = {
       "when": 1798036963858,
       "tag": "0011_draft_subject_group_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798110644023,
+      "tag": "0012_refetch_comments_and_threads",
+      "breakpoints": true
     }
   ]
 };
@@ -106,5 +113,6 @@ export const sqlFiles = {
   "0008_program_encounter_pending_visits": "CREATE INDEX `idx_program_encounter_pending_visits` ON `program_encounter` (`voided`,`encounter_date_time`,`cancel_date_time`,`max_visit_date_time`);",
   "0009_report_card_action_detail_dashboard_uuid": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` = 'ReportCard';--> statement-breakpoint\nALTER TABLE `report_card` ADD `action_detail_dashboard_uuid` text;",
   "0010_report_card_action_detail_approval_status": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` = 'ReportCard';--> statement-breakpoint\nALTER TABLE `report_card` ADD `action_detail_approval_status` text;",
-  "0011_draft_subject_group_membership": "ALTER TABLE `draft_subject` ADD `group_subject_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `group_role_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `membership_start_date` integer;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `relation_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `head_of_household_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `group_affiliations` text;"
+  "0011_draft_subject_group_membership": "ALTER TABLE `draft_subject` ADD `group_subject_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `group_role_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `membership_start_date` integer;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `relation_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `head_of_household_uuid` text;--> statement-breakpoint\nALTER TABLE `draft_subject` ADD `group_affiliations` text;",
+  "0012_refetch_comments_and_threads": "UPDATE `entity_sync_status` SET `loaded_since` = -2208988800000 WHERE `entity_name` IN ('CommentThread', 'Comment');"
 };
