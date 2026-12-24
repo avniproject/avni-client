@@ -85,7 +85,7 @@ describe("PersonRegisterActions, ABHA", () => {
 
         it("a new patient is not linked and no option is chosen yet", () => {
             expect(load(contextWith({abhaOn: true, hipId: "hip-1"})).abha).toEqual(
-                {enabledForUser: true, formHasConcepts: true, linked: false, locked: false, lockedFields: NO_LOCKS, dobVerifiedByAbha: false, choice: null});
+                {enabledForUser: true, formHasConcepts: true, linked: false, locked: false, lockedFields: NO_LOCKS, filledByAbha: {}, dobVerifiedByAbha: false, choice: null});
         });
 
         it("a patient being edited is linked when they have either ABHA answer", () => {
@@ -98,14 +98,14 @@ describe("PersonRegisterActions, ABHA", () => {
 
         it("keeps the ABHA state through every clone", () => {
             const state = load(contextWith({abhaOn: true, hipId: "hip-1"}));
-            expect(state.clone().abha).toEqual({enabledForUser: true, formHasConcepts: true, linked: false, locked: false, lockedFields: NO_LOCKS, dobVerifiedByAbha: false, choice: null});
+            expect(state.clone().abha).toEqual({enabledForUser: true, formHasConcepts: true, linked: false, locked: false, lockedFields: NO_LOCKS, filledByAbha: {}, dobVerifiedByAbha: false, choice: null});
         });
 
         it("with ABHA off, never reads the user's settings and leaves the rest of the load as it was", () => {
             const off = contextWith({abhaOn: false, hipId: "hip-1"});
             const state = load(off);
             expect(off.get(UserInfoService).getUserSettings).not.toHaveBeenCalled();
-            expect(state.abha).toEqual({enabledForUser: false, formHasConcepts: false, linked: false, locked: false, lockedFields: NO_LOCKS, dobVerifiedByAbha: false, choice: null});
+            expect(state.abha).toEqual({enabledForUser: false, formHasConcepts: false, linked: false, locked: false, lockedFields: NO_LOCKS, filledByAbha: {}, dobVerifiedByAbha: false, choice: null});
             const {abha, ...rest} = state;
             const {abha: abhaOn, ...restOn} = load(contextWith({abhaOn: true, hipId: "hip-1"}));
             expect(Object.keys(rest).sort()).toEqual(Object.keys(restOn).sort());
@@ -417,6 +417,63 @@ describe("PersonRegisterActions, ABHA", () => {
         it("a verified ABHA replacing a verified one keeps knowing the tick is the ABHA's", () => {
             const again = fill({...FULL, dateOfBirth: null}, fill({...FULL, dateOfBirth: null}));
             expect(again.abha.dobVerifiedByAbha).toBe(true);
+        });
+    });
+
+    // Two ABHAs mixed on one patient would save, sync and share a name that is nobody's.
+    describe("what an ABHA filled leaves with it", () => {
+        const SITA = {
+            firstName: "Sita", middleName: "Kumar", lastName: "Devi", genderName: "Female", dateOfBirth: new Date(1990, 3, 23),
+            abhaNumber: "91-1234-5678-9012", abhaAddress: "sita@abdm", route: "aadhaar", action: "linked",
+        };
+        const RANI = {...SITA, firstName: "Rani", middleName: null, lastName: null, abhaNumber: "91-9999-8888-7777", abhaAddress: "rani@abdm"};
+        const personType = (allowMiddleName) => Object.assign(SubjectType.create("Person"), {uuid: "st-person", type: "Person", allowMiddleName});
+        const context = (options = {}) => contextWith({abhaOn: true, hipId: "hip-1", ...options});
+        const fill = (profile, from, ctx = context()) => onAbhaProfile(from, {profile}, ctx);
+        const removed = (state, ctx = context()) => PersonRegisterActions.onAbhaLinkRemoved(state, {}, ctx);
+        const savedSita = (type) => Object.assign(savedPerson([Observation.create(abhaNumberConcept, new PrimitiveValue(SITA.abhaNumber))]),
+            {subjectType: type, firstName: "Sita", middleName: "Kumar", lastName: "Devi", gender: GENDERS[0], dateOfBirth: SITA.dateOfBirth});
+
+        it("a second ABHA with one name leaves none of the first person's name", () => {
+            const {individual} = fill(RANI, fill(SITA, load(context())));
+            expect(individual.nameString).toBe("Rani");
+            expect(individual.name).toBe("Rani");
+        });
+
+        it("a second ABHA leaves none of the first one's name when the first was removed in between", () => {
+            expect(fill(RANI, removed(fill(SITA, load(context())))).individual.nameString).toBe("Rani");
+        });
+
+        it("a second ABHA with no date of birth, or a gender the organisation does not use, leaves both for the worker", () => {
+            const {individual, abha} = fill({...RANI, dateOfBirth: null, genderName: "Other"}, fill(SITA, load(context())));
+            expect(individual.dateOfBirth).toBeNull();
+            expect(individual.gender).toBeNull();
+            expect(abha.lockedFields).toMatchObject({dateOfBirth: false, gender: false});
+        });
+
+        it("a saved patient's verified ABHA, replaced by another, takes its name along", () => {
+            const saved = savedSita(personType(false));
+            const ctx = context({saved, type: saved.subjectType});
+            expect(fill(RANI, load(ctx, saved.uuid), ctx).individual.nameString).toBe("Rani");
+            const again = savedSita(personType(false));
+            const ctxAgain = context({saved: again, type: again.subjectType});
+            expect(fill(RANI, removed(load(ctxAgain, again.uuid), ctxAgain), ctxAgain).individual.nameString).toBe("Rani");
+        });
+
+        it("a detail the worker typed over the first ABHA's stays", () => {
+            const typed = PersonRegisterActions.enterLastName(removed(fill(SITA, load(context()))), {value: "Kumari"}, context());
+            expect(fill(RANI, typed).individual.nameString).toBe("Rani Kumari");
+        });
+
+        it("removing the ABHA takes off a middle name the form does not show, and leaves the rest to be corrected on the form", () => {
+            const hidden = context({type: personType(false)});
+            expect(removed(fill(SITA, load(hidden), hidden), hidden).individual.nameString).toBe("Sita Devi");
+            const saved = savedSita(personType(false));
+            const editing = context({saved, type: saved.subjectType});
+            expect(removed(load(editing, saved.uuid), editing).individual.nameString).toBe("Sita Devi");
+
+            const shown = context({type: personType(true)});
+            expect(removed(fill(SITA, load(shown), shown), shown).individual.nameString).toBe("Sita Kumar Devi");
         });
     });
 

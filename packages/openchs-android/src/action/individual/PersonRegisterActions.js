@@ -30,6 +30,14 @@ import ConceptService from "../../service/ConceptService";
 import {ABHA_CONCEPT_NAMES} from "../../views/abha/AbhaProfile";
 
 const NO_ABHA_LOCKS = {firstName: false, middleName: false, lastName: false, dateOfBirth: false, gender: false};
+// The details an ABHA fills in, each read as a value that can be compared.
+const ABHA_DETAILS = {
+    firstName: (individual) => individual.firstName,
+    middleName: (individual) => individual.middleName,
+    lastName: (individual) => individual.lastName,
+    dateOfBirth: (individual) => individual.dateOfBirth && individual.dateOfBirth.getTime(),
+    gender: (individual) => _.get(individual, 'gender.uuid'),
+};
 
 export class PersonRegisterActions {
     static getInitialState(context) {
@@ -83,7 +91,8 @@ export class PersonRegisterActions {
     // ABHA questions. linked: the patient has an ABHA answer. locked: the patient has an ABHA number, so Aadhaar
     // checked name, date of birth and gender. The lock follows the organisation's ABHA switch: while it is on, the
     // saved answer locks for every user, whatever their health centre; with it off nothing locks, since Remove ABHA
-    // link, which lifts the lock, is hidden then. choice: the option the worker took, null until then.
+    // link, which lifts the lock, is hidden then. choice: the option the worker took, null until then. filledByAbha: the
+    // details an ABHA gave, so that they leave with it; a saved patient's are the ABHA's when an ABHA number is saved.
     static abhaStateOnLoad(form, state, context) {
         const {individual} = state;
         const abhaOn = context.get(OrganisationConfigService).isAbhaEnabled();
@@ -92,6 +101,7 @@ export class PersonRegisterActions {
             linked: PersonRegisterActions.hasAbhaAnswer(individual),
             locked,
             lockedFields: locked ? PersonRegisterActions.lockedFieldsOf(state, context) : NO_ABHA_LOCKS,
+            filledByAbha: locked ? PersonRegisterActions.abhaDetailsOf(individual, _.keys(ABHA_DETAILS)) : {},
         };
         const enabledForUser = abhaOn && !_.isEmpty(_.get(context.get(UserInfoService).getUserSettings(), 'abhaHipId'));
         if (!enabledForUser) return {enabledForUser: false, formHasConcepts: false, ...locks, dobVerifiedByAbha: false, choice: null};
@@ -122,6 +132,26 @@ export class PersonRegisterActions {
             firstName: !_.isEmpty(individual.firstName), middleName: !_.isEmpty(individual.middleName), lastName: !_.isEmpty(individual.lastName),
             dateOfBirth: !_.isNil(individual.dateOfBirth), gender: !_.isNil(individual.gender),
         }, state, context);
+    }
+
+    static abhaDetailsOf(individual, fields) {
+        return _.omitBy(_.mapValues(_.pick(ABHA_DETAILS, fields), (read) => read(individual)), (value) => _.isNil(value) || value === '');
+    }
+
+    // Blanks those of the fields that still hold what an earlier ABHA put there. One the worker has typed over stays.
+    // Through the handlers the fields use, so a detail the form needs is asked for.
+    static clearLeftByAbha(state, fields, context) {
+        const {filledByAbha} = state.abha;
+        const left = _.filter(fields, (field) => _.has(filledByAbha, field) && ABHA_DETAILS[field](state.individual) === filledByAbha[field]);
+        return _.reduce(left, (newState, field) => {
+            switch (field) {
+                case 'firstName': return PersonRegisterActions.enterFirstName(newState, {value: ''}, context);
+                case 'middleName': return PersonRegisterActions.enterMiddleName(newState, {value: null}, context);
+                case 'lastName': return PersonRegisterActions.enterLastName(newState, {value: null}, context);
+                case 'gender': return PersonRegisterActions.enterIndividualGender(newState, {value: null});
+                default: return PersonRegisterActions.clearIndividualDOB(newState);
+            }
+        }, state);
     }
 
     // A detail that fails the form's own checks stays editable, or the worker could never get past the page: a name
@@ -178,17 +208,19 @@ export class PersonRegisterActions {
     }
 
     // The verified ABHA profile fills the first page through the handlers the fields use, so validation runs as if
-    // typed. Only what the ABHA gives is filled; a gender the organisation does not use is left for the worker.
+    // typed. Only what the ABHA gives is filled; a gender the organisation does not use is left for the worker. What an
+    // earlier ABHA filled and this one does not give is blanked, or the patient would carry two people's details.
     static onAbhaProfile(state, action, context) {
         if (!PersonRegisterActions.isForThisPatient(state, action)) return state;
         const {profile} = action;
         const tickedBefore = state.individual.dateOfBirthVerified;
-        let newState = state.clone();
+        const gender = profile.genderName && _.find(state.genders, (g) => g.name === profile.genderName);
+        const given = _.keys(_.pickBy({...profile, gender}, (value, field) => _.has(ABHA_DETAILS, field) && !!value));
+        let newState = PersonRegisterActions.clearLeftByAbha(state.clone(), _.difference(_.keys(ABHA_DETAILS), given), context);
         if (profile.firstName) newState = PersonRegisterActions.enterFirstName(newState, {value: profile.firstName}, context);
         if (profile.middleName) newState = PersonRegisterActions.enterMiddleName(newState, {value: profile.middleName}, context);
         if (profile.lastName) newState = PersonRegisterActions.enterLastName(newState, {value: profile.lastName}, context);
         if (profile.dateOfBirth) newState = PersonRegisterActions.enterIndividualDOB(newState, {value: profile.dateOfBirth});
-        const gender = profile.genderName && _.find(newState.genders, (g) => g.name === profile.genderName);
         if (gender) newState = PersonRegisterActions.enterIndividualGender(newState, {value: gender});
         // An ABHA number means Aadhaar checked the details: the date of birth is marked verified, and the details
         // the ABHA gave lock. A tick the worker gave before the ABHA is not the ABHA's, and stays on removal.
@@ -207,12 +239,16 @@ export class PersonRegisterActions {
             dateOfBirth: !!profile.dateOfBirth, gender: !!gender,
         }, newState, context);
         newState.abha = {...newState.abha, linked: PersonRegisterActions.hasAbhaAnswer(newState.individual),
-            locked: PersonRegisterActions.hasAbhaNumber(newState.individual), lockedFields, dobVerifiedByAbha, choice: action.choice || null, busy: false};
+            locked: PersonRegisterActions.hasAbhaNumber(newState.individual), lockedFields, dobVerifiedByAbha, choice: action.choice || null, busy: false,
+            filledByAbha: PersonRegisterActions.abhaDetailsOf(newState.individual, given)};
         return newState;
     }
 
+    // The details stay, unlocked, for the worker to correct. A middle name the form does not show could never be
+    // corrected, so it goes with the ABHA that gave it. What the ABHA filled is still known, for the next ABHA to replace.
     static onAbhaLinkRemoved(state, action, context) {
-        const newState = state.clone();
+        const hidden = state.individual.subjectType.allowMiddleName ? [] : ['middleName'];
+        const newState = PersonRegisterActions.clearLeftByAbha(state.clone(), hidden, context);
         PersonRegisterActions.writeAbhaAnswers(newState, {}, context);
         if (state.abha.dobVerifiedByAbha) newState.individual.dateOfBirthVerified = false;
         newState.abha = {...newState.abha, linked: PersonRegisterActions.hasAbhaAnswer(newState.individual),
@@ -289,6 +325,15 @@ export class PersonRegisterActions {
         newState.individual.setDateOfBirth(action.value);
         PersonRegisterActions.setAgeState(newState);
         newState.handleValidationResult(newState.household.validateRelativeAge(newState.individual));
+        newState.handleValidationResult(newState.individual.validateDateOfBirth());
+        return newState;
+    }
+
+    static clearIndividualDOB(state) {
+        const newState = state.clone();
+        newState.individual.dateOfBirth = null;
+        newState.individual.dateOfBirthVerified = false;
+        PersonRegisterActions.setAgeState(newState);
         newState.handleValidationResult(newState.individual.validateDateOfBirth());
         return newState;
     }
