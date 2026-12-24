@@ -28,7 +28,7 @@ const contextFor = () => {
             saveDraftSubject: jest.fn()
         }],
         [FormMappingService, {findRegistrationForm: () => ({numberOfPages: 1, nonVoidedFormElementGroups: () => [page]})}],
-        [OrganisationConfigService, {getCustomRegistrationLocationsForSubjectType: () => undefined}],
+        [OrganisationConfigService, {getCustomRegistrationLocationsForSubjectType: () => undefined, isAbhaEnabled: () => false}],
         [DraftConfigService, {isDraftEnabled: () => true, shouldSaveDraft: () => true}],
         [RuleEvaluationService, {getFormElementsStatuses: () => []}],
         [IndividualService, {findByUUID: () => null}],

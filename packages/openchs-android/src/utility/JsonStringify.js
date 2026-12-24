@@ -38,15 +38,21 @@ const removeComma = function (str) {
 // covers camelCase/snake_case/plural variants: accessToken, refresh_token, tokens, jwtToken, etc.
 // The string-value check keeps non-secret flags like showPassword (a boolean) visible.
 const sensitiveKeyPatterns = ['password', 'token'];
+// A patient's ABHA number and address (abhaNumber, abhaAddress): keys that start with "abha", so gramSabha stays readable.
+const sensitiveKeyPrefixes = ['abha'];
+// abhaPrefill's identifier can be an Aadhaar number, so every string under it is redacted; "identifier" elsewhere is not.
+const sensitiveParentKeys = ['abhaprefill'];
 
-const isSensitiveKey = function (key) {
+const isSensitiveKey = function (key, parentKey) {
     if (typeof key !== 'string') return false;
     const lower = key.toLowerCase();
-    return sensitiveKeyPatterns.some((pattern) => lower.includes(pattern));
+    return sensitiveKeyPatterns.some((pattern) => lower.includes(pattern))
+        || sensitiveKeyPrefixes.some((prefix) => lower.startsWith(prefix))
+        || (typeof parentKey === 'string' && sensitiveParentKeys.includes(parentKey.toLowerCase()));
 };
 
-const shouldRedact = function (key, value) {
-    return isSensitiveKey(key) && isString(value);
+const shouldRedact = function (key, value, parentKey) {
+    return isSensitiveKey(key, parentKey) && isString(value);
 };
 
 const duckCheckNativeRealmCollection = function (obj) {
@@ -101,7 +107,7 @@ const JSONStringifyInternal = function (obj, depth, objectMap, arrayWidth, objec
         const objKeys = Object.keys(obj);
         objKeys.forEach((eachKey) => {
             const eachValue = obj[eachKey];
-            const serialisedValue = shouldRedact(eachKey, eachValue) ? '"<redacted>"' : JSONStringifyInternal(eachValue, depth - 1, objectMap, arrayWidth, eachKey);
+            const serialisedValue = shouldRedact(eachKey, eachValue, objectKey) ? '"<redacted>"' : JSONStringifyInternal(eachValue, depth - 1, objectMap, arrayWidth, eachKey);
             objStr += `"${eachKey}":${serialisedValue},`;
         });
         if (duckCheckForError(obj)) {
