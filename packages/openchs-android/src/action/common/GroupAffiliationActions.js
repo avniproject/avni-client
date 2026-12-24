@@ -21,14 +21,8 @@ export default class GroupAffiliationActions {
         }
         const existingGroupSubjectObs = _.find(newState.groupAffiliation.groupSubjectObservations,
             (obs) => !_.isNil(_.get(obs, "groupSubject.groupSubject.uuid")) && obs.concept.uuid === formElement.concept.uuid && groupSubject.uuid === obs.groupSubject.groupSubject.uuid);
-        let groupSubjectEntity = null;
-        if (!_.isNil(existingGroupSubjectObs) && !existingGroupSubjectObs.groupSubject.voided) {
-            // Tapping the selected group clears it, as in other single-select questions.
-            newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.clearGroupSubjectObservation(formElement.concept);
-        } else {
-            groupSubjectEntity = _.isNil(existingGroupSubjectObs) ? GroupAffiliationActions.createEmptyGroupSubject(groupRole, groupSubject) : existingGroupSubjectObs.groupSubject;
-            newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.updateGroupSubjectObservations(formElement.concept, groupSubjectEntity);
-        }
+        const groupSubjectEntity = _.isNil(existingGroupSubjectObs) ? GroupAffiliationActions.createEmptyGroupSubject(groupRole, groupSubject) : existingGroupSubjectObs.groupSubject;
+        newState.groupAffiliation.groupSubjectObservations = newState.groupAffiliation.updateGroupSubjectObservations(formElement.concept, groupSubjectEntity);
         const formElementStatuses = ObservationsHolderActions._getFormElementStatuses(newState, context);
         const hiddenFormElementStatus = _.filter(formElementStatuses, (form) => form.visibility === false);
         newState.observationsHolder.updatePrimitiveCodedObs(newState.filteredFormElements, formElementStatuses);

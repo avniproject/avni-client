@@ -197,41 +197,18 @@ describe("Saving a person registered from Add Member, with the real services", (
             expect(memberships()).toEqual([["house", "son", false, false]]);
         });
 
-        it("is not saved when it is tapped again before the first save", () => {
-            choose("house");
-            choose("house");
-            saveForm();
-            expect(memberships()).toEqual([]);
-            expect(saved()).toEqual({person: 1, memberships: 0, relations: 0, queued: 1});
-        });
-
-        it("ends the saved membership when it is tapped again", () => {
-            editSavedMember();
-            choose("house");
-            saveForm();
-            expect(memberships()).toEqual([["house", "son", true, true]]);
-        });
-
-        it("keeps the saved membership when it is cleared and then chosen again", () => {
-            editSavedMember();
+        it("stays chosen when it is tapped again before the first save", () => {
             choose("house");
             choose("house");
             saveForm();
             expect(memberships()).toEqual([["house", "son", false, false]]);
         });
 
-        it("must be chosen again after clearing when the question is mandatory", () => {
-            const isAnswered = () => groupAffiliation.validate([{uuid: "fe", mandatory: true, concept: {...concept, datatype: "GroupAffiliation"}}])[0].success;
-            choose("house");
-            expect(isAnswered()).toBe(true);
-            choose("house");
-            expect(isAnswered()).toBe(false);
-
+        it("keeps the saved membership when it is tapped again", () => {
             editSavedMember();
             choose("house");
-            expect(isAnswered()).toBe(false);
-            choose("house-2");
-            expect(isAnswered()).toBe(true);
+            saveForm();
+            expect(memberships()).toEqual([["house", "son", false, false]]);
         });
     });
 });

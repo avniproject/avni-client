@@ -15,12 +15,6 @@ class GroupAffiliationState {
         return newState.groupSubjectObservations;
     }
 
-    clearGroupSubjectObservation(concept) {
-        const newState = this.cloneForEdit();
-        this.removeOrVoidOlderMemberForConcept(concept, newState, {groupSubject: null});
-        return newState.groupSubjectObservations;
-    }
-
     removeOrVoidOlderMemberForConcept(concept, newState, {groupSubject}) {
         const updatedObs = [];
         _.forEach(newState.groupSubjectObservations, obs => {
@@ -28,7 +22,7 @@ class GroupAffiliationState {
                 updatedObs.push(obs);
             } else if (obs.groupSubject.memberSubject) {
                 const newGroupSubject = obs.groupSubject.cloneForEdit();
-                newGroupSubject.voided = _.get(groupSubject, 'uuid') !== obs.groupSubject.groupSubject.uuid;
+                newGroupSubject.voided = groupSubject.uuid !== obs.groupSubject.groupSubject.uuid;
                 obs.groupSubject = newGroupSubject;
                 updatedObs.push(obs);
             }
@@ -40,7 +34,7 @@ class GroupAffiliationState {
         const validationResults = [];
         const GAFormElements = formElements.filter(fe => fe.concept.datatype === Concept.dataType.GroupAffiliation);
         _.forEach(GAFormElements, fe => {
-            const obs = _.find(this.groupSubjectObservations, ({concept, groupSubject}) => concept.uuid === fe.concept.uuid && !groupSubject.voided);
+            const obs = _.find(this.groupSubjectObservations, ({concept}) => concept.uuid === fe.concept.uuid);
             if (fe.mandatory && _.isEmpty(obs)) {
                 validationResults.push(new ValidationResult(false, fe.uuid, "emptyValidationMessage"));
             } else {
