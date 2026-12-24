@@ -4,7 +4,7 @@ jest.mock("../../../src/framework/db/RealmFactory", () => ({__esModule: true, de
 jest.mock("../../../src/views/common/AlertMessage", () => ({AlertMessage: jest.fn()}));
 
 import _ from "lodash";
-import {EntityMappingConfig, GroupRole, Individual, IndividualRelative} from "openchs-models";
+import {ApprovalStatus, EntityMappingConfig, GroupRole, Individual, IndividualRelative} from "openchs-models";
 import GroupAffiliationState from "../../../src/state/GroupAffiliationState";
 import GroupAffiliationActions from "../../../src/action/common/GroupAffiliationActions";
 import ObservationsHolderActions from "../../../src/action/common/ObservationsHolderActions";
@@ -22,6 +22,8 @@ import MediaQueueService from "../../../src/service/MediaQueueService";
 import IdentifierAssignmentService from "../../../src/service/IdentifierAssignmentService";
 import MessageService from "../../../src/service/MessageService";
 import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
+import EntityApprovalStatusService from "../../../src/service/EntityApprovalStatusService";
+import {createRegistrationDraft} from "../../../src/state/RegistrationDraft";
 import IndividualRelationshipService from "../../../src/service/relationship/IndividualRelationshipService";
 import IndividualRelationshipTypeService from "../../../src/service/relationship/IndividualRelationshipTypeService";
 import IndividualRelationGenderMappingService from "../../../src/service/relationship/IndividualRelationGenderMappingService";
@@ -30,7 +32,7 @@ import {AlertMessage} from "../../../src/views/common/AlertMessage";
 const date = new Date(2026, 11, 1);
 
 describe("Saving a person registered from Add Member, with the real services", () => {
-    let rawDb, proxy, context;
+    let rawDb, proxy, context, beanStore, services;
 
     const create = (schema, data) => proxy.write(() => proxy.create(schema, data, true, {skipHydration: true}));
     const read = (schema, uuid) => proxy.objects(schema).filtered("uuid = $0", uuid)[0];
@@ -54,7 +56,7 @@ describe("Saving a person registered from Add Member, with the real services", (
 
         const repositoryFactory = new RepositoryFactory(proxy);
         const noop = () => {};
-        const services = new Map([
+        services = new Map([
             ["userInfoService", {getUserInfo: () => ({})}],
             [FormMappingService, {findRegistrationForm: noop, isApprovalEnabledForRegistrationForm: () => false}],
             [MediaQueueService, {addMediaToQueue: noop}],
@@ -62,7 +64,7 @@ describe("Saving a person registered from Add Member, with the real services", (
             [MessageService, {getI18n: () => ({t: (key) => key})}],
             [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
         ]);
-        const beanStore = {getRepositoryFactory: () => repositoryFactory, getService: (k) => services.get(k)};
+        beanStore = {getRepositoryFactory: () => repositoryFactory, getService: (k) => services.get(k)};
         [EntityService, IndividualService, GroupSubjectService, IndividualRelationshipService, IndividualRelationshipTypeService, IndividualRelationGenderMappingService]
             .forEach((ServiceClass) => services.set(ServiceClass, new ServiceClass(proxy, beanStore)));
         services.get(IndividualService).encounterService = {saveScheduledVisits: noop};
@@ -135,6 +137,50 @@ describe("Saving a person registered from Add Member, with the real services", (
             expect(saved()).toEqual(nothing);
             expect(member.memberSubject).toEqual({});
         }));
+
+    it("a retry after a failed save leaves one person, one membership and one pending approval", () => {
+        create("ApprovalStatus", {uuid: "pending", status: ApprovalStatus.statuses.Pending, voided: false});
+        const approvals = new EntityApprovalStatusService(proxy, beanStore);
+        context.get(IndividualService).entityApprovalStatusService = approvals;
+        context.get(FormMappingService).isApprovalEnabledForRegistrationForm = () => true;
+        const {encounterService} = context.get(IndividualService);
+        const {saveScheduledVisits} = encounterService;
+
+        const subject = Individual.createEmptySubjectInstance();
+        Object.assign(subject, {uuid: "son", firstName: "Son", name: "Son", subjectType: read("SubjectType", "st-person"), registrationDate: date, lowestAddressLevel: read("AddressLevel", "address")});
+        const member = {uuid: "membership", groupSubject: read("Individual", "house"), memberSubject: {}, groupRole: read("GroupRole", "member-role"),
+            membershipStartDate: {value: date}, membershipEndDate: {}};
+        const state = {clone() { return this; }, subject, household: {member}, groupAffiliation: {}};
+        const press = () => SubjectRegisterActions.onSave(state, {cb: jest.fn(), nextScheduledVisits: []}, context);
+        const stored = () => ({...saved(), approvals: count("EntityApprovalStatus")});
+
+        encounterService.saveScheduledVisits = () => { throw new Error("disk full"); };
+        press();
+        press();
+        expect(stored()).toEqual({...nothing, approvals: 0});
+
+        encounterService.saveScheduledVisits = saveScheduledVisits;
+        press();
+        expect(stored()).toEqual({person: 1, memberships: 1, relations: 0, queued: 3, approvals: 1});
+        expect(read("Individual", "son").latestEntityApprovalStatus.approvalStatus.status).toBe(ApprovalStatus.statuses.Pending);
+    });
+
+    it("a registration left as a draft and finished later is linked to its group", () => {
+        const drafts = new DraftSubjectService(proxy, beanStore);
+        services.set(DraftSubjectService, drafts);
+        const typed = {uuid: "son", firstName: "Son", subjectType: read("SubjectType", "st-person"), registrationDate: date, observations: [], lowestAddressLevel: read("AddressLevel", "address")};
+        const chosen = {groupSubject: read("Individual", "house"), groupRole: read("GroupRole", "member-role"), membershipStartDate: {value: date}};
+        drafts.saveDraftSubject(createRegistrationDraft(typed, {totalMembers: "", member: chosen}));
+        expect(saved()).toEqual(nothing);
+
+        const {member} = drafts.getGroupMembership("son");
+        const subject = drafts.findByUUID("son").constructIndividual();
+        SubjectRegisterActions.onSave({clone() { return this; }, subject, household: {member}, groupAffiliation: {}}, {cb: jest.fn(), nextScheduledVisits: []}, context);
+
+        expect(proxy.objects("GroupSubject").map((m) => [m.groupSubject.uuid, m.memberSubject.uuid, m.groupRole.uuid])).toEqual([["house", "son", "member-role"]]);
+        expect(saved()).toEqual({person: 1, memberships: 1, relations: 0, queued: 2});
+        expect(count("DraftSubject")).toBe(0);
+    });
 
     describe("a group chosen in the form", () => {
         const concept = {uuid: "related-house"};

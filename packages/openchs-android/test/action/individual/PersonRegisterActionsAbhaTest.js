@@ -1,3 +1,4 @@
+import _ from "lodash";
 import {InteractionManager} from "react-native";
 import {Concept, Format, Gender, Individual, Observation, PrimitiveValue, SubjectType, WorkItem, WorkList, WorkLists} from "avni-models";
 import {PersonRegisterActions} from "../../../src/action/individual/PersonRegisterActions";
@@ -11,6 +12,7 @@ import DraftConfigService from "../../../src/service/DraftConfigService";
 import IndividualService from "../../../src/service/IndividualService";
 import UserInfoService from "../../../src/service/UserInfoService";
 import ConceptService from "../../../src/service/ConceptService";
+import MessageService from "../../../src/service/MessageService";
 import AbhaService from "../../../src/service/AbhaService";
 import DraftSubjectService from "../../../src/service/draft/DraftSubjectService";
 import SettingsService from "../../../src/service/SettingsService";
@@ -41,6 +43,8 @@ function savedPerson(observations = []) {
 
 const workLists = () => new WorkLists(new WorkList("Registration", [new WorkItem("w-1", WorkItem.type.REGISTRATION, {subjectTypeName: "Person"})]));
 
+jest.mock("../../../src/views/common/AlertMessage", () => ({AlertMessage: jest.fn()}));
+
 function contextWith({abhaOn = false, hipId = null, form = abhaForm(), saved = null, type = subjectType, sameName = []} = {}) {
     const services = new Map([
         [EntityService, {findByKey: () => type, getAll: () => []}],
@@ -52,6 +56,7 @@ function contextWith({abhaOn = false, hipId = null, form = abhaForm(), saved = n
         [IndividualService, {findByUUID: () => saved && {cloneForEdit: () => saved}, register: jest.fn(), runInTransaction: (save) => save(), getSubjectWithTheNameAndType: () => sameName}],
         [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
         [AbhaService, {resendUnsentEvents: jest.fn(() => Promise.resolve([]))}],
+        [MessageService, {getI18n: () => ({t: (key) => key})}],
         [SettingsService, {getSettings: () => ({})}],
         [UserInfoService, {getUserSettings: jest.fn(() => (hipId ? {abhaHipId: hipId, locale: "en"} : {locale: "en"}))}],
         [ConceptService, {getConceptByName: (name) => [abhaNumberConcept, abhaAddressConcept].find((c) => c.name === name)}],
@@ -501,6 +506,26 @@ describe("PersonRegisterActions, ABHA", () => {
     });
 
     describe("on save", () => {
+        it("a failed save keeps the linked ABHA and its locks on the form", () => {
+            const context = contextWith({abhaOn: true, hipId: "hip-1"});
+            const profile = {firstName: "Sita", lastName: "Devi", genderName: "Female", dateOfBirth: new Date(1990, 3, 23),
+                abhaNumber: "91-1234-5678-9012", abhaAddress: "sita@abdm", route: "aadhaar", action: "linked"};
+            const filled = onAbhaProfile(load(context), {profile}, context);
+            const answers = ({individual}) => ["ABHA Number", "ABHA Address"].map((name) => individual.findObservation(name).valueJSON);
+            const before = {abha: _.cloneDeep(filled.abha), answers: _.cloneDeep(answers(filled)), name: filled.individual.nameString};
+            expect(before.abha).toMatchObject({linked: true, locked: true});
+
+            context.get(IndividualService).register.mockImplementation((person) => {
+                person.observations.forEach((o) => o.valueJSON = JSON.stringify(o.valueJSON));
+                throw new Error("disk full");
+            });
+            const cb = jest.fn();
+            const after = PersonRegisterActions.onSave(filled, {cb}, context);
+
+            expect({abha: after.abha, answers: answers(after), name: after.individual.nameString}).toEqual(before);
+            expect(cb).not.toHaveBeenCalled();
+        });
+
         it("with ABHA on, saves without sending anything: unsent ABHA records go from the screen once saved, and with sync", () => {
             const context = contextWith({abhaOn: true, hipId: "hip-1"});
             const cb = jest.fn();
