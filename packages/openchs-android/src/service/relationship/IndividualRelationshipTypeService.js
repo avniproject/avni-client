@@ -54,9 +54,9 @@ class IndividualRelationshipService extends BaseService {
         if (_.isNil(problem)) return this.getApplicableRelationshipTypes(individualRelative)[0];
 
         const I18n = this.getService(MessageService).getI18n();
-        const message = I18n.t(problem.messageKey, problem.params);
-        AlertMessage(I18n.t('notSavedTitle'), message);
-        const error = new Error(message);
+        AlertMessage(I18n.t('notSavedTitle'), I18n.t(problem.messageKey, problem.params));
+        // The alert names the person; the error is logged and reported, so it does not.
+        const error = new Error(problem.messageKey);
         // Callers must not show another alert over this one.
         error.userAlerted = true;
         throw error;

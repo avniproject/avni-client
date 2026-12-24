@@ -50,6 +50,8 @@ describe("Finding the relationship type for a new relative", () => {
                 error = e;
             }
             expect(error.userAlerted).toBe(true);
+            // The error is logged and reported, so it carries no name.
+            expect(error.message).toBe(key);
             expect(AlertMessage.mock.calls).toEqual([["Not saved", expected]]);
         });
     });
