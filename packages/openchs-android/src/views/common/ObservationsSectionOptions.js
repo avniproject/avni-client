@@ -21,6 +21,7 @@ class ObservationsSectionOptions extends AbstractComponent {
             return <ContextActionButton labelKey={contextAction.labelKey}
                                         onPress={() => contextAction.onPressFunc()}
                                         textColor={contextAction.color || Colors.VisitActionColor}
+                                        disabled={contextAction.disabled}
                                         key={idx}/>
         });
         let primaryAction = this.props.primaryAction;

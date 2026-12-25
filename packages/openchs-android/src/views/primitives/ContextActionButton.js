@@ -12,6 +12,7 @@ class ContextActionButton extends AbstractComponent {
         labelKey: PropTypes.string.isRequired,
         onPress: PropTypes.func.isRequired,
         textColor: PropTypes.string.isOptional,
+        disabled: PropTypes.bool,
         key: PropTypes.string.isOptional
     };
 
@@ -20,9 +21,9 @@ class ContextActionButton extends AbstractComponent {
     }
 
     render() {
-        const color = this.props.textColor || Colors.ActionButtonColor;
+        const color = this.props.disabled ? Colors.DisabledButtonColor : (this.props.textColor || Colors.ActionButtonColor);
         return (
-            <Pressable onPress={() => this.props.onPress()} style={{paddingHorizontal: 10}}
+            <Pressable disabled={this.props.disabled} onPress={() => this.props.onPress()} style={{paddingHorizontal: 10}}
                        android_ripple={{borderless: false, radius: 20, color}}>
                 <Text style={{
                     fontSize: Fonts.Medium,

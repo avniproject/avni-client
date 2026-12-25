@@ -51,6 +51,7 @@ import ConsentSection from "../consent/ConsentSection";
 import ConsentStatusBanner from "../consent/ConsentStatusBanner";
 import {consentProfileProps} from "../consent/ConsentProfile";
 import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
+import {registrationEditAction} from "../consent/RegistrationEditAction";
 import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
 import {ConsentStatus} from "openchs-models";
 
@@ -348,7 +349,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         if (hasVoidPrivilege)
             requiredActions.push(new ContextAction('void', () => this.voidIndividual(), Colors.CancelledVisitColor));
         if (hasEditPrivilege)
-            requiredActions.push(new ContextAction('edit', () => this.editProfile()));
+            requiredActions.push(registrationEditAction(this.state.individual, (name) => this.context.getService(name), () => this.editProfile()));
         if (hasSharePrivilege)
             requiredActions.push(new ContextAction('share', () => this._shareSheet && this._shareSheet.open()));
         return _.isEmpty(form) ? <View/> :
