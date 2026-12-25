@@ -44,8 +44,12 @@ class ConsentConfirmView extends ConsentStepScreen {
         handOffToRegistration(this, {subjectType: state.subjectType, registerParams: state.registerParams, consentDraft});
     }
 
+    // The confirm action hands the finished consent back while it is still running. The hand-over can dispatch (a change
+    // of consent) or open a screen, and neither may happen inside another action, so it waits until the confirm returns.
     onContinue() {
-        this.dispatchAction(Actions.ON_CONFIRM, {onConfirmed: (draft, state) => this.onConfirmed(draft, state)});
+        let confirmed = null;
+        this.dispatchAction(Actions.ON_CONFIRM, {onConfirmed: (draft, state) => { confirmed = {draft, state}; }});
+        if (confirmed) this.onConfirmed(confirmed.draft, confirmed.state);
     }
 
     render() {

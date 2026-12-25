@@ -255,3 +255,26 @@ describe("Withdraw consent from the profile (#2287)", () => {
         expect(TypedTransition.calls).toEqual([{with: {individualUUID: "p1"}}, {to: "/consentWithdrawal", isTyped: true}]);
     });
 });
+
+// Continue on the Confirm page hands the consent over from inside the confirm action (ConsentFormActions.onConfirm).
+// A change of consent hands it to the registration with a dispatch of its own, and Redux refuses a dispatch made
+// while another is running. So the hand-over runs once the confirm has returned.
+describe("Continue on the Confirm page hands the consent over after the confirm, never during it", () => {
+    const {createStore} = require("redux");
+    const {ConsentFormActionNames} = require("../../../src/action/consent/ConsentFormActions");
+
+    it("for a change of consent from the registration summary", () => {
+        const handedOver = [];
+        const store = createStore((state = {}, action) => {
+            if (action.type === ConsentFormActionNames.ON_CONFIRM) action.onConfirmed({signer: "SELF", observations: answers}, {mode: "change"});
+            if (action.type === "REGISTRATION_SET_CONSENT_DRAFT") handedOver.push(action.consentDraft);
+            return state;
+        });
+        const view = fakeView({mode: "change", originalDraft: {observations: []}});
+        view.onConfirmed = ConsentConfirmView.prototype.onConfirmed;
+        view.dispatchAction = (type, params) => store.dispatch({type, ...params});
+        expect(() => ConsentConfirmView.prototype.onContinue.call(view)).not.toThrow();
+        expect(handedOver).toEqual([{signer: "SELF", observations: answers}]);
+        expect(TypedTransition.calls).toEqual([{resetStack: ALL_CONSENT_PATHS, pushed: []}]);
+    });
+});
