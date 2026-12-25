@@ -34,6 +34,7 @@ import {profileHeadingSuffix, programProfileHeadingText} from "./IndividualProfi
 import ConsentStatusButton from "../consent/ConsentStatusButton";
 import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
 import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
+import {dataEntryDisabled} from "../consent/RegistrationEditAction";
 
 class IndividualProfile extends AbstractComponent {
     static propTypes = {
@@ -308,19 +309,24 @@ class IndividualProfile extends AbstractComponent {
 
     renderSubjectLocationIcon() {
         const hasLocation = this.displayedIndividual().subjectLocation != null;
+        // A withdrawn person gets no new location (#2288): the capture button is greyed and does nothing. Viewing the
+        // saved location is still open.
+        const disabled = !hasLocation && dataEntryDisabled(this.props.individual, (name) => this.context.getService(name));
+        const iconColor = disabled ? Colors.DisabledButtonColor : Styles.accentColor;
 
         return (
             <TouchableOpacity 
+                disabled={disabled}
                 style={Styles.iconContainer}
                 onPress={hasLocation ? () => this.showLocationOptions() : () => this.captureLocation()}
             >
                 <View style={Styles.iconCircle}>
                     <MaterialIcon
                         name={hasLocation ? "location-on" : "add-location-alt"}
-                        style={{color: Styles.accentColor, fontSize: 36}}
+                        style={{color: iconColor, fontSize: 36}}
                     />
                 </View>
-                <Text style={Styles.iconLabel}>
+                <Text style={[Styles.iconLabel, disabled && {color: Colors.DisabledButtonColor}]}>
                     {this.I18n.t("location")}
                 </Text>
             </TouchableOpacity>

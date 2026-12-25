@@ -51,7 +51,7 @@ import ConsentSection from "../consent/ConsentSection";
 import ConsentStatusBanner from "../consent/ConsentStatusBanner";
 import {consentProfileProps} from "../consent/ConsentProfile";
 import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
-import {registrationEditAction} from "../consent/RegistrationEditAction";
+import {dataEntryDisabled, registrationEditAction} from "../consent/RegistrationEditAction";
 import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
 import {ConsentStatus} from "openchs-models";
 
@@ -389,6 +389,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                                   observations={this.state.individual.observations}
                                   style={{marginVertical: 3}}
                                   quickFormEdit={hasEditPrivilege}
+                                  quickFormEditDisabled={dataEntryDisabled(this.state.individual, (name) => this.context.getService(name))}
                                   onFormElementGroupEdit={(pageNumber) => this.editSubjectByFEG(pageNumber)}
                     />
                 </View> : <View/>}

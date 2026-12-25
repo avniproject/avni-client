@@ -6,6 +6,7 @@ import ConceptService from "../../service/ConceptService";
 import {Concept, Observation} from 'avni-models';
 import Fonts from "../primitives/Fonts";
 import Colors from "../primitives/Colors";
+import QuickEditLink from "./QuickEditLink";
 import Styles from "../primitives/Styles";
 import _ from "lodash";
 import Separator from "../primitives/Separator";
@@ -32,6 +33,7 @@ class Observations extends AbstractComponent {
         highlight: PropTypes.bool,
         form: PropTypes.object,
         quickFormEdit: PropTypes.bool,
+        quickFormEditDisabled: PropTypes.bool,
         onFormElementGroupEdit: PropTypes.func,
     };
 
@@ -263,10 +265,8 @@ class Observations extends AbstractComponent {
                 </View>
                 {groupUUID && quickFormEdit &&
                 <View style={{flex: 0.15, minWidth: 5}}>
-                    <TouchableOpacity
-                        onPress={() => this.onFEGEdit(groupUUID)}>
-                        <Text style={{color: Colors.ActionButtonColor,}}>{this.I18n.t('edit')}</Text>
-                    </TouchableOpacity>
+                    <QuickEditLink label={this.I18n.t('edit')} disabled={this.props.quickFormEditDisabled === true}
+                                   onPress={() => this.onFEGEdit(groupUUID)}/>
                 </View>}
             </View>
             {_.map(observations, (observation) => this.renderObservationValue(observation, {paddingLeft: 8}))}
