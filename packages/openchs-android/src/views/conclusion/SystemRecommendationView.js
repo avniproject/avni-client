@@ -121,16 +121,31 @@ class SystemRecommendationView extends AbstractComponent {
         }
     }
 
+    // The save's action calls cb, which opens the next screen, while the save is still running. After a tap that is
+    // safe, because the touch batches the render until later. After the consent question's Yes (#2285) nothing batches
+    // it, so the next screen renders and subscribes to the store inside the save, and Redux throws. So cb waits until
+    // the save has returned; a cb called later, from an action's own promise, runs at once.
     dispatchSaveAction(cb, otherParams) {
-        this.dispatchAction(this.props.saveActionName, {
-            decisions: this.props.decisions,
-            checklists: this.props.checklists,
-            nextScheduledVisits: this.props.nextScheduledVisits,
-            message: this.props.message,
-            cb,
-            error: (messageKey) => this.showError(this.I18n.t(messageKey)),
-            ...otherParams
-        });
+        let saving = true;
+        let savedArgs = null;
+        const afterSave = (...args) => {
+            if (saving) savedArgs = args;
+            else cb(...args);
+        };
+        try {
+            this.dispatchAction(this.props.saveActionName, {
+                decisions: this.props.decisions,
+                checklists: this.props.checklists,
+                nextScheduledVisits: this.props.nextScheduledVisits,
+                message: this.props.message,
+                cb: afterSave,
+                error: (messageKey) => this.showError(this.I18n.t(messageKey)),
+                ...otherParams
+            });
+        } finally {
+            saving = false;
+        }
+        if (savedArgs) cb(...savedArgs);
     }
 
     onYesPress(cb) {

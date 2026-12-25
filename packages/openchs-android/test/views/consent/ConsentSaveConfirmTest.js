@@ -66,7 +66,8 @@ describe("saving a person with their consent", () => {
         answer("yes");
         expect(view.dispatchAction).toHaveBeenCalledTimes(1);
         expect(view.dispatchAction.mock.calls[0][0]).toBe("IRA.SAVE");
-        expect(view.dispatchAction.mock.calls[0][1].cb).toBe(cb);
+        view.dispatchAction.mock.calls[0][1].cb("arg");
+        expect(cb).toHaveBeenCalledWith("arg");
     });
 
     it("No returns to the summary", () => {
@@ -167,5 +168,49 @@ describe("leaving the summary of a new person with a consent", () => {
         const {view, consentService} = leaving({draft: {uuid: "p1"}});
         view.onAppHeaderBack(true);
         expect(consentService.discardUnsavedEvidence).not.toHaveBeenCalled();
+    });
+});
+
+// The Yes of "Save this person and their consent?" runs outside any batched touch event, so on the phone the next
+// screen renders the moment it is pushed. Pushed from inside the save, that screen subscribes to the store while the
+// save is still running, and Redux refuses: "You may not call store.subscribe() while the reducer is executing".
+// The save's callback, which opens the profile, must run once the save is done.
+describe("Yes on the consent question opens the profile after the save, never during it", () => {
+    const {createStore} = require("redux");
+    const household = {clone() { return this; }, member: null};
+    const services = new Map([
+        [IndividualService, {register: jest.fn(), findByUUID: jest.fn()}],
+        [DraftSubjectService, {deleteDraftSubjectByUUID: jest.fn()}],
+    ]);
+    const context = {get: (k) => services.get(k)};
+    const personState = () => Object.assign(new IndividualRegistrationState(), {individual: {uuid: "p1"}, individualSubjectType: {clone() { return this; }}, household, groupAffiliation: {groupSubjectObservations: []}});
+    const subjectState = () => Object.assign(new SubjectRegistrationState(), {subject: {uuid: "s1"}, household, groupAffiliation: {groupSubjectObservations: []}});
+    const cases = [["a person", PersonRegisterActions, personState], ["an Individual-type subject", SubjectRegisterActions, subjectState]];
+
+    cases.forEach(([who, Actions, stateOf]) => {
+        it(`for ${who}`, () => {
+            const store = createStore((state = stateOf(), action) => action.type === "SAVE" ? Actions.onSave(state, action, context) : state);
+            const view = fakeView({consentDraft: {signer: "SELF"}, saveActionName: "SAVE"});
+            view.dispatchAction = (type, params) => store.dispatch({type, ...params});
+            const subscribeErrors = [];
+            // What the next screen does as it mounts (AbstractComponent.UNSAFE_componentWillMount).
+            const openProfile = jest.fn(() => {
+                try { store.subscribe(() => {}); } catch (e) { subscribeErrors.push(e.message); }
+            });
+            view.save(openProfile);
+            answer("yes");
+            expect(subscribeErrors).toEqual([]);
+            expect(openProfile).toHaveBeenCalledTimes(1);
+            expect(view.showError).not.toHaveBeenCalled();
+        });
+    });
+
+    it("a save that calls back later, from its own promise, still opens the next screen", () => {
+        const view = fakeView({});
+        const cb = jest.fn();
+        view.dispatchSaveAction(cb);
+        expect(cb).not.toHaveBeenCalled();
+        view.dispatchAction.mock.calls[0][1].cb("later");
+        expect(cb).toHaveBeenCalledWith("later");
     });
 });
