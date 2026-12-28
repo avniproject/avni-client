@@ -41,7 +41,7 @@ const person = (consents = [], withdrawals = []) => {
     return p;
 };
 const build = (queued = []) => {
-    const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false})};
+    const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), allFor: () => [{uuid: "v1", reconsentRequired: false}]};
     const services = new Map([[PublishedConsentNoticeService, noticeService]]);
     const service = new ConsentService(null, {getService: (k) => services.get(k)});
     const filters = [];
@@ -165,7 +165,7 @@ describe("ConsentService.captureStillAllowed, checked just before a captured con
 
 describe("ConsentService.profileFor, read once when the dashboard loads or refreshes", () => {
     const setUp = (fresh, {queued = [], mayRecord = true} = {}) => {
-        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), findByUuid: jest.fn((uuid) => (uuid === "v1" ? {versionLabel: "2027.1"} : null))};
+        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), allFor: () => [{uuid: "v1", reconsentRequired: false}], findByUuid: jest.fn((uuid) => (uuid === "v1" ? {versionLabel: "2027.1"} : null))};
         const formMapping = {findConsentForm: jest.fn(() => ({name: "Consent form"}))};
         const services = new Map([[PublishedConsentNoticeService, noticeService], ["FormMappingService", formMapping]]);
         const service = new ConsentService(null, {getService: (k) => services.get(k)});
@@ -211,7 +211,7 @@ describe("a voided person", () => {
         return p;
     };
     const setUp = (fresh) => {
-        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), findByUuid: () => null};
+        const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), allFor: () => [{uuid: "v1", reconsentRequired: false}], findByUuid: () => null};
         const services = new Map([[PublishedConsentNoticeService, noticeService], ["FormMappingService", {findConsentForm: () => null}]]);
         const service = new ConsentService(null, {getService: (k) => services.get(k)});
         jest.spyOn(service, "findByUUID").mockImplementation(() => fresh);

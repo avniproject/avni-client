@@ -4,7 +4,7 @@
  *
  * Run: npx jest --selectProjects unit --testPathPattern ConsentServiceTest
  */
-import {Consent, ConsentWithdrawal, Individual, SubjectType} from "openchs-models";
+import {Consent, ConsentStatus, ConsentWithdrawal, Individual, SubjectType} from "openchs-models";
 import ConsentService from "../../../src/service/consent/ConsentService";
 import PublishedConsentNoticeService from "../../../src/service/consent/PublishedConsentNoticeService";
 import PrivilegeService from "../../../src/service/PrivilegeService";
@@ -45,9 +45,9 @@ const person = (st, registrationDate, consents = [], withdrawals = []) => {
     return p;
 };
 
-const build = ({live = null, document = {language: "en"}, allPrivileges = false, allowedSubjectTypes = ["st"]} = {}) => {
+const build = ({live = null, notices = [live].filter(Boolean), document = {language: "en"}, allPrivileges = false, allowedSubjectTypes = ["st"]} = {}) => {
     const criteriaSeen = [];
-    const noticeService = {getLive: jest.fn(() => live), documentFor: jest.fn((n) => (n ? document : null))};
+    const noticeService = {getLive: jest.fn(() => live), allFor: jest.fn(() => notices), documentFor: jest.fn((n) => (n ? document : null))};
     const privilegeService = {
         hasAllPrivileges: () => allPrivileges,
         allowedEntityTypeUUIDListForCriteria: (criteria, param) => { criteriaSeen.push([criteria, param]); return allowedSubjectTypes; },
@@ -153,6 +153,21 @@ describe("ConsentService profile offers", () => {
         voided.voided = true;
         const p = person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")], [voided]);
         expect(service.statusFor(p).status).toBe("Given");
+    });
+});
+
+// openchs-models decides from these which notices came after the consent, so one that asked for a fresh consent is not
+// forgotten once a later notice replaces it.
+describe("ConsentService.statusFor", () => {
+    it("gives the status rule every notice of the subject type, superseded ones included, not only the live one", () => {
+        const st = subjectType(CONSENT_ON);
+        const notices = [notice("v1", {versionOrder: 1}), notice("v2", {versionOrder: 2, reconsentRequired: true}), notice("v3", {versionOrder: 3})];
+        const {service, noticeService} = build({live: notices[2], notices});
+        const of = jest.spyOn(ConsentStatus, "of");
+        service.statusFor(person(st, "2027-06-01", [consent("c1", "v1", "2027-06-01")]));
+        expect(noticeService.allFor).toHaveBeenCalledWith(st);
+        expect(of).toHaveBeenCalledWith(expect.objectContaining({liveNotice: notices[2], notices}));
+        of.mockRestore();
     });
 });
 

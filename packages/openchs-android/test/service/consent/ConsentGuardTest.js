@@ -57,7 +57,7 @@ const person = ({consents = [], withdrawals = [], consentRequired = true} = {}) 
 
 // A real ConsentService over a stored person, as the guard reads it.
 const servicesFor = (stored) => {
-    const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false})};
+    const noticeService = {getLive: () => ({uuid: "v1", reconsentRequired: false}), allFor: () => [{uuid: "v1", reconsentRequired: false}]};
     const services = new Map([[PublishedConsentNoticeService, noticeService], ["messageService", {getI18n: () => I18n}]]);
     const consentService = new ConsentService(null, {getService: (k) => services.get(k)});
     jest.spyOn(consentService, "findByUUID").mockImplementation((uuid, schema) => (schema === "Individual" && stored && stored.uuid === uuid ? stored : null));

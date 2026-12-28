@@ -52,7 +52,7 @@ const setup = ({appLocale = "hi_IN", noticeService, saveThrows = false, stored =
     services.set(UserInfoService, {getUserSettings: () => ({locale: appLocale})});
     services.set(PrivilegeService, {hasAllPrivileges: () => true});
     services.set("userInfoService", {getUserInfo: () => ({userUUID: "u1", name: "worker"})});
-    const notices = noticeService || {getLive: () => null, withdrawalDocumentFor: jest.fn(() => shown)};
+    const notices = noticeService || {getLive: () => null, allFor: () => [], withdrawalDocumentFor: jest.fn(() => shown)};
     services.set(PublishedConsentNoticeService, notices);
     services.set("publishedConsentNoticeService", notices);
     const consentService = new ConsentService(null, {getService});

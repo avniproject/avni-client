@@ -230,7 +230,12 @@ class ConsentService extends BaseService {
     statusFor(individual) {
         const subjectType = individual.subjectType;
         const {consents, withdrawals, registrationDate} = this._records(individual);
-        return ConsentStatus.of({subjectType, liveNotice: this._noticeService().getLive(subjectType), consents, withdrawals, registrationDate});
+        const noticeService = this._noticeService();
+        // Every notice, not only the live one: one that asked for a fresh consent still counts after another replaced it.
+        return ConsentStatus.of({
+            subjectType, liveNotice: noticeService.getLive(subjectType), notices: noticeService.allFor(subjectType),
+            consents, withdrawals, registrationDate,
+        });
     }
 
     // Every non-voided consent and withdrawal, newest first (#2286). The order is ConsentStatus's: the date entered, by

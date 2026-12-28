@@ -42,7 +42,7 @@ const withdrawnPerson = () => {
 
 const servicesFor = (stored) => {
     const services = new Map([
-        [PublishedConsentNoticeService, {getLive: () => ({uuid: "v1", reconsentRequired: false}), findByUuid: () => null}],
+        [PublishedConsentNoticeService, {getLive: () => ({uuid: "v1", reconsentRequired: false}), allFor: () => [{uuid: "v1", reconsentRequired: false}], findByUuid: () => null}],
         ["messageService", {getI18n: () => I18n}],
     ]);
     const consentService = new ConsentService(null, {getService: (k) => services.get(k)});

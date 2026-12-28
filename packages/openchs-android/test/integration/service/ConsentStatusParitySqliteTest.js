@@ -46,7 +46,7 @@ describe("consent status on both on-device databases", () => {
         const services = new Map();
         const context = {getRepositoryFactory: () => repositoryFactory, getService: (key) => services.get(key)};
         services.set(PrivilegeService, {hasAllPrivileges: () => true});
-        services.set(PublishedConsentNoticeService, {getLive: () => live});
+        services.set(PublishedConsentNoticeService, {getLive: () => live, allFor: () => [live]});
         consentService = new ConsentService(proxy, context);
     });
 
