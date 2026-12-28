@@ -26,7 +26,7 @@ import DraftConfigService from "../../../src/service/DraftConfigService";
 
 const notice = (uuid, versionOrder, reconsentRequired) => ({uuid, subjectTypeUuid: "st", versionOrder, reconsentRequired, voided: false});
 const v1 = notice("2026.1.0", 1, false);
-const stored = () => ConsentDraft.toStorable({...ConsentDraft.start({notice: {uuid: "2026.1.0", versionLabel: "2026.1.0"}, language: "en"}), signer: "Self"});
+const stored = () => ConsentDraft.toStorable({...ConsentDraft.start({notice: {uuid: "2026.1.0", versionLabel: "2026.1.0"}, language: "en"}), signer: "SELF", under18: false});
 const subjectType = () => {
     const st = SubjectType.create("Person", false, false, SubjectType.types.Person);
     st.uuid = "st";
@@ -54,7 +54,19 @@ describe("resuming a draft's consent", () => {
 
     it("keeps the consent and its notice when the newer notice does not need fresh consent", () => {
         const resumed = consentServiceWith([v1, notice("2026.2.0", 2, false)]).consentDraftForResume(draftSubject(stored()));
-        expect(resumed).toMatchObject({publishedNoticeUuid: "2026.1.0", noticeLanguage: "en", signer: "Self"});
+        expect(resumed).toMatchObject({publishedNoticeUuid: "2026.1.0", noticeLanguage: "en", signer: "SELF", under18: false});
+    });
+
+    it("asks again when a person consented for themselves and was never asked whether they are under 18", () => {
+        const {under18, ...neverAsked} = stored();
+        expect(under18).toBe(false);
+        expect(consentServiceWith([v1]).consentDraftForResume(draftSubject(neverAsked))).toBeNull();
+        expect(consentServiceWith([v1]).consentDraftForResume(draftSubject({...neverAsked, under18: null}))).toBeNull();
+    });
+
+    it("keeps a guardian's consent, whose signer already says the answer", () => {
+        ["PARENT_OR_GUARDIAN_OF_MINOR", "GUARDIAN_OF_PERSON_WITH_DISABILITY"].forEach((signer) =>
+            expect(consentServiceWith([v1]).consentDraftForResume(draftSubject({...stored(), signer, under18: undefined})).signer).toBe(signer));
     });
 
     it("keeps the consent when no newer notice has arrived", () => {

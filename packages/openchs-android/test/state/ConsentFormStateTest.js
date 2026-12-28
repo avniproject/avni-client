@@ -51,7 +51,6 @@ const everyField = () => ({
     under18: true,
     disabilityGuardian: false,
     options: {minor: true, disability: false},
-    askUnder18: true,
     askDisability: false,
     blockedMessageKey: "consentParentOptionOff",
     consent: workingConsent(),

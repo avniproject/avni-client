@@ -44,11 +44,14 @@ describe("ConsentRules", () => {
         expect(signerFor({under18: false, disabilityGuardian: false}, {minor: false, disability: true})).toEqual({signer: SIGNER.self});
     });
 
-    it("with both options off no question is needed and the person consents for themselves", () => {
-        expect(signerFor({}, {minor: false, disability: false})).toEqual({signer: SIGNER.self});
+    it("with both options off, under 18 still blocks and only an adult consents for themselves", () => {
+        const bothOff = {minor: false, disability: false};
+        expect(signerFor({under18: true}, bothOff)).toEqual({blocked: "consentParentOptionOff"});
+        expect(signerFor({under18: false}, bothOff)).toEqual({signer: SIGNER.self});
     });
 
-    it("waits for the under-18 answer while either option is on", () => {
+    it("waits for the under-18 answer whichever options are on", () => {
+        expect(signerFor({}, {minor: false, disability: false})).toEqual({});
         expect(signerFor({}, {minor: true, disability: false})).toEqual({});
         expect(signerFor({}, {minor: false, disability: true})).toEqual({});
     });

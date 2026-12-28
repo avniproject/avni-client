@@ -40,10 +40,10 @@ import ConsentService from "../../../src/service/consent/ConsentService";
 import PublishedConsentNoticeService from "../../../src/service/consent/PublishedConsentNoticeService";
 import {CONSENT_KEYS, SIGNER, validateConfirmation} from "../../../src/service/consent/ConsentRules";
 
-const subjectType = () => {
+const subjectType = (options = {minorGuardianAllowed: true, disabilityGuardianAllowed: false}) => {
     const st = SubjectType.create("Person", false, false, SubjectType.types.Person);
     st.uuid = "st-1";
-    st.settings = JSON.stringify({consentRequired: true, minorGuardianAllowed: true, disabilityGuardianAllowed: false});
+    st.settings = JSON.stringify({consentRequired: true, ...options});
     return st;
 };
 const live = {uuid: "n-2", versionLabel: "2027.1", completeLanguages: ["en"], documents: JSON.stringify({en: {sections: [], withdrawalSections: []}})};
@@ -138,6 +138,19 @@ describe("the date lower bound", () => {
         const onConfirmed = jest.fn();
         A.onConfirm(before, {onConfirmed}, context);
         expect(onConfirmed).not.toHaveBeenCalled();
+    });
+});
+
+describe("a person of a subject type with no date of birth", () => {
+    it("is asked whether they are under 18 with both guardian options off, and Yes stops the capture", () => {
+        const person = personWith({dateOfBirth: null});
+        person.subjectType = subjectType({});
+        const context = contextFor(person, null);
+        const asked = A.onAgree(load(context), {}, context);
+        expect(asked.consent.signer).toBeNull();
+        expect(asked.signerComplete).toBe(false);
+        expect(A.onUnder18(asked, {value: true}, context).blockedMessageKey).toBe("consentParentOptionOff");
+        expect(A.onUnder18(asked, {value: false}, context).consent.signer).toBe(SIGNER.self);
     });
 });
 

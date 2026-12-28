@@ -12,8 +12,8 @@ import PublishedConsentNoticeService from "../../service/consent/PublishedConsen
 import ConsentService from "../../service/consent/ConsentService";
 import IndividualService from "../../service/IndividualService";
 import {
-    CONSENT_KEYS, IDENTIFIED_BY, SIGNER, guardianOptions, questionsToAsk, reviewFlaggedFor, signerFor,
-    validateConfirmation, validateSigner, validateSignerAge
+    CONSENT_KEYS, IDENTIFIED_BY, SIGNER, asksDisability, guardianOptions, reviewFlaggedFor, signerFor,
+    under18AnswerOf, validateConfirmation, validateSigner, validateSignerAge
 } from "../../service/consent/ConsentRules";
 
 const AGREE = "agree";
@@ -49,12 +49,14 @@ class ConsentFormActions {
         return {state: ConsentFormState.createWithForm(consent, form, firstGroup, filtered, statuses), hasFormPages: true};
     }
 
-    // Change mode reopens the questions from the draft the registration holds, so the answers can be set back.
-    static _answersFromSigner(signer, options) {
-        const {askUnder18, askDisability} = questionsToAsk({under18: signer === SIGNER.parentOrGuardianOfMinor ? true : false}, options);
-        if (!askUnder18) return {under18: null, disabilityGuardian: null};
-        if (signer === SIGNER.parentOrGuardianOfMinor) return {under18: true, disabilityGuardian: null};
-        return {under18: false, disabilityGuardian: askDisability ? signer === SIGNER.guardianOfPersonWithDisability : null};
+    // Change mode reopens the questions from the draft the registration holds, so the answers can be set back. With no
+    // under-18 answer in the draft the signer goes too, so the question must be answered; Yes blocks when the parent option is off.
+    static _setAnswersFromDraft(state, draft) {
+        const {signer} = state.consent;
+        state.under18 = under18AnswerOf(draft);
+        state.disabilityGuardian = asksDisability(state.under18, state.options) ? signer === SIGNER.guardianOfPersonWithDisability : null;
+        if (_.isNil(state.under18)) state.consent.signer = null;
+        state.blockedMessageKey = signerFor({under18: state.under18}, state.options).blocked || null;
     }
 
     // action: {mode, subjectTypeUUID or subjectType, individual, consentDraft (change mode), registerParams, notBefore}.
@@ -96,7 +98,7 @@ class ConsentFormActions {
             newState.document = null;
             newState.decision = AGREE;
             newState.page = CONSENT_PAGE.signer;
-            Object.assign(newState, ConsentFormActions._answersFromSigner(consent.signer, newState.options));
+            ConsentFormActions._setAnswersFromDraft(newState, action.consentDraft);
         } else {
             const noticeService = context.get(PublishedConsentNoticeService);
             newState.originalDraft = null;
@@ -252,9 +254,7 @@ class ConsentFormActions {
     }
 
     static _refresh(state) {
-        const {askUnder18, askDisability} = questionsToAsk({under18: state.under18}, state.options || {});
-        state.askUnder18 = askUnder18;
-        state.askDisability = askDisability;
+        state.askDisability = asksDisability(state.under18, state.options || {});
         state.signerComplete = state.decision === AGREE && _.isNil(state.blockedMessageKey) && allPass(validateSigner(state.consent));
         state.canContinue = state.signerComplete
             && (!state.hasFormPages || state.formComplete === true)

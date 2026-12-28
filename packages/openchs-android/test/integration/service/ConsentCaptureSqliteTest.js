@@ -114,6 +114,7 @@ describe("Capture consent on SQLite", () => {
 
         let state = A.onLoad(A.getInitialState(), {mode: "profile", individualUUID: "p1"}, stepContext);
         state = A.onAgree(state, {}, stepContext);
+        state = A.onUnder18(state, {value: false}, stepContext);
         state = A.onConfirmTick(state, {value: true}, stepContext);
         let draft = null;
         A.onConfirm(state, {onConfirmed: (d) => draft = d}, stepContext);

@@ -97,6 +97,7 @@ class ConsentFormState extends AbstractDataEntryState {
             ...base,
             ..._.fromPairs(CONSENT_DRAFT_FIELDS.map((field) => [field, _.isUndefined(this.consent[field]) ? null : this.consent[field]])),
             consentDate: this.consent.consentDate,
+            under18: _.isNil(this.under18) ? null : this.under18,
             observations: this.consent.observations,
         };
     }
@@ -116,7 +117,6 @@ class ConsentFormState extends AbstractDataEntryState {
         newState.under18 = this.under18;
         newState.disabilityGuardian = this.disabilityGuardian;
         newState.options = this.options;
-        newState.askUnder18 = this.askUnder18;
         newState.askDisability = this.askDisability;
         newState.blockedMessageKey = this.blockedMessageKey;
         newState.form = this.form;

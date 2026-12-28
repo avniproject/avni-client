@@ -116,12 +116,37 @@ describe("who consents", () => {
         expect(A.onDisabilityGuardian(adult, {value: false}, context).consent.signer).toBe(SIGNER.self);
     });
 
-    it("with both options off asks neither question and the person consents for themselves", () => {
+    it("with both options off waits for the under-18 answer, and does not move on without it", () => {
         const context = contextWith({settings: {}});
         const state = agreed(context);
-        expect(state.askUnder18).toBe(false);
+        expect(state.under18).toBeNull();
         expect(state.askDisability).toBe(false);
+        expect(state.consent.signer).toBeNull();
+        const onComplete = jest.fn();
+        const refused = A.onSignerNext(state, {onComplete}, context);
+        expect(onComplete).not.toHaveBeenCalled();
+        expect(refused.validationResults.filter((r) => !r.success).map((r) => r.formIdentifier)).toEqual([CONSENT_KEYS.signer]);
+    });
+
+    it("with both options off an adult consents for themselves, and the answer goes into the draft", () => {
+        const context = contextWith({settings: {}});
+        const state = under18(agreed(context), false, context);
         expect(state.consent.signer).toBe(SIGNER.self);
+        expect(state.toDraft().under18).toBe(false);
+        const onComplete = jest.fn();
+        A.onSignerNext(state, {onComplete}, context);
+        expect(onComplete).toHaveBeenCalled();
+    });
+
+    it("with both options off a person under 18 is stopped, and nothing can be handed over", () => {
+        const context = contextWith({settings: {}});
+        const state = A.onConfirmTick(under18(agreed(context), true, context), {value: true}, context);
+        expect(state.blockedMessageKey).toBe("consentParentOptionOff");
+        expect(state.consent.signer).toBeNull();
+        const handedOver = jest.fn();
+        A.onSignerNext(state, {onComplete: handedOver}, context);
+        A.onConfirm(state, {onConfirmed: handedOver}, context);
+        expect(handedOver).not.toHaveBeenCalled();
     });
 
     it("blocks with the administrator message when the parent option is off", () => {
@@ -319,7 +344,7 @@ describe("the consent step never writes a registration draft", () => {
 describe("changing the consent from the registration", () => {
     it("opens on the questions with everything entered kept, and keeps the original notice", () => {
         const context = contextWith();
-        const draft = {publishedNoticeUuid: "n-0", noticeLanguage: "en", versionLabel: "2025.2", signer: SIGNER.self,
+        const draft = {publishedNoticeUuid: "n-0", noticeLanguage: "en", versionLabel: "2025.2", signer: SIGNER.self, under18: false,
             fieldWorkerConfirmed: true, consentDate: new Date("2026-12-20"), observations: []};
         const state = A.onLoad(A.getInitialState(), {mode: "change", subjectTypeUUID: "st-1", consentDraft: draft, individual: {uuid: "p-1"}}, context);
         expect(state.decision).toBe("agree");
@@ -331,6 +356,28 @@ describe("changing the consent from the registration", () => {
         const changed = under18(state, true, context);
         expect(changed.consent.signer).toBe(SIGNER.parentOrGuardianOfMinor);
         expect(changed.toDraft().publishedNoticeUuid).toBe("n-0");
+    });
+
+    const changing = (settings, draft) => {
+        const context = contextWith({settings});
+        return A.onLoad(A.getInitialState(), {mode: "change", subjectTypeUUID: "st-1", individual: {uuid: "p-1"},
+            consentDraft: {publishedNoticeUuid: "n-0", noticeLanguage: "en", fieldWorkerConfirmed: true, consentDate: new Date("2026-12-20"), observations: [], ...draft}}, context);
+    };
+
+    it("asks again when the draft has no under-18 answer, whichever options are on", () => {
+        [{}, {minorGuardianAllowed: true}].forEach((settings) => {
+            const state = changing(settings, {signer: SIGNER.self});
+            expect(state.under18).toBeNull();
+            expect(state.consent.signer).toBeNull();
+            expect(state.signerComplete).toBe(false);
+        });
+    });
+
+    it("stops a parent's consent once the parent option is off", () => {
+        const state = changing({}, {signer: SIGNER.parentOrGuardianOfMinor, under18: true, guardianName: "Asha", guardianRelationship: "Mother", guardianIdentifiedBy: IDENTIFIED_BY.idSeen});
+        expect(state.under18).toBe(true);
+        expect(state.blockedMessageKey).toBe("consentParentOptionOff");
+        expect(state.canContinue).toBe(false);
     });
 });
 

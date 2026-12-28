@@ -10,7 +10,7 @@ import {ENGLISH} from "../../utility/NoticeLanguage";
 import General from "../../utility/General";
 import UpdateMode from "../../repository/UpdateMode";
 import ConsentDraft, {CONSENT_DRAFT_FIELDS} from "./ConsentDraft";
-import {SIGNER} from "./ConsentRules";
+import {SIGNER, under18AnswerOf} from "./ConsentRules";
 
 const NEEDS_SYNC = "needsSync";
 
@@ -203,13 +203,15 @@ class ConsentService extends BaseService {
     }
 
     // The consent kept in a draft registration, or null when the consent step must ask again: no consent was taken,
-    // it cannot be read, its notice is no longer on the phone, or a newer notice that needs fresh consent has arrived.
+    // it cannot be read, its notice is no longer on the phone, a newer notice that needs fresh consent has arrived, or
+    // nobody was asked whether the person is under 18.
     consentDraftForResume(draftSubject) {
         try {
             const stored = draftSubject.getConsentDraft();
             if (_.isNil(stored)) return null;
             const notices = this._noticeService().allFor(draftSubject.subjectType);
             if (ConsentStatus.draftNeedsReconsent(stored.publishedNoticeUuid, notices)) return null;
+            if (_.isNil(under18AnswerOf(stored))) return null;
             return ConsentDraft.fromStorable(stored, (conceptUUID) => this.findByUUID(conceptUUID, Concept.schema.name));
         } catch (e) {
             General.logWarn("ConsentService", `Draft ${draftSubject.uuid} has a consent that cannot be resumed; asking again`);

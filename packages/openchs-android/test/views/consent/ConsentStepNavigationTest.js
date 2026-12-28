@@ -122,6 +122,27 @@ describe("leaving from each page", () => {
     });
 });
 
+describe("Agrees", () => {
+    it("always opens who consents next, whichever guardian options are on", () => {
+        [{options: {minor: false, disability: false}}, {options: {minor: true, disability: true}}].forEach((state) => {
+            const view = {openPage: jest.fn(), dispatchAction: (name, {cb}) => cb({...state, hasFormPages: true})};
+            ConsentNoticeView.prototype.onAgree.call(view);
+            expect(view.openPage).toHaveBeenCalledWith("signer");
+        });
+    });
+
+    it("the question is drawn without any condition on the options", () => {
+        const view = Object.create(ConsentSignerView.prototype);
+        Object.assign(view, {props: {}, scrollRef: {current: null}, state: {consent: {signer: null}, under18: null, validationResults: []}});
+        view.context = {getService: () => ({getUserSettings: () => ({locale: "en"})})};
+        Object.defineProperty(view, "I18n", {value: {t: (k) => k}});
+        view.renderHeader = () => null;
+        view.renderQuestion = jest.fn(() => null);
+        view.render();
+        expect(view.renderQuestion.mock.calls.map(([key]) => key)).toEqual(["consentUnder18Question"]);
+    });
+});
+
 describe("a blocked minor", () => {
     it("leaves without saving anything, deleting the step's files", () => {
         const view = fakeView({blockedMessageKey: "consentParentOptionOff"});

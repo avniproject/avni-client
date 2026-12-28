@@ -120,7 +120,7 @@ class ConsentSignerView extends ConsentStepScreen {
                     {this.renderHeader()}
                     <ScrollView ref={this.scrollRef} keyboardShouldPersistTaps="handled"
                                 style={{paddingHorizontal: Distances.ScaledContentDistanceFromEdge}}>
-                        {this.state.askUnder18 && this.renderQuestion("consentUnder18Question", this.state.under18, Actions.ON_UNDER_18)}
+                        {this.renderQuestion("consentUnder18Question", this.state.under18, Actions.ON_UNDER_18)}
                         {this.state.askDisability && this.renderQuestion("consentDisabilityQuestion", this.state.disabilityGuardian, Actions.ON_DISABILITY_GUARDIAN)}
                         <ValidationErrorMessage validationResult={AbstractDataEntryState.getValidationError(this.state, CONSENT_KEYS.signer)}/>
                         {blocked ? this.renderBlocked() : this.renderGuardian()}

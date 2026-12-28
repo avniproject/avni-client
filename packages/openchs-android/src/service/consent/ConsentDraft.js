@@ -10,6 +10,9 @@ export const CONSENT_DRAFT_FIELDS = [
     "guardianIdentifiedByNote", "guardianshipBasis", "reviewFlagged", "fieldWorkerConfirmed",
 ];
 
+// Kept in the draft only, never on the Consent record: the answer to "Is this person under 18?" (#2285).
+const DRAFT_KEYS = ["publishedNoticeUuid", "noticeLanguage", "versionLabel", "under18", ...CONSENT_DRAFT_FIELDS];
+
 const valueJSONOf = (observation) =>
     _.isString(observation.valueJSON) ? observation.valueJSON : JSON.stringify(observation.valueJSON);
 
@@ -21,6 +24,7 @@ class ConsentDraft {
             noticeLanguage: document.language,
             versionLabel: _.get(document, "notice.versionLabel", null),
             consentDate: null,
+            under18: null,
             ..._.fromPairs(CONSENT_DRAFT_FIELDS.map((field) => [field, null])),
             observations: [],
         };
@@ -29,7 +33,7 @@ class ConsentDraft {
     static toStorable(draft) {
         if (_.isNil(draft)) return null;
         return {
-            ..._.pick(draft, ["publishedNoticeUuid", "noticeLanguage", "versionLabel", ...CONSENT_DRAFT_FIELDS]),
+            ..._.pick(draft, DRAFT_KEYS),
             consentDate: _.isNil(draft.consentDate) ? null : new Date(draft.consentDate).toISOString(),
             observations: _.map(draft.observations, (observation) => ({conceptUUID: observation.concept.uuid, valueJSON: valueJSONOf(observation)})),
         };
@@ -47,7 +51,7 @@ class ConsentDraft {
             return [Observation.create(concept, valueJSON)];
         });
         return {
-            ..._.pick(stored, ["publishedNoticeUuid", "noticeLanguage", "versionLabel", ...CONSENT_DRAFT_FIELDS]),
+            ..._.pick(stored, DRAFT_KEYS),
             consentDate: _.isNil(stored.consentDate) ? null : new Date(stored.consentDate),
             observations,
         };

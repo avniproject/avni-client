@@ -55,17 +55,23 @@ export function guardianOptions(subjectType) {
     }
 }
 
-// Which questions show: under 18 when either option is on, the disability question only for an adult with that option on.
-export function questionsToAsk(answers, options) {
-    const askUnder18 = options.minor || options.disability;
-    const askDisability = options.disability && answers.under18 === false;
-    return {askUnder18, askDisability};
+// "Is this person under 18?" is always asked, whichever options are on: a subject type with no date of birth has no
+// later check to catch a child. The disability question is only for an adult, with that option on.
+export function asksDisability(under18, options) {
+    return options.disability === true && under18 === false;
+}
+
+// The under-18 answer a consent draft holds, or null when it was never asked. A guardian's consent says it by its signer.
+export function under18AnswerOf(consentDraft) {
+    const {signer, under18} = consentDraft || {};
+    if (signer === SIGNER.parentOrGuardianOfMinor) return true;
+    if (signer === SIGNER.guardianOfPersonWithDisability) return false;
+    return _.isBoolean(under18) ? under18 : null;
 }
 
 // {signer}, {blocked: messageKey}, or {} while an answer is still needed.
 export function signerFor(answers, options) {
     const {under18, disabilityGuardian} = answers || {};
-    if (!options.minor && !options.disability) return {signer: SIGNER.self};
     if (_.isNil(under18)) return {};
     if (under18) return options.minor ? {signer: SIGNER.parentOrGuardianOfMinor} : {blocked: PARENT_OPTION_OFF};
     if (!options.disability) return {signer: SIGNER.self};

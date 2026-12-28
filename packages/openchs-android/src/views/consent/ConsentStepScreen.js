@@ -46,11 +46,6 @@ class ConsentStepScreen extends AbstractComponent {
         TypedTransition.from(this).goBack();
     }
 
-    // Both guardian options off: no question to ask, so the questions page is skipped.
-    static pageAfterNotice(state) {
-        return state.askUnder18 ? CONSENT_PAGE.signer : ConsentStepScreen.pageAfterSigner(state);
-    }
-
     static pageAfterSigner(state) {
         return state.hasFormPages ? CONSENT_PAGE.form : CONSENT_PAGE.confirm;
     }

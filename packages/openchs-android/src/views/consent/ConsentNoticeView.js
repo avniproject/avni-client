@@ -11,6 +11,7 @@ import NoticeDisplay, {NOTICE_KIND} from "./NoticeDisplay";
 import ConsentStepScreen from "./ConsentStepScreen";
 import {confirmLeaveConsentStep} from "./ConsentStepNavigation";
 import {CONSENT_PATHS} from "./ConsentPaths";
+import {CONSENT_PAGE} from "../../state/ConsentFormState";
 import {ConsentFormActionNames as Actions} from "../../action/consent/ConsentFormActions";
 // Imported here so every consent screen is registered with the router once the step can be opened.
 import "./ConsentSignerView";
@@ -40,8 +41,9 @@ class ConsentNoticeView extends ConsentStepScreen {
         super.UNSAFE_componentWillMount();
     }
 
+    // Who consents is always the next page: "Is this person under 18?" is asked whichever guardian options are on.
     onAgree() {
-        this.dispatchAction(Actions.ON_AGREE, {cb: (state) => this.openPage(ConsentStepScreen.pageAfterNotice(state))});
+        this.dispatchAction(Actions.ON_AGREE, {cb: () => this.openPage(CONSENT_PAGE.signer)});
     }
 
     onDoesNotAgree() {
