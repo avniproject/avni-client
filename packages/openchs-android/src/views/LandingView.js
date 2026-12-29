@@ -365,7 +365,7 @@ class LandingView extends AbstractComponent {
             menu
         ];
         const bottomBarIcons = [
-            [this.Icon("home-outline", LandingView.barIconStyle, home), this.I18n.t("home"), () => this.dispatchAction(Actions.ON_HOME_CLICK), home]
+            [this.Icon("home-outline", LandingView.barIconStyle, home || search), this.I18n.t("home"), () => this.dispatchAction(Actions.ON_HOME_CLICK), home || search]
         ];
         if (!_.isNil(secondaryDashboard)) {
             bottomBarIcons.push([this.Icon("dashboard", LandingView.barIconStyle, secondaryDashboardSelected, false, "MaterialIcons"),

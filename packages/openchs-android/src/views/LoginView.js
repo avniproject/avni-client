@@ -149,7 +149,8 @@ class LoginView extends AbstractComponent {
             }),
             yesLabel: this.I18n.t('clearDataAndLogin'),
             noLabel: this.I18n.t('cancel'),
-            onYes: this.clearDataAndLogin
+            onYes: this.clearDataAndLogin,
+            cancelable: true
         });
     }
 
@@ -314,7 +315,7 @@ class LoginView extends AbstractComponent {
                                                     this.cancelLogin();
                                                 }} background={TouchableNativeFeedback.SelectableBackground()}>
                                                     <View style={[styles.skipButton, {marginRight: 12}]}>
-                                                        <Text style={styles.skipButtonText}>SKIP</Text>
+                                                        <Text style={styles.skipButtonText}>{this.I18n.t('skipLogin')}</Text>
                                                     </View>
                                                 </TouchableNativeFeedback>
                                             }

@@ -81,7 +81,8 @@ export function ErrorDisplay({avniError, context, username = null}) {
                         RNRestart.Restart();
                     }},
                     {label: "Upload issue info", onPress: uploadIssueInfo}
-                ]
+                ],
+                cancelable: true
             });
         }
     }, [Config.allowServerURLConfig, isUploading, showErrorAlert, avniError]);

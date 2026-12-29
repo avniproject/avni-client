@@ -56,6 +56,7 @@ class SubjectDashboardView extends AbstractComponent {
     static unselectedTabColor = Colors.TextPrimaryDark;
     static bottomBarBackgroundColor = Colors.bottomBarColor;
     static tabBarHeight = 68;
+    static newFormButtonClearance = 80;
     static activeIconPillStyle = {width: 72, height: 36, borderRadius: 18, backgroundColor: Colors.BrandLight};
 
     static iconStyle = {color: SubjectDashboardView.unselectedTabColor, alignSelf: 'center', fontSize: 20};
@@ -121,6 +122,7 @@ class SubjectDashboardView extends AbstractComponent {
     renderLoaded() {
         General.logDebug(this.viewName(), 'render');
         const {enrolmentUUID, individualUUID, backFunction} = this.state;
+        const showNewFormButton = !!((this.state.individualProfile && this.state.displayGeneralInfoInProfileTab) || this.state.history);
         const options = [
             [this.icon(MCIcon, 'account', this.state.individualProfile), this.I18n.t('profile'), this.onTabPress(Actions.ON_PROFILE_CLICK, this.state.individualProfile, 'Profile'), this.state.individualProfile, true],
             [this.icon(MCIcon, 'clipboard-list-outline', this.state.program), this.I18n.t('programs'), this.onTabPress(Actions.ON_PROGRAM_CLICK, this.state.program, 'Programs'), this.state.program, this.state.displayProgramTab],
@@ -132,9 +134,7 @@ class SubjectDashboardView extends AbstractComponent {
                 <AppHeader title={this.I18n.t('individualDashboard')} func={this.props.backFunction}/>
                 <CHSContent>
                     <ScrollView style={{backgroundColor: Colors.GreyContentBackground}}
-                                contentContainerStyle={this.state.displayProgramTab ? {
-                                    paddingBottom: SubjectDashboardView.tabBarHeight
-                                } : {}}>
+                                contentContainerStyle={{paddingBottom: (this.state.displayProgramTab ? SubjectDashboardView.tabBarHeight : 0) + (showNewFormButton ? SubjectDashboardView.newFormButtonClearance : 0)}}>
                         <IndividualProfile individual={this.state.individual}
                                            displayOnly={false}
                                            viewContext={IndividualProfile.viewContext.NonWizard}
@@ -155,7 +155,7 @@ class SubjectDashboardView extends AbstractComponent {
                     </ScrollView>
                 </CHSContent>
                 <NewFormButton
-                    display={(this.state.individualProfile && this.state.displayGeneralInfoInProfileTab) || this.state.history}
+                    display={showNewFormButton}
                     style={this.state.displayProgramTab ? {bottom: 24 + SubjectDashboardView.tabBarHeight} : {}}
                 />
                 {this.state.displayProgramTab &&

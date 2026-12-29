@@ -10,6 +10,7 @@ import QuestionGroup from "./QuestionGroup";
 import FormElementLabelWithDocumentation from "../../common/FormElementLabelWithDocumentation";
 import Line from "../../common/Line";
 import _ from "lodash";
+import AppFlavour from "../../../utility/AppFlavour";
 
 class RepeatableFormElement extends AbstractFormElement {
 
@@ -119,10 +120,8 @@ class RepeatableFormElement extends AbstractFormElement {
         return _.some(this.childFormElements, fe => _.includes(['Image', 'Video'], _.get(fe, 'concept.datatype')));
     }
 
-    // Configurable via a "minNumberOfMedia" key-value on the repeatable group's concept in the
-    // Form Builder; defaults to the 8-image minimum this field was originally designed around.
     get minRequiredRowCount() {
-        return this.props.element.recordValueByKey('minNumberOfMedia') || 8;
+        return this.props.element.recordValueByKey('minNumberOfMedia') || (AppFlavour.isTanuh() ? 8 : undefined);
     }
 
     // Same group-level result QuestionGroup itself looks up (formIdentifier === the repeatable
@@ -138,7 +137,7 @@ class RepeatableFormElement extends AbstractFormElement {
     // true - once that requirement is satisfied, the hint should disappear just like the error did.
     get shouldShowMinimumCountHint() {
         const validationResult = this.groupValidationResult;
-        return this.hasOwnRowRemoveControl && !this.props.element.recordValueByKey('disableManualActions')
+        return !_.isNil(this.minRequiredRowCount) && this.hasOwnRowRemoveControl && !this.props.element.recordValueByKey('disableManualActions')
             && !_.isNil(validationResult) && validationResult.success === false;
     }
 

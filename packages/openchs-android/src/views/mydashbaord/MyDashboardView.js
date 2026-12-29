@@ -112,8 +112,8 @@ class MyDashboardView extends AbstractComponent {
         return (
             <View style={styles.syncingCard}>
                 <AvniIcon name='sync' type='MaterialCommunityIcons' style={styles.syncingIcon}/>
-                <Text style={styles.syncingTitle}>Setting up your dashboard</Text>
-                <Text style={styles.syncingSubtitle}>Your data will appear here once the first sync finishes</Text>
+                <Text style={styles.syncingTitle}>{this.I18n.t('settingUpDashboard')}</Text>
+                <Text style={styles.syncingSubtitle}>{this.I18n.t('dataAppearsAfterFirstSync')}</Text>
             </View>
         );
     }

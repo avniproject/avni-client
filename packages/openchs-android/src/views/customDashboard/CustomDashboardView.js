@@ -9,6 +9,7 @@ import {
     performCustomDashboardActionAndRefresh
 } from "../../action/customDashboard/CustomDashboardActions";
 import {
+    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
@@ -18,6 +19,9 @@ import {
 } from "react-native";
 import _ from "lodash";
 import DropDownPicker from "react-native-dropdown-picker";
+import CustomDashboardTab from "./CustomDashboardTab";
+import Line from "../common/Line";
+import AppFlavour from "../../utility/AppFlavour";
 import {DashboardSection, Privilege, ReportCard} from "openchs-models";
 import TypedTransition from "../../framework/routing/TypedTransition";
 import CHSNavigator from "../../utility/CHSNavigator";
@@ -242,10 +246,27 @@ class CustomDashboardView extends AbstractComponent {
 
     // In-page overlay (not MODAL) - the list drops down anchored right below the field instead of
     // taking over the whole screen. Rendered outside the ScrollView so the overlay isn't clipped.
+    renderDashboardTabs() {
+        return (
+            <SafeAreaView style={{height: 50}}>
+                <ScrollView horizontal style={{backgroundColor: Colors.cardBackgroundColor}}>
+                    {_.map(this.state.dashboards, dashboard =>
+                        <CustomDashboardTab
+                            key={dashboard.uuid}
+                            dashboard={dashboard}
+                            activeDashboardUUID={this.state.activeDashboardUUID}
+                            onDashboardNamePress={this.onDashboardNamePress.bind(this)}/>)}
+                    {this.renderZeroResultsMessageIfNeeded()}
+                </ScrollView>
+            </SafeAreaView>
+        );
+    }
+
     renderDashboardPicker() {
         if (_.isEmpty(this.state.dashboards)) {
             return this.renderZeroResultsMessageIfNeeded();
         }
+        if (_.size(this.state.dashboards) === 1) return null;
         const items = _.map(this.state.dashboards, dashboard => ({label: this.I18n.t(dashboard.name), value: dashboard.uuid}));
         return (
             <View style={styles.dashboardPickerContainer}>
@@ -299,7 +320,7 @@ class CustomDashboardView extends AbstractComponent {
             .value();
         const onCardPressOp = _.debounce(this.onCardPress.bind(this), 500);
 
-        const nonVoidedSectionWiseData = sectionWiseData.filter(item => !item.section.voided);
+        const nonVoidedSectionWiseData = sectionWiseData.filter(item => item.section && !item.section.voided);
 
         const lastSectionIndex = nonVoidedSectionWiseData.length - 1;
         return (
@@ -472,6 +493,8 @@ class CustomDashboardView extends AbstractComponent {
         const title = showWelcomeMessage
             ? this.I18n.t('welcomeMessage', {userName: this.context.getService(UserInfoService).getUserInfo().getDisplayUsername()?.split(' ')[0]})
             : this.I18n.t(this.props.title || 'dashboards');
+        const isTanuh = AppFlavour.isTanuh();
+        const showDashboardSwitcher = _.isNil(customDashboardType) || customDashboardType === CustomDashboardType.None;
         const {hasFiltersSet, loading} = this.state;
         const dashboardFilterService = this.getService(DashboardFilterService);
 
@@ -500,9 +523,10 @@ class CustomDashboardView extends AbstractComponent {
                            renderSearch={showSearch}
                            onSearch={onSearch}
                 />
-                {(_.isNil(customDashboardType) || customDashboardType === CustomDashboardType.None) &&
-                    this.renderDashboardPicker()}
+                {isTanuh && showDashboardSwitcher && this.renderDashboardPicker()}
                 <ScrollView contentContainerStyle={{paddingBottom: Distances.BottomTabBarClearance}}>
+                    {!isTanuh && <Line/>}
+                    {!isTanuh && showDashboardSwitcher && this.renderDashboardTabs()}
                     {hasDashboards && <>
                         <View style={{display: "flex", flexDirection: "row", flex: 1, justifyContent: "space-between"}}>
                             <View style={{flex: 0.65}}>

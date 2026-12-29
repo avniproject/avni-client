@@ -4,6 +4,7 @@ import React from "react";
 import {StyleSheet, View} from "react-native";
 import Path from "../../framework/routing/Path";
 import CustomConfirmDialog from "../common/CustomConfirmDialog";
+import AppFlavour from "../../utility/AppFlavour";
 import IndividualProfile from "../common/IndividualProfile";
 import FamilyProfile from "../familyfolder/FamilyProfile";
 import {ScrollView, Text} from "native-base";
@@ -180,6 +181,7 @@ class SystemRecommendationView extends AbstractComponent {
     // Falls back to the untouched single-line string if a caller ever uses a different format.
     get headerTitleParts() {
         const full = this.props.headerMessage || '';
+        if (!AppFlavour.isTanuh()) return {title: full, subtitle: undefined};
         const separatorIndex = full.lastIndexOf(' - ');
         if (separatorIndex === -1) return {title: full, subtitle: undefined};
         return {title: full.substring(separatorIndex + 3), subtitle: full.substring(0, separatorIndex)};

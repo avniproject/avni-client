@@ -592,7 +592,7 @@ export default class MediaFormElement extends AbstractFormElement {
                 <TouchableNativeFeedback onPress={() => this.launchMediaLibrary(onUpdateObservations)}
                                           background={TouchableNativeFeedback.SelectableBackground()}>
                     <View style={styles.uploadButton}>
-                        <Text style={styles.uploadButtonText}>{this.I18n.t('uploadImageButtonLabel')}</Text>
+                        <Text style={styles.uploadButtonText}>{this.I18n.t(this.isVideo ? 'uploadVideoButtonLabel' : 'uploadImageButtonLabel')}</Text>
                         <Icon name={'folder-upload-outline'} size={20} color={Colors.BrandPrimary}/>
                     </View>
                 </TouchableNativeFeedback>}
@@ -604,7 +604,7 @@ export default class MediaFormElement extends AbstractFormElement {
                 }}
                                           background={TouchableNativeFeedback.SelectableBackground()}>
                     <View style={styles.addImageButton}>
-                        <Text style={styles.addImageButtonText}>{this.I18n.t('addImageButtonLabel')}</Text>
+                        <Text style={styles.addImageButtonText}>{this.I18n.t(this.isVideo ? 'addVideoButtonLabel' : 'addImageButtonLabel')}</Text>
                         <Icon name={this.isImage ? 'camera-plus' : this.isVideo ? 'video-plus' : 'alert-octagon'}
                               size={20} color={'#ffffff'}/>
                     </View>

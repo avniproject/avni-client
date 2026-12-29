@@ -9,12 +9,20 @@ import DeviceInfo from 'react-native-device-info';
 import moment from 'moment';
 import General from './General';
 import {getConnectionInfo} from "./ConnectionInfo";
+import AppFlavour from './AppFlavour';
 
 const {ConfigModule} = NativeModules;
 
 let db;
 const firebaseAnalytics = analytics();
 const logAnalytics = EnvironmentConfig.logAnalytics();
+
+// Other apps send only the events mainline sends; the rest is TANUH telemetry.
+const MAINLINE_EVENTS = ['sync_complete', 'sync_failed', 'search_filter', 'my_dashboard_filter', 'edit_subject', 'edit_encounter',
+    'edit_enrolment', 'edit_program_encounter', 'edit_enrolment_exit', 'abort_form', 'login', 'login_error', 'logout',
+    'forced_login_prompt', 'summary_pressed', 'quick_form_edit', 'app_update_shown', 'app_update_tapped',
+    'app_update_downloaded', 'app_update_restart', 'app_update_failed'];
+const shouldLogEvent = (name) => AppFlavour.isTanuh() || _.includes(MAINLINE_EVENTS, name);
 
 export const initAnalytics = async (initialisedDatabase) => {
     db = initialisedDatabase;
@@ -181,12 +189,11 @@ const setUserProperties = () => {
     const userUUID = _.get(userInfo, 'userUUID', null);
 
     return Promise.all([
-        firebaseAnalytics.setUserId(userUUID),
+        ...(AppFlavour.isTanuh() ? [firebaseAnalytics.setUserId(userUUID), firebaseAnalytics.setUserProperty("commit_id", commitId)] : []),
         firebaseAnalytics.setUserProperty("organisation", organisationName),
         firebaseAnalytics.setUserProperty("build_type", buildType),
         firebaseAnalytics.setUserProperty("environment", environment),
-        firebaseAnalytics.setUserProperty("is_production", isProductionBuild.toString()),
-        firebaseAnalytics.setUserProperty("commit_id", commitId)
+        firebaseAnalytics.setUserProperty("is_production", isProductionBuild.toString())
     ]).catch(error => {
         General.logError('Analytics', 'Failed to set Firebase user properties:', error);
         throw error;
@@ -194,10 +201,11 @@ const setUserProperties = () => {
 };
 
 export const logEvent = (name, params) => {
-    if (logAnalytics) {
+    if (logAnalytics && shouldLogEvent(name)) {
         const eventTime = formatLocalTimestamp();
+        const eventParams = AppFlavour.isTanuh() ? withTiming(withDeviceDetails(withActiveTask(name, params)), eventTime) : params;
         setUserProperties()
-            .then(() => firebaseAnalytics.logEvent(name, withTiming(withDeviceDetails(withActiveTask(name, params)), eventTime)))
+            .then(() => firebaseAnalytics.logEvent(name, eventParams))
             .catch(error => {
                 General.logError('Analytics', `Failed to log custom event ${name}:`, error);
             });
@@ -224,15 +232,17 @@ export const logScreenEvent = (screenName, startTime) => {
         const environment = Config.ENV || 'unknown';
         
         getConnectionInfo().then(({isConnected}) => {
-            const eventParams = withTiming(withDeviceDetails({
-                ...withActiveTask('screen_view'),
+            const baseParams = {
                 screen_name: screenName,
                 screen_class: screenName,
                 is_offline: (!isConnected).toString(),
                 build_type: buildType,
                 environment: environment,
                 ...(timeTaken !== undefined && {time_taken_ms: timeTaken})
-            }), eventTime);
+            };
+            const eventParams = AppFlavour.isTanuh()
+                ? withTiming(withDeviceDetails({...withActiveTask('screen_view'), ...baseParams}), eventTime)
+                : baseParams;
             
             return setUserProperties()
                 .then(() => {

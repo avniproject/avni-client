@@ -1,5 +1,5 @@
 import React from "react";
-import {Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from "react-native";
+import {Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from "react-native";
 import Colors from "../primitives/Colors";
 import Styles from "../primitives/Styles";
 import AvniIcon from "./AvniIcon";
@@ -19,7 +19,9 @@ const flexWeightForLabel = (label) => Math.min(Math.max((label || '').length, BU
 class CustomConfirmDialog extends React.Component {
     constructor(props) {
         super(props);
-        this.state = {visible: false, title: "", message: "", yesLabel: "Yes", noLabel: "No", onYes: null, onNo: null, singleButton: false, actions: null};
+        this.queue = [];
+        this.current = null;
+        this.state = {visible: false, title: "", message: "", yesLabel: "Yes", noLabel: "No", onYes: null, onNo: null, singleButton: false, actions: null, cancelable: false};
     }
 
     componentDidMount() {
@@ -30,50 +32,69 @@ class CustomConfirmDialog extends React.Component {
         if (CustomConfirmDialog.instance === this) CustomConfirmDialog.instance = null;
     }
 
-    static show({title, message, yesLabel = "Yes", noLabel = "No", onYes, onNo}) {
-        if (CustomConfirmDialog.instance) {
-            CustomConfirmDialog.instance.setState({visible: true, title, message, yesLabel, noLabel, onYes, onNo, singleButton: false, actions: null});
+    // Not cancelable by default: Alert.alert on Android ignores Back unless asked, and several callers
+    // (restore failed, reset sync) attach real work to the "No" button.
+    static show({title, message, yesLabel = "Yes", noLabel = "No", onYes, onNo, cancelable = false, onCancel}) {
+        CustomConfirmDialog.enqueue({title, message, yesLabel, noLabel, onYes, onNo, singleButton: false, actions: null, cancelable, onCancel});
+    }
+
+    static showAlert({title, message, okLabel = "Okay", onOk, cancelable = false, onCancel}) {
+        CustomConfirmDialog.enqueue({title, message, yesLabel: okLabel, noLabel: null, onYes: onOk, onNo: null, singleButton: true, actions: null, cancelable, onCancel});
+    }
+
+    static showActions({title, message, actions, cancelable = false, onCancel}) {
+        CustomConfirmDialog.enqueue({title, message, yesLabel: null, noLabel: null, onYes: null, onNo: null, singleButton: false, actions, cancelable, onCancel});
+    }
+
+    static enqueue(request) {
+        const instance = CustomConfirmDialog.instance;
+        if (instance) instance.enqueue(request);
+        else CustomConfirmDialog.showNative(request);
+    }
+
+    static showNative({title, message, yesLabel, noLabel, onYes, onNo, singleButton, actions, cancelable, onCancel}) {
+        const buttons = !_.isNil(actions) ? actions.map(({label, onPress}) => ({text: label, onPress}))
+            : singleButton ? [{text: yesLabel, onPress: onYes}]
+                : [{text: yesLabel, onPress: onYes}, {text: noLabel, onPress: onNo, style: 'cancel'}];
+        Alert.alert(title, message, buttons, {cancelable, onDismiss: onCancel});
+    }
+
+    enqueue(request) {
+        if (this.current) {
+            this.queue.push(request);
+        } else {
+            this.present(request);
         }
     }
 
-    // Single-action variant for informational alerts (e.g. "Sync Required") that previously used
-    // the native Alert.alert - keeps the same on-brand dialog chrome as the Yes/No confirm above,
-    // just with one full-width button instead of two.
-    static showAlert({title, message, okLabel = "Okay", onOk}) {
-        if (CustomConfirmDialog.instance) {
-            CustomConfirmDialog.instance.setState({visible: true, title, message, yesLabel: okLabel, noLabel: null, onYes: onOk, onNo: onOk, singleButton: true, actions: null});
+    present(request) {
+        this.current = request;
+        this.setState({visible: true, ...request});
+    }
+
+    finish(callback) {
+        this.current = null;
+        try {
+            callback && callback();
+        } finally {
+            if (!this.current) {
+                const next = this.queue.shift();
+                if (next) this.present(next);
+                else this.setState({visible: false});
+            }
         }
     }
 
-    // N-button variant (e.g. error dialogs with Close/Restart/Upload issue info) that previously
-    // used the native Alert.alert's button array - same on-brand chrome, buttons stacked full-width
-    // instead of the 2-across row, since 3+ buttons don't fit side by side. `actions` is
-    // [{label, onPress, primary}], first `primary: true` action renders filled/dark, the rest
-    // outlined - matches the "safe default is emphasized" convention used by show()/showAlert().
-    static showActions({title, message, actions}) {
-        if (CustomConfirmDialog.instance) {
-            CustomConfirmDialog.instance.setState({visible: true, title, message, actions, onNo: null});
-        }
-    }
+    handleYes = () => this.current && this.finish(this.current.onYes);
 
-    close = () => this.setState({visible: false});
+    handleNo = () => this.current && this.finish(this.current.onNo);
 
-    handleYes = () => {
-        const {onYes} = this.state;
-        this.close();
-        onYes && onYes();
+    handleCancel = () => {
+        if (!this.current || !this.current.cancelable) return;
+        this.finish(this.current.onCancel);
     };
 
-    handleNo = () => {
-        const {onNo} = this.state;
-        this.close();
-        onNo && onNo();
-    };
-
-    handleAction = (onPress) => () => {
-        this.close();
-        onPress && onPress();
-    };
+    handleAction = (onPress) => () => this.current && this.finish(onPress);
 
     renderActionButtons() {
         const {actions} = this.state;
@@ -87,17 +108,18 @@ class CustomConfirmDialog extends React.Component {
     }
 
     render() {
-        const {visible, title, message, yesLabel, noLabel, singleButton, actions} = this.state;
+        const {visible, title, message, yesLabel, noLabel, singleButton, actions, cancelable} = this.state;
         const hasActions = !_.isNil(actions);
         return (
-            <Modal visible={visible} transparent animationType="fade" onRequestClose={this.handleNo}>
+            <Modal visible={visible} transparent animationType="fade" onRequestClose={this.handleCancel}>
                 <View style={styles.backdrop}>
                     <View style={styles.dialog}>
                         <View style={styles.titleRow}>
                             <Text style={styles.title}>{title}</Text>
-                            <TouchableOpacity onPress={this.handleNo} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                            {cancelable &&
+                            <TouchableOpacity onPress={this.handleCancel} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
                                 <AvniIcon type="MaterialIcons" name="close" style={styles.closeIcon}/>
-                            </TouchableOpacity>
+                            </TouchableOpacity>}
                         </View>
                         <ScrollView style={styles.bodyScroll}>
                             <Text style={styles.body}>{message}</Text>

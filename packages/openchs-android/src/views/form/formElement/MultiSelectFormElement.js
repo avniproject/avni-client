@@ -8,15 +8,12 @@ import FormElementLabelWithDocumentation from "../../common/FormElementLabelWith
 import Colors from "../../primitives/Colors";
 import Styles from "../../primitives/Styles";
 import Distances from "../../primitives/Distances";
+import AppFlavour from "../../../utility/AppFlavour";
 
 class MultiSelectFormElement extends AbstractFormElement {
 
-    // Any read-only (editable: false) multi-select reads as a fixed set of already-chosen values -
-    // a single talking-points/checklist-style card is a clearer presentation of that everywhere
-    // than a row of disabled answer pills, which look like inactive controls rather than a
-    // static result. Structural (any disabled multi-select), not tied to one field/form.
     get isChecklistCard() {
-        return this.isReadOnly;
+        return this.isReadOnly && AppFlavour.isTanuh();
     }
 
     renderChecklistCard() {

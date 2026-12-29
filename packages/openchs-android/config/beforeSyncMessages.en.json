@@ -92,5 +92,12 @@
   "Open settings": "Open settings",
   "switchingBackendMessage": "Switching backend, please wait...",
   "unknownError": "An unknown error occurred.",
-  "doingNothing": "Idle"
+  "doingNothing": "Idle",
+  "formShare.asPdf": "Share as PDF",
+  "formShare.asText": "Share as text",
+  "uploadVideoButtonLabel": "Upload Video",
+  "addVideoButtonLabel": "Record Video",
+  "settingUpDashboard": "Setting up your dashboard",
+  "dataAppearsAfterFirstSync": "Your data will appear here once the first sync finishes",
+  "skipLogin": "SKIP"
 }

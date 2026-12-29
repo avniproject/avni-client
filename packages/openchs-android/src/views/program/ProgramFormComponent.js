@@ -139,6 +139,7 @@ class ProgramFormComponent extends AbstractComponent {
                                       onValidationError={(x, y) => this.scrollToPosition(x, y)}
                                       groupAffiliation={this.props.state.groupAffiliation}
                                       subjectUUID={this.props.state.enrolment.individual.uuid}
+                                      newEntityUUID={this.props.state.isNewEntity ? this.props.state.enrolment.uuid : undefined}
                     />}
                 </View>
                 </ScrollView>

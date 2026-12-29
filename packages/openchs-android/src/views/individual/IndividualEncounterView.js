@@ -292,6 +292,7 @@ class IndividualEncounterView extends AbstractComponent {
                                           dataEntryDate={this.state.encounter.encounterDateTime}
                                           onValidationError={(x, y) => this.scrollToPosition(x, y)}
                                           subjectUUID={this.state.encounter.individual.uuid}
+                                          newEntityUUID={this.state.isNewEntity ? this.state.encounter.uuid : undefined}
                         />}
                     </View>
                     </ScrollView>

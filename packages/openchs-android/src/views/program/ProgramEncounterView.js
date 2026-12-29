@@ -323,6 +323,7 @@ class ProgramEncounterView extends AbstractComponent {
                             dataEntryDate={this.state.programEncounter.encounterDateTime}
                             onValidationError={(x, y) => this.scrollToPosition(x, y)}
                             subjectUUID={this.state.programEncounter.programEnrolment.individual.uuid}
+                            newEntityUUID={this.state.isNewEntity ? this.state.programEncounter.uuid : undefined}
                         />}
                     </View>
                     </ScrollView>

@@ -111,9 +111,7 @@ class SelectableItemGroup extends React.Component {
                                             chunked={true}
                                             validationResult={validationError}
                                             currentLocale={locale}
-                                            style={{
-                                                justifyContent: "center"
-                                            }}
+                                            style={{flex: 1, justifyContent: "center"}}
                                             disabled={disabled}
                                             value={radioLabelValue.value}
                                             onPressed={(value) => this.onItemPressed(value, checked, radioLabelValue.label)}/>

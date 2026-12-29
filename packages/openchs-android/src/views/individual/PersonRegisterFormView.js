@@ -157,6 +157,7 @@ class PersonRegisterFormView extends AbstractComponent {
                                               validationResults={this.state.validationResults}
                                               formElementsUserState={this.state.formElementsUserState}
                                               dataEntryDate={this.state.individual.registrationDate}
+                                              newEntityUUID={this.state.isNewEntity ? this.state.individual.uuid : undefined}
                                               onValidationError={(x, y) => this.scrollToPosition(x, y)}
                                               groupAffiliation={this.state.groupAffiliation}
                                               syncRegistrationConcept1UUID={subjectType.syncRegistrationConcept1}

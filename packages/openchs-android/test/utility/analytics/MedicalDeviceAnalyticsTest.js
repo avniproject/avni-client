@@ -14,7 +14,8 @@ jest.mock("@react-native-firebase/analytics", () => () => ({
 jest.mock("../../../src/framework/EnvironmentConfig", () => ({logAnalytics: () => true}));
 jest.mock("react-native-device-info", () => ({
     getBrand: () => "Brand", getModel: () => "Model", getTotalMemorySync: () => 0, getHardware: () => "hw",
-    getTotalMemory: () => Promise.resolve(0), getVersion: () => "1", getBuildNumber: () => "1"
+    getTotalMemory: () => Promise.resolve(0), getVersion: () => "1", getBuildNumber: () => "1",
+    getBundleId: () => "org.tanuh.openchsclient"
 }));
 
 // test/jestSetupFile.js mocks Analytics for every suite; this one tests the real module.

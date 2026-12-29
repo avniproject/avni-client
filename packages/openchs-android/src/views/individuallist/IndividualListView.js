@@ -15,6 +15,7 @@ import Distances from "../primitives/Distances";
 import Styles from '../primitives/Styles';
 import {View} from 'native-base';
 import deferPastInteractions from "../../utility/deferPastInteractions";
+import AppFlavour from "../../utility/AppFlavour";
 
 const BATCH_SIZE = 30;
 
@@ -121,7 +122,9 @@ class IndividualListView extends AbstractComponent {
           }}>{`   ${title}`}</Text>
           <Text style={{
               fontSize: 13, color: Colors.TextHint
-          }}>{`  •  ${data.length} ${this.I18n.t(data.length === 1 ? 'patient' : 'patients')}`}</Text>
+          }}>{AppFlavour.isTanuh()
+              ? `  •  ${data.length} ${this.I18n.t(data.length === 1 ? 'patient' : 'patients')}`
+              : `  •  ${this.I18n.t("matchingResults")}: ${data.length}`}</Text>
       </View>);
 
     renderItems = (item, section, listType, cardType) => {
@@ -164,11 +167,9 @@ class IndividualListView extends AbstractComponent {
                     func={this.props.backFunction}
                     icon={this.props.iconName}
                     iconFunc={this.props.iconFunction}/>
-                {/* Figma (node 2681-3728, "Total Patients" list) has no top-level "N matching results" summary
-                    bar - hiding it here. Per-section date headers below still show their own counts. */}
-                {/* <SearchResultsHeader
+                {!AppFlavour.isTanuh() && <SearchResultsHeader
                     totalCount={this.props.totalSearchResultsCount}
-                    displayedCount={this.props.totalSearchResultsCount}/> */}
+                    displayedCount={this.props.totalSearchResultsCount}/>}
                 {this.state.listReady && !this.props.loading ? (
                     <SectionList
                         style={{marginBottom: 16, flex: 1}}

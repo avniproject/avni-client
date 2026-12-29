@@ -304,7 +304,7 @@ class IndividualProfile extends AbstractComponent {
                 />
                 <View style={{flex: 1}}>
                     <Text style={{fontSize: Styles.titleSize, fontWeight: 'bold', color: Colors.TextPrimaryDark}}
-                          numberOfLines={1} ellipsizeMode='tail'>
+                          numberOfLines={2} ellipsizeMode='tail'>
                         {this.props.individual.getTranslatedNameString(this.I18n)} {this.props.individual.id}
                     </Text>
                     {isPerson &&
@@ -384,8 +384,7 @@ class IndividualProfile extends AbstractComponent {
                     <Text style={{fontSize: Styles.smallerTextSize, color: Colors.TextPrimaryDark, opacity: 0.7}}>
                         {this.I18n.t('location')}
                     </Text>
-                    <Text numberOfLines={1} ellipsizeMode='tail'
-                          style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimary, opacity: 0.7, marginTop: 2}}>
+                    <Text style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimary, opacity: 0.7, marginTop: 2}}>
                         {addressText}
                     </Text>
                 </View>
@@ -532,8 +531,7 @@ class IndividualProfile extends AbstractComponent {
                             marginTop: 12
                         }}>
                             <Text style={{fontSize: Styles.smallerTextSize, color: Colors.TextPrimaryDark, opacity: 0.7}}>{this.I18n.t('location')}</Text>
-                            <Text numberOfLines={1} ellipsizeMode={'tail'}
-                                  style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimary, opacity: 0.7, marginTop: 2}}>
+                            <Text style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimary, opacity: 0.7, marginTop: 2}}>
                                 {this.props.individual.fullAddress(this.I18n)}
                             </Text>
                         </View>

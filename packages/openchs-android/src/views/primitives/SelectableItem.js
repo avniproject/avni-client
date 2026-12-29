@@ -102,7 +102,7 @@ class SelectableItem extends React.Component {
             <Pressable onPress={onPress}
                        style={({pressed}) => [style, pressed && !disabled ? {opacity: 0.8} : {}]}
                        disabled={disabled}>
-                <View style={[SelectableItem.styles.pill, {backgroundColor, borderColor, borderWidth}]}>
+                <View style={[SelectableItem.styles.pill, this.props.chunked && {flex: 1, justifyContent: 'center'}, {backgroundColor, borderColor, borderWidth}]}>
                     {this.state.showAdditionalDetails ? <View style={additionalDetailsContainerStyle}>{this.props.children}</View> :
                         <View style={SelectableItem.styles.content}>
                             <MCIcon name={multiSelect

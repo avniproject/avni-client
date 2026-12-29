@@ -10,6 +10,7 @@ import Fonts from "../../primitives/Fonts";
 import Styles from "../../primitives/Styles";
 import FormElementLabelWithDocumentation from "../../common/FormElementLabelWithDocumentation";
 import _ from "lodash";
+import AppFlavour from "../../../utility/AppFlavour";
 
 export default class MultiSelectMediaFormElement extends MediaFormElement {
     static propTypes = {
@@ -86,10 +87,8 @@ export default class MultiSelectMediaFormElement extends MediaFormElement {
         this.setState(({mediaCount}) => ({mediaCount: mediaCount + 1}))
     }
 
-    // Configurable via a "minNumberOfMedia" key-value on the concept in the Form Builder;
-    // defaults to the 8-image minimum this field was originally designed around.
     get minRequiredMediaCount() {
-        return this.getFromKeyValue('minNumberOfMedia', 8);
+        return this.getFromKeyValue('minNumberOfMedia', null) || (AppFlavour.isTanuh() ? 8 : undefined);
     }
 
     renderMinimumCountHint() {
@@ -122,7 +121,7 @@ export default class MultiSelectMediaFormElement extends MediaFormElement {
         return (
             <View style={{marginVertical: 16}}>
                 <FormElementLabelWithDocumentation element={this.props.element}/>
-                {this.isImage && this.renderMinimumCountHint()}
+                {this.isImage && !_.isNil(this.minRequiredMediaCount) && this.renderMinimumCountHint()}
                 {_.map(_.range(0, this.state.mediaCount), index => this.renderMedia(index))}
                 <Button disabled={isDisabled}
                         style={{

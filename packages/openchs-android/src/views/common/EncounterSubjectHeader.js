@@ -7,6 +7,7 @@ import AbstractComponent from "../../framework/view/AbstractComponent";
 import SubjectProfilePicture from "./SubjectProfilePicture";
 import Styles from "../primitives/Styles";
 import Colors from "../primitives/Colors";
+import AppFlavour from "../../utility/AppFlavour";
 
 const AVATAR_SIZE = 56;
 
@@ -28,6 +29,38 @@ class EncounterSubjectHeader extends AbstractComponent {
         this.setState(state => ({addressExpanded: !state.addressExpanded}));
     }
 
+    genderAndAge(individual, i18n) {
+        if (!individual.isPerson()) return [];
+        return _.compact([!_.isNil(individual.gender) && individual.userProfileSubtext1(i18n),
+            !_.isNil(individual.dateOfBirth) && individual.userProfileSubtext2(i18n)]);
+    }
+
+    renderCompact(individual, addressText, isExpanded, onTogglePress) {
+        const i18n = this.I18n;
+        const details = [...this.genderAndAge(individual, i18n), ..._.compact([addressText])].join(' • ');
+        return (
+            <View style={{backgroundColor: '#ffffff', paddingVertical: 8, flexDirection: 'row', alignItems: 'center'}}>
+                <View style={{flex: 1}}>
+                    <Text style={{fontSize: Styles.normalTextSize, fontWeight: '500', color: Styles.blackColor}}
+                          numberOfLines={1} ellipsizeMode='tail'>
+                        {individual.getTranslatedNameString(i18n)}
+                    </Text>
+                    {!_.isEmpty(details) &&
+                    <Text style={{fontSize: Styles.smallerTextSize, color: Styles.greyText}}
+                          numberOfLines={isExpanded ? undefined : 1} ellipsizeMode='tail'>
+                        {details}
+                    </Text>}
+                </View>
+                {(!_.isEmpty(addressText) || !_.isNil(this.props.onToggleExpand)) &&
+                <TouchableOpacity onPress={onTogglePress} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                    <Text style={{fontSize: Styles.smallerTextSize, color: Colors.ActionButtonColor, marginLeft: 8}}>
+                        {i18n.t(isExpanded ? 'viewLess' : 'viewMore')}
+                    </Text>
+                </TouchableOpacity>}
+            </View>
+        );
+    }
+
     render() {
         const {individual, onToggleExpand} = this.props;
         const isExternallyControlled = !_.isNil(onToggleExpand);
@@ -35,6 +68,8 @@ class EncounterSubjectHeader extends AbstractComponent {
         const onTogglePress = isExternallyControlled ? onToggleExpand : () => this.toggleAddressExpanded();
         const i18n = this.I18n;
         const addressText = individual.lowestTwoLevelAddress(i18n);
+        if (!AppFlavour.isTanuh()) return this.renderCompact(individual, addressText, isExpanded, onTogglePress);
+        const genderAndAge = this.genderAndAge(individual, i18n);
         return (
             <View style={{backgroundColor: '#ffffff', paddingTop: 16, paddingBottom: 12}}>
                 <View style={{flexDirection: 'row', alignItems: 'center'}}>
@@ -50,9 +85,9 @@ class EncounterSubjectHeader extends AbstractComponent {
                               numberOfLines={1} ellipsizeMode='tail'>
                             {individual.getTranslatedNameString(i18n)}
                         </Text>
-                        {individual.isPerson() &&
+                        {!_.isEmpty(genderAndAge) &&
                         <Text style={{fontSize: Styles.normalTextSize, color: Styles.blackColor, marginTop: 2}}>
-                            {individual.userProfileSubtext1(i18n)} • {individual.userProfileSubtext2(i18n)}
+                            {genderAndAge.join(' • ')}
                         </Text>}
                     </View>
                 </View>

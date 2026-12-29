@@ -10,6 +10,7 @@ import FormElementLabelWithDocumentation from "../../common/FormElementLabelWith
 import SelectableItemGroup from "../../primitives/SelectableItemGroup";
 import SegmentedOptions from "../../primitives/SegmentedOptions";
 import UserInfoService from "../../../service/UserInfoService";
+import AppFlavour from "../../../utility/AppFlavour";
 import {captureMethodFor} from "../../../utility/anupath/AnuPathFields";
 import {logMedicalDeviceCaptureMethod} from "../../../utility/Analytics";
 
@@ -20,6 +21,7 @@ const DISPLAY_AS_SEGMENTED_KEY = "displayAsSegmented";
 const MAX_SEGMENTED_OPTIONS = 4;
 // Answer pre-selected on a segmented question that has no answer yet.
 const DEFAULT_SEGMENTED_ANSWER_PATTERN = /^device\b/i;
+const defaultedSegmentedAnswers = new Set();
 
 class SelectFormElement extends AbstractFormElement {
     static propTypes = {
@@ -28,6 +30,7 @@ class SelectFormElement extends AbstractFormElement {
         isSelected: PropTypes.func.isRequired,
         validationResult: PropTypes.object,
         allowedValues: PropTypes.array,
+        newEntityUUID: PropTypes.string,
         // Set by the last question inside a repeatable card - that card already has its own
         // border, so this element's usual divider-from-next-question line would sit redundantly
         // inside it.
@@ -60,13 +63,12 @@ class SelectFormElement extends AbstractFormElement {
         return _.filter(this.getAnswers(), ans => this.props.isSelected(ans.concept.uuid));
     }
 
-    // By design: a segmented capture-method question (e.g. "Device run" / "Manual run") opens with the device
-    // option already chosen, so the device fields its rules show are visible straight away. Only for questions
-    // opted in with displayAsSegmented, and only when nothing is chosen: an existing answer (e.g. "Manual run")
-    // is never overwritten and the worker can switch at any time. A question left unanswered (a record saved
-    // before this question existed, or an answer the worker cleared) gets "Device run" again when the page
-    // is shown.
+    // Pre-picks the "Device..." answer once per new record only, so an edit or a later user clear is never overwritten.
     onViewDidMount() {
+        if (!AppFlavour.isTanuh() || _.isNil(this.props.newEntityUUID)) return;
+        const defaultKey = `${this.props.newEntityUUID}:${this.props.element.uuid}:${this.props.questionGroupIndex}`;
+        if (defaultedSegmentedAnswers.has(defaultKey)) return;
+        defaultedSegmentedAnswers.add(defaultKey);
         const disabled = this.props.element.editable === false;
         const answers = this.getAnswers();
         if (!this.shouldRenderSegmented(answers.length, disabled, this.props.element.concept.hasMedia())) return;

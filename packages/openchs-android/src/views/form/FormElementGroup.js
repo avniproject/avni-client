@@ -43,6 +43,7 @@ import SingleSelectEncounterFormElement from "./formElement/SingleSelectEncounte
 import MultiSelectEncounterFormElement from "./formElement/MultiSelectEncounterFormElement";
 import MediaV2FormElement from "./formElement/MediaV2FormElement";
 import Colors from "../primitives/Colors";
+import AppFlavour from "../../utility/AppFlavour";
 import DeviceReadingButton, {deviceTestFor, isAnuPathDetailsElement} from "./device/DeviceReadingButton";
 import {CARD_GROUP_KEY, captureQuestionPhrase, normaliseName} from "../../utility/anupath/AnuPathFields";
 
@@ -61,6 +62,7 @@ class FormElementGroup extends AbstractComponent {
         syncRegistrationConcept2UUID: PropTypes.string,
         allowedSyncConcept1Values: PropTypes.array,
         allowedSyncConcept2Values: PropTypes.array,
+        newEntityUUID: PropTypes.string,
     };
 
     constructor(props, context) {
@@ -150,15 +152,17 @@ class FormElementGroup extends AbstractComponent {
         // The last question inside a card drops its own divider; the card draws one below itself instead.
         const lastInCard = this.lastElementsOfCards(topLevelElements);
         const unsupportedFormElements = formElements.filter(fe => !_.includes(_.values(Concept.dataType), fe.concept.datatype));
+        const groupStyles = AppFlavour.isTanuh() ? {} : (this.props.group.styles || {});
         return (<View>
                 {formElements.length < 1 ? <View/> :
-                    <View style={{backgroundColor: Colors.SectionHeaderBackground, paddingVertical: 10}}>
+                    <View style={[{backgroundColor: Colors.SectionHeaderBackground, paddingVertical: 10},
+                        !_.isEmpty(groupStyles.backgroundColor) && {backgroundColor: groupStyles.backgroundColor}]}>
                         <Text
                             style={[
                                 Styles.formGroupLabel,
-                                // this.props.group.styles, // temporarily disabled: forcing the new design's grey/dark-teal look for every form's group header, overriding any per-group backgroundColour/textColour set in the Form Builder. Re-enable (and drop the two lines below) to restore per-form custom group colors.
-                                {paddingHorizontal: Distances.ScaledContainerHorizontalDistanceFromEdge},
-                                {color: Colors.BrandPrimaryDark, fontWeight: '500'}
+                                {color: Colors.BrandPrimaryDark, fontWeight: '500'},
+                                groupStyles,
+                                {paddingHorizontal: Distances.ScaledContainerHorizontalDistanceFromEdge}
                             ]}>
                             {this.I18n.t(this.props.group.name)}
                         </Text>
@@ -223,6 +227,7 @@ class FormElementGroup extends AbstractComponent {
                                                                       element={formElement}
                                                                       hideBottomBorder={lastInCard.has(formElement.uuid)}
                                                                       singleCodedValue={this.getSelectedAnswer(formElement.concept, new SingleCodedValue())}
+                                                                      newEntityUUID={this.props.newEntityUUID}
                                                                       actionName={this.props.actions["TOGGLE_SINGLESELECT_ANSWER"]}
                                                                       validationResult={validationResult}
                                                                       allowedValues={allowedValues}/>, uniqueKey, formElement.uuid === erroredUUID);
