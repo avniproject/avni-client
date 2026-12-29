@@ -49,6 +49,8 @@ class SqliteFactory {
 
         // Set PRAGMAs before migrations
         db.executeSync("PRAGMA journal_mode = WAL");
+        // Without a limit the write-ahead log stays at the size of the heaviest write ever made.
+        db.executeSync("PRAGMA journal_size_limit = 8388608");
         db.executeSync("PRAGMA foreign_keys = OFF");
 
         const runner = new MigrationRunner(db);
@@ -60,6 +62,22 @@ class SqliteFactory {
         SqliteFactory._seedSettings(db);
 
         return db;
+    }
+
+    // Its own lock and worker thread; under WAL a reader here does not block the app's connection. The caller closes it.
+    static async openReadOnlyConnection() {
+        const {open} = require("@op-engineering/op-sqlite");
+        const options = {name: DB_NAME, location: DB_LOCATION};
+        const encryptionKey = await EncryptionService.getEncryptionKey();
+        if (!_.isNil(encryptionKey)) options.encryptionKey = encryptionKeyToHex(encryptionKey);
+        const connection = open(options);
+        try {
+            await connection.execute("PRAGMA query_only = 1");
+        } catch (e) {
+            connection.close();
+            throw e;
+        }
+        return connection;
     }
 
     // Column names must match Settings schema in openchs-models.
@@ -102,7 +120,9 @@ class SqliteFactory {
         const entityMappingConfig = EntityMappingConfig.getInstance();
         const tableMetaMap = SchemaGenerator.generateAll(entityMappingConfig);
         const realmSchemaMap = SchemaGenerator.buildRealmSchemaMap(entityMappingConfig);
-        return new SqliteProxy(db, entityMappingConfig, tableMetaMap, realmSchemaMap);
+        const proxy = new SqliteProxy(db, entityMappingConfig, tableMetaMap, realmSchemaMap);
+        proxy.optimize();
+        return proxy;
     }
 
     // The SQLite counterpart of EntityMappingConfig.getSchemaVersion(): the newest migration this

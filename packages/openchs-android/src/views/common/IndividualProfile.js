@@ -31,6 +31,11 @@ import GlificScheduledAndSentMsgsView from '../glific/GlificScheduledAndSentMsgs
 import CustomConfirmDialog from "./CustomConfirmDialog";
 import deferPastInteractions from "../../utility/deferPastInteractions";
 import Perf from "../../utility/perf";
+import {fullAddressOf} from "../../utility/SubjectAddress";
+import ConsentStatusButton from "../consent/ConsentStatusButton";
+import {onConsentStatusPress} from "../consent/ConsentStepNavigation";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
+import {dataEntryDisabled} from "../consent/RegistrationEditAction";
 
 class IndividualProfile extends AbstractComponent {
     static propTypes = {
@@ -39,7 +44,10 @@ class IndividualProfile extends AbstractComponent {
         programsAvailable: PropTypes.bool,
         hideEnrol: PropTypes.bool,
         textColor: PropTypes.string,
-        displayOnly: PropTypes.bool.isRequired
+        displayOnly: PropTypes.bool.isRequired,
+        // The person's consent as the subject dashboard read it (ConsentService.profileFor). Only that dashboard passes
+        // it, so the beneficiary dashboard and the wizards never show Consent (#2286).
+        consent: PropTypes.object
     };
 
     static viewContext = {
@@ -81,6 +89,14 @@ class IndividualProfile extends AbstractComponent {
 
     }
 
+    // The status the dashboard read on load, focus or the end of a sync (#2286); drawing reads nothing.
+    renderConsentButton() {
+        const consent = this.props.consent;
+        if (_.isNil(consent)) return null;
+        return <ConsentStatusButton status={consent.statusResult.status} I18n={this.I18n}
+                                    onPress={() => onConsentStatusPress(this, this.props.individual, consent)}/>;
+    }
+
     renderWhatsappButton(individualUUID) {
         const number = this.getMobileNoFromObservation();
         const {enableMessaging} = this.getService(OrganisationConfigService).getSettings();
@@ -115,6 +131,8 @@ class IndividualProfile extends AbstractComponent {
     }
 
     captureLocation = _.debounce(() => {
+        // A person who withdrew consent gets no new location (#2288); refused before the phone looks for one.
+        if (refuseIfWithdrawn(this.props.individual, (name) => this.context.getService(name))) return;
         this.dispatchAction(Actions.TOGGLE_PROGRESS_INDICATOR, {displayProgressIndicator: true});
         
         setTimeout(() => {
@@ -291,7 +309,7 @@ class IndividualProfile extends AbstractComponent {
     renderProfileHeader() {
         const isPerson = this.props.individual.subjectType.isPerson();
         const showLocationIcon = !AppFlavour.isTanuh();
-        const address = this.props.individual.fullAddress(this.I18n);
+        const address = fullAddressOf(this.props.individual, this.I18n);
         return (
             <View style={{flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingTop: 16, paddingBottom: 12}}>
                 <SubjectProfilePicture
@@ -325,7 +343,8 @@ class IndividualProfile extends AbstractComponent {
         const icons = [
             this.renderCommentIcon(),
             this.renderCallButton(),
-            this.renderWhatsappButton(this.props.individual.uuid)
+            this.renderWhatsappButton(this.props.individual.uuid),
+            this.renderConsentButton()
         ].filter(icon => icon !== null);
         if (icons.length === 0) return null;
         return (
@@ -343,17 +362,23 @@ class IndividualProfile extends AbstractComponent {
         return this.hasSubjectLocation() ? this.showLocationOptions() : this.captureLocation();
     }
 
+    // A withdrawn person gets no new location: capture is greyed and does nothing, viewing a saved one stays open.
+    locationCaptureDisabled() {
+        return !this.hasSubjectLocation() && dataEntryDisabled(this.props.individual, (name) => this.context.getService(name));
+    }
+
     // Captures the subject's GPS point. Kept apart from the village name, so it can't be read as "change the village".
     renderSubjectLocationIcon() {
+        const disabled = this.locationCaptureDisabled();
         return (
-            <TouchableOpacity style={Styles.iconContainer} onPress={() => this.onLocationPress()}>
+            <TouchableOpacity disabled={disabled} style={Styles.iconContainer} onPress={() => this.onLocationPress()}>
                 <View style={Styles.iconCircle}>
                     <MaterialIcon
                         name={this.hasSubjectLocation() ? 'location-on' : 'add-location-alt'}
-                        style={{color: Colors.BrandPrimaryDark, fontSize: 36}}
+                        style={{color: disabled ? Colors.DisabledButtonColor : Colors.BrandPrimaryDark, fontSize: 36}}
                     />
                 </View>
-                <Text style={Styles.iconLabel}>{this.I18n.t('location')}</Text>
+                <Text style={[Styles.iconLabel, disabled && {color: Colors.DisabledButtonColor}]}>{this.I18n.t('location')}</Text>
             </TouchableOpacity>
         );
     }
@@ -362,9 +387,11 @@ class IndividualProfile extends AbstractComponent {
     // corner "Location" icon - only the entry point moved to this full-width Figma-style chip.
     renderLocationChip() {
         const hasLocation = this.hasSubjectLocation();
-        const addressText = this.props.individual.fullAddress(this.I18n);
+        const disabled = this.locationCaptureDisabled();
+        const addressText = fullAddressOf(this.props.individual, this.I18n);
         return (
             <TouchableOpacity
+                disabled={disabled}
                 onPress={() => this.onLocationPress()}
                 style={{
                     flexDirection: 'row',
@@ -388,7 +415,7 @@ class IndividualProfile extends AbstractComponent {
                         {addressText}
                     </Text>
                 </View>
-                <Text style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimaryDark, fontWeight: '500', marginLeft: 8}}>
+                <Text style={{fontSize: Styles.smallTextSize, color: disabled ? Colors.DisabledButtonColor : Colors.BrandPrimaryDark, fontWeight: '500', marginLeft: 8}}>
                     {this.I18n.t(hasLocation ? 'changeLocation' : 'addLocation')}
                 </Text>
             </TouchableOpacity>
@@ -435,18 +462,13 @@ class IndividualProfile extends AbstractComponent {
             || nextProps.displayOnly !== this.props.displayOnly
             || nextProps.programsAvailable !== this.props.programsAvailable
             || nextProps.hideEnrol !== this.props.hideEnrol
+            || nextProps.consent !== this.props.consent
             || !General.objectsShallowEquals(nextState, this.state);
     }
 
     render() {
         General.logDebug('IndividualProfile', 'render');
-        let isPerson = this.props.individual.subjectType.isPerson();
-        let headingSuffixesList = [this.props.individual.fullAddress(this.I18n)]
-        if (isPerson) {
-            headingSuffixesList.unshift(this.props.individual.userProfileSubtext2(this.I18n)); //localized Age
-            headingSuffixesList.unshift(this.props.individual.userProfileSubtext1(this.I18n)); //localized Gender
-        }
-        let headingSuffix = _.join(headingSuffixesList, ", ")
+        const isPerson = this.props.individual.subjectType.isPerson();
         return <View style={{backgroundColor: Colors.GreyContentBackground}}>
             {(this.props.viewContext !== IndividualProfile.viewContext.Wizard) ?
                 (
@@ -532,7 +554,7 @@ class IndividualProfile extends AbstractComponent {
                         }}>
                             <Text style={{fontSize: Styles.smallerTextSize, color: Colors.TextPrimaryDark, opacity: 0.7}}>{this.I18n.t('location')}</Text>
                             <Text style={{fontSize: Styles.smallTextSize, color: Colors.BrandPrimary, opacity: 0.7, marginTop: 2}}>
-                                {this.props.individual.fullAddress(this.I18n)}
+                                {fullAddressOf(this.props.individual, this.I18n)}
                             </Text>
                         </View>
                     </View>

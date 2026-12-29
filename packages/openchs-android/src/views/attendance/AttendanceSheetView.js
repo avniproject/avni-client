@@ -24,6 +24,7 @@ import FormShareActionSheetController from "../common/FormShareActionSheetContro
 import SessionShareService from "../../service/attendance/SessionShareService";
 import {Session} from "avni-models";
 import _ from "lodash";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 // Attendance can be captured/edited only within this many days before today;
 // older sessions are view-only. Future dates are blocked at the picker.
@@ -70,7 +71,10 @@ class AttendanceSheetView extends AbstractComponent {
         this._onSelectDate(moment(date).format("YYYY-MM-DD"));
     };
 
+    // Marking, editing or saying a session didn't happen all save for the group, so a group that withdrew consent is
+    // refused here (#2288). The sheet itself stays open, to see what was recorded.
     _navigateWithType = (attendanceType, ViewClass) => {
+        if (refuseIfWithdrawn(this.props.groupSubject, (name) => this.context.getService(name))) return;
         const status = this.state.selectedDate ? this.state.statusByDate.get(this.state.selectedDate) : null;
         TypedTransition.from(this)
             .with({

@@ -52,6 +52,16 @@ function extractErrorKey(responseBody) {
     return responseBody;
 }
 
+// A 400 body like {"message": "Person abc is not on the server."} carries a sentence meant to be read.
+function extractMessage(responseBody) {
+    if (!_.isString(responseBody)) return null;
+    try {
+        const parsed = JSON.parse(responseBody);
+        if (parsed && !_.isString(parsed.error) && _.isString(parsed.message) && !_.isEmpty(parsed.message)) return parsed.message;
+    } catch (e) { /* not JSON */ }
+    return null;
+}
+
 export function getAvniError(serverError, i18n) {
     const statusCode = getStatusCode(serverError);
     const errorCode = _.isNil(statusCode) ? "" : `Http ${statusCode}`;
@@ -65,6 +75,9 @@ export function getAvniError(serverError, i18n) {
             avniError.showOnlyUserMessage = true;
         } else if (_.includes(knownServerExceptionMessages, errorMessageKey)) {
             avniError.userMessage = `${i18n.t(ErrorCodes[errorMessageKey] || errorMessageKey)}`;
+            avniError.showOnlyUserMessage = true;
+        } else if (!_.isNil(extractMessage(errorMessage))) {
+            avniError.userMessage = extractMessage(errorMessage);
             avniError.showOnlyUserMessage = true;
         } else {
             avniError.userMessage = `${i18n.t(statusMessageKey)}. ${errorCode}. ${errorMessage}`;

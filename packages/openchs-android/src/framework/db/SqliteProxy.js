@@ -17,6 +17,8 @@ import {schemaNameToTableName, camelToSnake, encryptionKeyToHex} from "./SqliteU
 import {EMBEDDED_SCHEMA_NAMES} from "./SchemaGenerator";
 import General from "../../utility/General";
 
+const SHORT_TRANSACTION_ROWS = 200;
+
 class SqliteProxy {
     /**
      * @param {Object} db - op-sqlite database instance
@@ -231,6 +233,31 @@ class SqliteProxy {
         const sql = `SELECT COUNT(*) AS cnt FROM ${tableMeta.tableName}${where}`;
         const rows = this._executeQuery(sql, params);
         return (rows && rows.length > 0) ? Number(rows[0].cnt) || 0 : 0;
+    }
+
+    // Reads every record, so it must run on a separate connection: even async, it would hold this connection's lock for the whole scan.
+    // existingColumns (table name -> Set of column names) leaves out what the database lacks; null when it has none of them.
+    countObservationsAndPointsSql(existingColumns) {
+        const valid = (col, expr) => `CASE WHEN json_valid(${col}) THEN ${expr} ELSE 0 END`;
+        const objectsIn = (col) => valid(col, `CASE json_type(${col}) WHEN 'array' THEN json_array_length(${col}) WHEN 'object' THEN 1 ELSE 0 END`);
+        const pointIn = (col, path) => valid(col, `CASE WHEN json_type(${col}, '${path}') = 'object' THEN 1 ELSE 0 END`);
+        const tableReads = [];
+        this.tableMetaMap.forEach(tableMeta => {
+            const observationTerms = [], pointTerms = [];
+            const columns = existingColumns && existingColumns.get(tableMeta.tableName.toLowerCase());
+            _.forEach(tableMeta.embeddedProperties, (type, propName) => {
+                const col = camelToSnake(propName);
+                if (existingColumns && !(columns && columns.has(col.toLowerCase()))) return;
+                if (type === "Observation") observationTerms.push(objectsIn(col));
+                else if (type === "Point") pointTerms.push(objectsIn(col));
+                else if (type === "SubjectLocation") pointTerms.push(pointIn(col, "$.coordinates"));
+            });
+            if (observationTerms.length === 0 && pointTerms.length === 0) return;
+            const sum = (terms) => terms.length ? `COALESCE(SUM(${terms.join(" + ")}), 0)` : "0";
+            tableReads.push(`SELECT ${sum(observationTerms)} AS observations, ${sum(pointTerms)} AS points FROM ${tableMeta.tableName}`);
+        });
+        if (tableReads.length === 0) return existingColumns ? null : "SELECT 0 AS observations, 0 AS points";
+        return `SELECT COALESCE(SUM(observations), 0) AS observations, COALESCE(SUM(points), 0) AS points FROM (${tableReads.join(" UNION ALL ")})`;
     }
 
     /**
@@ -556,6 +583,17 @@ class SqliteProxy {
         return new entityClass(this.hydrator.createLazyGroup(type, rows).buildAt(0));
     }
 
+    // A batch's transaction stays open across op-sqlite's await, and any write() in that time rolls it back; work
+    // that runs while the user keeps saving writes its batches in short synchronous transactions instead.
+    async inShortTransactions(work) {
+        this._shortTransactions = (this._shortTransactions || 0) + 1;
+        try {
+            return await work();
+        } finally {
+            this._shortTransactions -= 1;
+        }
+    }
+
     write(callback) {
         if (this._inTransaction) {
             // Already in a transaction — just run the callback
@@ -627,6 +665,15 @@ class SqliteProxy {
     close() {
         if (this.db.close) {
             this.db.close();
+        }
+    }
+
+    // Without statistics the planner searches child tables by `voided`, which nearly every row matches.
+    optimize() {
+        try {
+            this.db.executeSync("PRAGMA optimize=0x10002");
+        } catch (e) {
+            General.logWarn("SqliteProxy", `PRAGMA optimize failed: ${e.message}`);
         }
     }
 
@@ -717,7 +764,14 @@ class SqliteProxy {
         });
 
         const start = Date.now();
-        await this.db.executeBatch(commands);
+        if (this._shortTransactions > 0) {
+            for (const chunk of _.chunk(commands, SHORT_TRANSACTION_ROWS)) {
+                this.write(() => chunk.forEach(([sql, params]) => this._executeRaw(sql, params)));
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+        } else {
+            await this.db.executeBatch(commands);
+        }
         const elapsed = Date.now() - start;
 
         if (elapsed > this.slowQueryThreshold) {

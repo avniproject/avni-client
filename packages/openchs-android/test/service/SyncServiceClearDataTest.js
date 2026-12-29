@@ -74,6 +74,8 @@ function buildSyncService({failOn = null} = {}) {
     svc.messageService = {init: jest.fn()};
     svc.ruleService = {init: jest.fn()};
     svc.wipedBackends = wipedBackends;
+    svc.clinicSharing = {clearState: jest.fn(async () => {}), clearLedger: jest.fn(async () => {})};
+    svc.getService = jest.fn(() => svc.clinicSharing);
     return svc;
 }
 
@@ -88,6 +90,14 @@ describe('clearData wipes both backends (#2083)', () => {
         mockGlobalContext.switchBackend.mockImplementation((target) => { activeBackend = target; });
         await SqliteMigrationService.persistStateForUser('anjali@phulwari', {activeBackend: 'sqlite'});
         await SessionUsername.set('anjali@phulwari');
+    });
+
+    it("clears clinic sharing's own files: hub cursor, parked records and holds from the previous data", async () => {
+        const svc = buildSyncService();
+
+        await svc.clearData();
+
+        expect([svc.clinicSharing.clearState, svc.clinicSharing.clearLedger].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
     });
 
     it('clears both backends and lands on Realm, starting from Realm', async () => {
@@ -115,6 +125,34 @@ describe('clearData wipes both backends (#2083)', () => {
         await svc.clearData();
 
         expect(svc.entitySyncStatusService.setup).toHaveBeenCalledTimes(2);
+    });
+
+    // #2196: labels and shared rules are read once in init(); after the wipe they must be
+    // reread from the database the phone lands on, or the previous data stays on screen.
+    it('reloads labels and shared rules from Realm after landing on it', async () => {
+        activeBackend = 'sqlite';
+        const svc = buildSyncService();
+        const reloadedOn = [];
+        ['ruleEvaluationService', 'messageService', 'ruleService'].forEach(name =>
+            svc[name].init.mockImplementation(() => reloadedOn.push([name, activeBackend])));
+
+        await svc.clearData();
+
+        expect(reloadedOn).toEqual([
+            ['ruleEvaluationService', 'realm'],
+            ['messageService', 'realm'],
+            ['ruleService', 'realm'],
+        ]);
+    });
+
+    it('reloads every service before failing on the first that could not reload', async () => {
+        const svc = buildSyncService();
+        svc.messageService.init.mockImplementation(() => { throw new Error('translations unreadable'); });
+
+        await expect(svc.clearData()).rejects.toThrow('translations unreadable');
+
+        expect(svc.ruleEvaluationService.init).toHaveBeenCalledTimes(1);
+        expect(svc.ruleService.init).toHaveBeenCalledTimes(1);
     });
 
     it('drops every migration record and the session username', async () => {
@@ -173,6 +211,17 @@ describe('clearData wipes both backends (#2083)', () => {
 
         expect(markerPresentAtFirstWipe).toBe(false);
         expect(await LastSyncCompleted.didComplete()).toBe(false);
+    });
+
+    // The next user, or this one on an empty phone, must not be sent the old database's counts.
+    it('drops the kept SQLite observation and point counts', async () => {
+        const {SQLITE_COUNTS_KEY} = require('../../src/service/SqliteCounts');
+        await AsyncStorage.setItem(SQLITE_COUNTS_KEY, JSON.stringify({username: 'u', observations: 9, points: 1}));
+        const svc = buildSyncService();
+
+        await svc.clearData();
+
+        expect(AsyncStorage.__store.has(SQLITE_COUNTS_KEY)).toBe(false);
     });
 
     // A wipe through a handle a failed reopen left closed clears nothing, and the reopen at

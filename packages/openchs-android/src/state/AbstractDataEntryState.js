@@ -16,6 +16,8 @@ import Perf from "../utility/perf";
 import {EncounterType, Privilege} from "openchs-models";
 import ProgramService from "../service/program/ProgramService";
 import {logFormPageDuration} from "../utility/Analytics";
+import {keepReturnToSource, returnsToSource} from "../utility/ReturnToSource";
+import ErrorUtil from "../framework/errorHandling/ErrorUtil";
 
 const findPageElement = (state, uuid) => {
     const pageElements = _.invoke(state.formElementGroup, 'getFormElements') || [];
@@ -88,12 +90,7 @@ class AbstractDataEntryState {
         return {};
     }
 
-    // A form rule can attach an error to the capture chooser (the "Device run / Manual run" selector,
-    // marked displayAsSegmented). Avni re-runs rules on page
-    // entry and on every tap, so that message would be red before the worker has done anything. While the
-    // page is being filled it is held back (recorded as a pass); _applyCaptureChooserRuleErrors re-applies it
-    // when NEXT is tapped, where it shows and blocks as usual. Every other question and error is unchanged.
-    // Written as module functions so states and test doubles that borrow these methods keep working.
+    // Rule errors on a segmented capture chooser stay hidden while the page is filled and show on NEXT.
     _applyCaptureChooserRuleErrors(context) {
         applyCaptureChooserRuleErrors(this, context);
     }
@@ -352,7 +349,9 @@ class AbstractDataEntryState {
     _handleLastPageValidationResults(validationResults, context, ruleService, action) {
         this.handleValidationResults(validationResults, context);
         let decisions, checklists, nextScheduledVisits;
-        if (!ValidationResult.hasValidationError(this.validationResults)) {
+        if (ValidationResult.hasValidationError(this.validationResults)) {
+            this.reportRulesSkippedByNonRuleFailure(validationResults);
+        } else {
             decisions = this.executeRule(ruleService, context);
             checklists = this.getChecklists(ruleService, context);
             nextScheduledVisits = this.getNextScheduledVisits(ruleService, context);
@@ -364,7 +363,9 @@ class AbstractDataEntryState {
     async _handleLastPageValidationResultsAsync(validationResults, context, ruleService, action) {
         this.handleValidationResults(validationResults, context);
         let decisions, checklists, nextScheduledVisits;
-        if (!ValidationResult.hasValidationError(this.validationResults)) {
+        if (ValidationResult.hasValidationError(this.validationResults)) {
+            this.reportRulesSkippedByNonRuleFailure(validationResults);
+        } else {
             decisions = await this.executeRule(ruleService, context);
             checklists = this.getChecklists(ruleService, context);
             nextScheduledVisits = this.getNextScheduledVisits(ruleService, context);
@@ -373,9 +374,20 @@ class AbstractDataEntryState {
         action.completed(this, decisions, validationResults, checklists, nextScheduledVisits, action.fromSDV);
     }
 
+    // Skipping rules is meant for a failing Validation rule; any other failure here saves the entity without its decisions and visits.
+    reportRulesSkippedByNonRuleFailure(ruleValidationResults) {
+        const ruleKeys = _.map(ruleValidationResults, 'formIdentifier');
+        const others = _.filter(this.validationResults, (vr) => !vr.success && !_.includes(ruleKeys, vr.formIdentifier));
+        if (_.isEmpty(others)) return;
+        const keys = others.map((vr) => `${vr.formIdentifier}(${vr.messageKey})`).join(', ');
+        General.logWarn('AbstractDataEntryState', `Rules skipped on ${this.getEntityType()} by non-rule failures: ${keys}`);
+        ErrorUtil.notifyBugsnag(new Error(`Decision and visit schedule rules skipped on ${this.getEntityType()} by non-rule failures: ${keys}`), 'AbstractDataEntryState');
+    }
+
     updateWorkLists(ruleService, oldWorkLists, nextScheduledVisits, context) {
         if (_.isNil(oldWorkLists))
             return null;
+        const returnToSource = returnsToSource(oldWorkLists);
         let workLists = oldWorkLists;
         let currentWorkItem = workLists.getCurrentWorkItem();
         if (currentWorkItem.type === WorkItem.type.REGISTRATION) {
@@ -391,6 +403,7 @@ class AbstractDataEntryState {
         // Run the WorkListUpdation rule first so anything the rule queues (e.g. a SHARE work item)
         // takes precedence over the default "register another of the same type" fallback below.
         workLists = ruleService.updateWorkLists(workLists, {entity: this.getEntity()}, this.getEntityType());
+        if (returnToSource) keepReturnToSource(workLists);
 
         if (!workLists.peekNextWorkItem()) {
             if (currentWorkItem.type === WorkItem.type.REGISTRATION) {
@@ -589,6 +602,13 @@ class AbstractDataEntryState {
                 return ValidationResult.failure(validationKey, "giveLocationPermissions");
             case Geo.ErrorCodes.PERMISSION_NEVER_ASK_AGAIN:
                 return ValidationResult.failure(validationKey, "giveLocationPermissionFromSettings");
+            case Geo.ErrorCodes.TIMEOUT:
+            case Geo.ErrorCodes.POSITION_UNAVAILABLE:
+            case Geo.ErrorCodes.PLAY_SERVICE_NOT_AVAILABLE:
+            case Geo.ErrorCodes.INTERNAL_ERROR:
+                return ValidationResult.failure(validationKey, "locationNotFound");
+            case Geo.ErrorCodes.REQUEST_PENDING:
+                return ValidationResult.failure(validationKey, "waitingForLocation");
             default:
                 return ValidationResult.successful(validationKey);
         }

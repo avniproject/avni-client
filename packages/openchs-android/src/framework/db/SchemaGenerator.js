@@ -35,6 +35,7 @@ const JSON_UUID_ARRAY_LIST_PROPERTIES = {
     'ReportCard.standardReportCardInputEncounterTypes': 'EncounterType',
     'TaskType.metadataSearchFields': 'Concept',
     'AttendanceRecord.reasonConceptUUIDs': null,
+    'PublishedConsentNotice.completeLanguages': null,
 };
 
 // e.g. ('Concept','ConceptAnswer') -> 'answers'; null if not a JSON-array list.

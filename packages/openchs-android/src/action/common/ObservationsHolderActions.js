@@ -24,10 +24,7 @@ class ObservationsHolderActions {
         })
     }
 
-    // The device-capture chooser (the segmented "Device run / Manual run" question, opted in with the
-    // displayAsSegmented key-value) is mandatory, but un-choosing it while filling the form should
-    // not flash a red "no value" message - the worker sees it only when tapping NEXT, where the page
-    // is validated again as usual. Other errors, and every other question, behave as before.
+    // A segmented capture chooser's empty-value error waits until NEXT, so un-choosing it does not flash red.
     static deferEmptyErrorUntilNext(formElement, validationResult) {
         if (validationResult.success || validationResult.messageKey !== 'emptyValidationMessage') return validationResult;
         if (!ObservationsHolderActions.isCaptureChooser(formElement)) return validationResult;
@@ -129,8 +126,7 @@ class ObservationsHolderActions {
     static _getFormElementStatuses(newState, context) {
         const formElementStatuses = ObservationsHolderActions.updateFormElements(newState.formElementGroup, newState, context);
         const removedObs = newState.observationsHolder.removeNonApplicableObs(newState.formElementGroup.getFormElements(), newState.filteredFormElements);
-        // anuPath: a device reading no longer in use (its value question became non-applicable, e.g. the
-        // capture method moved to Manual run) takes its "Device details" with it.
+        // A device reading that is no longer applicable takes its device details with it.
         _.forEach(orphanedDeviceDetails(newState.formElementGroup.getFormElements(), newState.filteredFormElements),
             (fe) => removedObs.push(..._.compact(_.castArray(newState.observationsHolder._removeObs(fe)))));
         if (_.isEmpty(removedObs)) {
@@ -159,7 +155,13 @@ class ObservationsHolderActions {
      * the state unchanged.
      */
     static onInferenceResultAvailable(state, action, context) {
-        return ObservationsHolderActions.onObservationWriteBatch(state, {results: [action]}, context);
+        if (!state || !state.formElementGroup || !state.observationsHolder) return state;
+        const newState = state.clone();
+        const target = ObservationsHolderActions._applyInferenceWrite(newState, action);
+        if (!target) return state;
+        const formElementStatuses = ObservationsHolderActions._getFormElementStatuses(newState, context);
+        ObservationsHolderActions._resyncWrittenTargetsValidation(newState, [target], formElementStatuses);
+        return newState;
     }
 
     /**
@@ -181,7 +183,7 @@ class ObservationsHolderActions {
         }
         if (_.isEmpty(written)) return state;
         const formElementStatuses = ObservationsHolderActions._getFormElementStatuses(newState, context);
-        ObservationsHolderActions._resyncWrittenTargetsValidation(newState, written, formElementStatuses, context);
+        ObservationsHolderActions._resyncWrittenTargetsValidation(newState, written, formElementStatuses);
         return newState;
     }
 
@@ -240,18 +242,11 @@ class ObservationsHolderActions {
      * Targeted by design: it cannot clear mandatory/other-element errors (different
      * formIdentifier) or other rows (both sides carry a concrete questionGroupIndex), and it
      * re-syncs rather than blindly removes — a still-failing rule keeps its error. Null-safe for
-     * registered flows whose state doesn't extend AbstractDataEntryState. Routed through
-     * handleValidationResults so devSkipValidation is honoured; targets are deduped so a same-row
-     * clear+verdict batch re-syncs (and logs) once.
+     * registered flows whose state doesn't extend AbstractDataEntryState.
      */
-    static _resyncWrittenTargetsValidation(newState, writtenTargets, formElementStatuses, context) {
-        if (!_.isFunction(newState.handleValidationResults) || _.isEmpty(formElementStatuses)) return;
-        const seen = new Set();
-        const validationResults = [];
+    static _resyncWrittenTargetsValidation(newState, writtenTargets, formElementStatuses) {
+        if (!_.isFunction(newState.handleValidationResult) || _.isEmpty(formElementStatuses)) return;
         writtenTargets.forEach(({uuid, questionGroupIndex}) => {
-            const targetKey = `${uuid}|${questionGroupIndex}`;
-            if (seen.has(targetKey)) return;
-            seen.add(targetKey);
             const fresh = _.find(formElementStatuses, s => s.uuid === uuid &&
                 (_.isNil(s.questionGroupIndex) ? _.isNil(questionGroupIndex) : s.questionGroupIndex === questionGroupIndex));
             if (!fresh) return;
@@ -262,9 +257,8 @@ class ObservationsHolderActions {
                 validationResult.success
                     ? `resync gate CLEARED: ${uuid}[${_.isNil(questionGroupIndex) ? '-' : questionGroupIndex}]`
                     : `resync gate KEPT: ${uuid}[${_.isNil(questionGroupIndex) ? '-' : questionGroupIndex}] error=${validationResult.messageKey}`);
-            validationResults.push(validationResult);
+            newState.handleValidationResult(validationResult);
         });
-        if (validationResults.length > 0) newState.handleValidationResults(validationResults, context);
     }
 
     /**

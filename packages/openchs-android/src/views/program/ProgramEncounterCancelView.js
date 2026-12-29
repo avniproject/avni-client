@@ -103,7 +103,7 @@ class ProgramEncounterCancelView extends AbstractComponent {
                     return;
                 }
                 
-                const onSaveCallback = (source) => this.onSaveCallback(source, state.programEncounter);
+                const onSaveCallback = this.props.params.onSaveCallback || ((source) => this.onSaveCallback(source, state.programEncounter));
                 const headerMessage = this._header(state.programEncounter);
                 const form = this.getCancelEncounterForm();
                 CHSNavigator.navigateToSystemsRecommendationView(this, decisions, ruleValidationErrors, state.programEncounter.individual, state.programEncounter.cancelObservations || [], Actions.SAVE, onSaveCallback, headerMessage, checklists, nextScheduledVisits, form, state.workListState, null, false, popVerificationVew, state.programEncounter.isRejectedEntity && state.programEncounter.isRejectedEntity(), state.programEncounter.latestEntityApprovalStatus);
@@ -131,7 +131,7 @@ class ProgramEncounterCancelView extends AbstractComponent {
 
     onAppHeaderBack() {
         const onYesPress = () => CHSNavigator.navigateToFirstPage(this, [ProgramEncounterCancelView]);
-        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
     }
 
     render() {
@@ -144,7 +144,7 @@ class ProgramEncounterCancelView extends AbstractComponent {
                                func={() => this.onAppHeaderBack()}
                                displayHomePressWarning={true}/>
                     <View style={{flexDirection: 'column', paddingHorizontal: Distances.ScaledContentDistanceFromEdge}}>
-                        {this.state.wizard.isFirstPage() ?
+                        {this.state.wizard.isFirstFormPage() ?
                             <View>
                                 <SummaryButton onPress={() => this.onGoToSummary()}/>
                                 <GeolocationFormElement

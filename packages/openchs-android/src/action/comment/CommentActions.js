@@ -3,6 +3,7 @@ import UserInfoService from "../../service/UserInfoService";
 import IndividualService from "../../service/IndividualService";
 import {Comment, CommentThread} from 'avni-models';
 import CommentThreadService from "../../service/comment/CommentThreadService";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 class CommentActions {
 
@@ -43,6 +44,8 @@ class CommentActions {
         if (state.comment.isEmpty()) {
             return state;
         }
+        // No new or changed comment about a person who withdrew consent (#2288). What was typed stays in the box.
+        if (refuseIfWithdrawn(state.subject, (name) => context.get(name))) return state;
         const {threadUUID} = action;
         const newState = {...state};
         context.get(CommentService).saveOrUpdate(CommentActions._addUserAndAuditToComment(state, newState.isEdit, threadUUID, context));

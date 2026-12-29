@@ -19,6 +19,7 @@ import MCIcon from "react-native-vector-icons/MaterialCommunityIcons";
 import _ from "lodash";
 import NewFormButton from "../common/NewFormButton";
 import {logScreenEvent} from "../../utility/Analytics";
+import HiddenWhileKeyboardOpen from "../common/HiddenWhileKeyboardOpen";
 
 class SubjectDashboardView extends AbstractComponent {
     static propTypes = {
@@ -27,7 +28,8 @@ class SubjectDashboardView extends AbstractComponent {
         message: PropTypes.string,
         backFunction: PropTypes.func,
         tab: PropTypes.number,
-        messageDisplayed: PropTypes.bool
+        messageDisplayed: PropTypes.bool,
+        openConsent: PropTypes.bool
     };
 
     constructor(props, context) {
@@ -140,10 +142,12 @@ class SubjectDashboardView extends AbstractComponent {
                                            viewContext={IndividualProfile.viewContext.NonWizard}
                                            programsAvailable={this.state.programsAvailable}
                                            hideEnrol={this.state.hideEnrol}
+                                           consent={this.state.consent}
                         />
                         {this.state.individualProfile && (
                             <SubjectDashboardProfileTab
-                                params={{individualUUID: individualUUID, displayGeneralInfoInProfileTab: this.state.displayGeneralInfoInProfileTab}}/>
+                                params={{individualUUID: individualUUID, displayGeneralInfoInProfileTab: this.state.displayGeneralInfoInProfileTab,
+                                    openConsentRequest: this.state.consentOpenRequest, consent: this.state.consent}}/>
                         )}
                         {this.state.program && (
                             <SubjectDashboardProgramsTab
@@ -159,11 +163,13 @@ class SubjectDashboardView extends AbstractComponent {
                     style={this.state.displayProgramTab ? {bottom: 24 + SubjectDashboardView.tabBarHeight} : {}}
                 />
                 {this.state.displayProgramTab &&
-                <View style={styles.tabContainerWrapper}>
-                    <View style={styles.tabContainer}>
-                        {this.renderOptions(options)}
+                <HiddenWhileKeyboardOpen>
+                    <View style={styles.tabContainerWrapper}>
+                        <View style={styles.tabContainer}>
+                            {this.renderOptions(options)}
+                        </View>
                     </View>
-                </View>}
+                </HiddenWhileKeyboardOpen>}
             </CHSContainer>
         );
     }

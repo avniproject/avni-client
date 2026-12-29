@@ -1,5 +1,6 @@
 import React from 'react';
-import {Dimensions, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View} from "react-native";
+import {KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from "react-native";
+import {keyboardAvoidingBehavior} from "../primitives/ModalKeyboard";
 import Styles from "../primitives/Styles";
 import _ from "lodash";
 import {ApprovalButton} from "./ApprovalButton";
@@ -16,8 +17,6 @@ export const ApprovalDialog = ({onClose, onInputChange, state, I18n, primaryButt
             onPrimaryPress();
         }
     };
-    const {height} = Dimensions.get('window');
-
     return (
         <Modal
             animationType="none"
@@ -25,57 +24,67 @@ export const ApprovalDialog = ({onClose, onInputChange, state, I18n, primaryButt
             visible={openDialog}
             onRequestClose={onClose}
         >
-            <View style={[styles.centeredView, {height: height}]}>
-                <View style={[styles.modalView, {maxHeight: height * 0.8}]}>
-                    <View style={styles.titleRow}>
-                        <Text style={styles.titleTextStyle}>{title}</Text>
-                        <TouchableOpacity onPress={onClose} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
-                            <AvniIcon type="MaterialIcons" name="close" style={styles.closeIcon}/>
-                        </TouchableOpacity>
-                    </View>
-                    <Text style={styles.messageStyle}>{message}</Text>
-                    {showInputBox &&
-                    <TextInput style={styles.commentInput}
-                               value={_.isNil(rejectionComment) ? "" : rejectionComment}
-                               onChangeText={(text) => onInputChange(text)}
-                               placeholderTextColor={Colors.TextHint}
-                               multiline={true}/>
-                    }
-                    {!_.isEmpty(error) && <Text style={styles.errorTextStyle}>{error}</Text>}
-                    <View style={styles.buttonContainer}>
-                        <ApprovalButton
-                            name={secondaryButton}
-                            textColor={Colors.BrandPrimaryDark}
-                            buttonColor={Colors.WhiteContentBackground}
-                            onPress={onSecondaryPress}
-                            extraStyle={[styles.approvalDialogButtonContainer, styles.secondaryButtonContainer]}
-                        />
-                        <View style={{width: 12}}/>
-                        <ApprovalButton
-                            name={primaryButton}
-                            textColor={Colors.TextOnPrimaryColor}
-                            buttonColor={Colors.BrandPrimaryDark}
-                            onPress={primaryButtonHandler}
-                            extraStyle={styles.approvalDialogButtonContainer}
-                        />
+            <KeyboardAvoidingView behavior={keyboardAvoidingBehavior} style={styles.keyboardAvoidingView}>
+                <View style={styles.centeredView}>
+                    <View style={styles.modalView}>
+                        <View style={styles.titleRow}>
+                            <Text style={styles.titleTextStyle}>{title}</Text>
+                            <TouchableOpacity onPress={onClose} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                                <AvniIcon type="MaterialIcons" name="close" style={styles.closeIcon}/>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={styles.messageScroll}>
+                            <Text style={styles.messageStyle}>{message}</Text>
+                        </ScrollView>
+                        {showInputBox &&
+                        <TextInput style={styles.commentInput}
+                                   value={_.isNil(rejectionComment) ? "" : rejectionComment}
+                                   onChangeText={(text) => onInputChange(text)}
+                                   placeholderTextColor={Colors.TextHint}
+                                   multiline={true}/>
+                        }
+                        {!_.isEmpty(error) && <Text style={styles.errorTextStyle}>{error}</Text>}
+                        <View style={styles.buttonContainer}>
+                            <ApprovalButton
+                                name={secondaryButton}
+                                textColor={Colors.BrandPrimaryDark}
+                                buttonColor={Colors.WhiteContentBackground}
+                                onPress={onSecondaryPress}
+                                extraStyle={[styles.approvalDialogButtonContainer, styles.secondaryButtonContainer]}
+                            />
+                            <View style={{width: 12}}/>
+                            <ApprovalButton
+                                name={primaryButton}
+                                textColor={Colors.TextOnPrimaryColor}
+                                buttonColor={Colors.BrandPrimaryDark}
+                                onPress={primaryButtonHandler}
+                                extraStyle={styles.approvalDialogButtonContainer}
+                            />
+                        </View>
                     </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     )
 };
 
 const styles = StyleSheet.create({
+    keyboardAvoidingView: {
+        flex: 1,
+        backgroundColor: "rgba(0, 0, 0, 0.5)",
+    },
     centeredView: {
+        flex: 1,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
         padding: 20,
     },
     modalView: {
         flexDirection: 'column',
         width: '100%',
         maxWidth: 360,
+        maxHeight: '80%',
+        flexShrink: 1,
         backgroundColor: Colors.WhiteContentBackground,
         borderRadius: 16,
         borderWidth: 1,
@@ -84,6 +93,10 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     titleRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+    messageScroll: {
+        flexGrow: 0,
+        flexShrink: 1,
+    },
     titleTextStyle: {
         fontSize: Styles.titleSize + 2,
         fontWeight: '500',

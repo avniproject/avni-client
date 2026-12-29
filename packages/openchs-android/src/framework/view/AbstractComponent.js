@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import React, {Component} from "react";
-import {ActivityIndicator, Alert, InteractionManager, Keyboard, StyleSheet, Text, TouchableOpacity, View} from "react-native";
+import {ActivityIndicator, InteractionManager, Keyboard, StyleSheet, Text, TouchableOpacity, View} from "react-native";
 import _ from "lodash";
 import MessageService from "../../service/MessageService";
 import General from "../../utility/General";
@@ -422,7 +422,7 @@ class AbstractComponent extends Component {
             CustomConfirmDialog.showAlert({
                 title: this.I18n.t("syncRequired"),
                 message: this.I18n.t(syncRequiredError),
-                okLabel: this.I18n.t('okay'),
+                okLabel: this.I18n.t('ok'),
                 onOk: _.noop
             });
         }

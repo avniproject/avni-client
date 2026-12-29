@@ -175,15 +175,7 @@ TANUH_SIZE_GATE_APKS   := tanuh-size-gate.apks
 TANUH_SIZE_REPORT      := tanuh-size-report.csv
 TANUH_SIZE_LIMIT_BYTES ?= 209715200
 
-# NOTE: enableSeparateBuildPerCPUArchitecture=false is forced here (overriding app/build.gradle's
-# own default of true) because bundleTanuhRelease builds an AAB, and bundletool (see
-# tanuh-universal-apk below) is what derives per-ABI/universal APKs from that AAB — Gradle's own
-# splits.abi mechanism is never used for this path. Leaving it enabled here triggers a known AGP
-# bug (https://issuetracker.google.com/402800800): with shrinkResources true (release buildType)
-# AND splits.abi enabled, bundleTanuhRelease's buildTanuhReleasePreBundle task fails with
-# "Multiple shrunk-resources files found" because resource shrinking produces one file per ABI
-# split but the bundle-packaging task expects exactly one. The plain `tanuh-apk` target below
-# (assembleTanuhRelease, for local per-ABI installs) is untouched and still gets real ABI splits.
+# ABI splits off for the AAB: with shrinkResources they break bundling (AGP bug 402800800).
 tanuh-aab: tanuh-ensemble tanuh-verify-no-model ## Build signed model-free tanuh release AAB (+ provisioning artefacts). Pass versionCode=N versionName=X to set them.
 	@if [ ! -f "$(TANUH_KEYSTORE)" ]; then \
 		echo "ERROR: $(TANUH_KEYSTORE) not found. Run 'make tanuh-setup' first."; \
@@ -216,13 +208,7 @@ tanuh-universal-apk: tanuh-aab ## Build signed model-free AAB + signed universal
 	@echo "Universal apks (zip):  $(TANUH_UNIVERSAL)"
 	@echo "Extract installable APK: unzip -p $(TANUH_UNIVERSAL) universal.apk > tanuh-universal.apk"
 
-# ── Model-free build (no ensemble/provisioning step) ────────────────────────────────
-# Models are delivered to devices via sync (synced DownloadableContent), never bundled in the
-# APK/AAB, so a release build does not need any model file present at all. These targets are
-# tanuh-aab / tanuh-universal-apk minus the tanuh-ensemble prerequisite (which encrypts raw
-# .onnx models into tools/edge-model/staging/ for provisioning — a separate, manual flow, see
-# tools/edge-model/README.md). tanuh-verify-no-model still guards against a stale model blob
-# left behind in the flavour assets from an earlier local `make tanuh-ensemble` run.
+# Same as tanuh-aab / tanuh-universal-apk without the tanuh-ensemble step, so no model file is needed.
 tanuh-aab-no-model: tanuh-verify-no-model ## Build signed model-free tanuh release AAB — no model required. Pass versionCode=N versionName=X to set them.
 	@if [ ! -f "$(TANUH_KEYSTORE)" ]; then \
 		echo "ERROR: $(TANUH_KEYSTORE) not found. Run 'make tanuh-setup' first."; \

@@ -599,11 +599,11 @@ export const firebaseEvents = {
     SCREEN_NAVIGATION: 'screen_navigation',
     UI_CLICK: 'ui_click',
     USER_ACTION: 'user_action',
-    // Camera usability enhancement (Phase 2) — logged from MediaV2FormElement.js/MediaFormElement.js
-    // after NativeModules.CameraModule.launchCamera() resolves, using the `quality` object it
-    // returns (blur/brightness/contrast/noise scoring done natively via OpenCVUtils.kt/
-    // ImageQualityAnalyzer.kt, TANUH-only). This is the telemetry sink decision from the camera
-    // master doc, Section 8 decision #2 (Firebase Analytics, not PostHog — this app already
-    // depends on @react-native-firebase/analytics, unlike fhir-app's PostHog-based reference).
-    CAMERA_PHOTO_QUALITY: 'camera_photo_quality'
+    // Image quality scores from the TANUH native camera.
+    CAMERA_PHOTO_QUALITY: 'camera_photo_quality',
+    APP_UPDATE_SHOWN: 'app_update_shown',
+    APP_UPDATE_TAPPED: 'app_update_tapped',
+    APP_UPDATE_DOWNLOADED: 'app_update_downloaded',
+    APP_UPDATE_RESTART: 'app_update_restart',
+    APP_UPDATE_FAILED: 'app_update_failed'
 };

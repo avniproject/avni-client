@@ -1,4 +1,9 @@
 const mockLogEvent = jest.fn();
+// These params are TANUH telemetry; other apps send the mainline sync_failed fields.
+jest.mock("react-native-device-info", () => ({
+    ...jest.requireActual("react-native-device-info/jest/react-native-device-info-mock"),
+    getBundleId: () => "org.tanuh.openchsclient"
+}));
 jest.mock("../../src/utility/Analytics", () => ({
     firebaseEvents: {SYNC_FAILED: 'sync_failed'},
     formatLocalTimestamp: (time) => `local:${time}`,

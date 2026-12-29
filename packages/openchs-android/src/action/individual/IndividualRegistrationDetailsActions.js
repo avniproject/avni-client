@@ -11,6 +11,7 @@ import EntityService from "../../service/EntityService";
 import FormMappingService from "../../service/FormMappingService";
 import GroupAffiliationState from '../../state/GroupAffiliationState';
 import {ActionEligibilityResponse} from "rules-config";
+import {dataEntryRefusal} from "../../service/consent/ConsentGuard";
 import General from "../../utility/General";
 
 class IndividualRegistrationDetailsActions {
@@ -89,7 +90,10 @@ class IndividualRegistrationDetailsActions {
 
     static onSubjectProgramEligibilityCheck(state, action, context) {
         const newState = {...state};
-        _.forEach(action.subjectProgramEligibilityStatuses, status => IndividualRegistrationDetailsActions.saveSubjectProgramEligibility(status, context));
+        // A group's check covers its members; nothing is saved for a member who withdrew consent (#2288).
+        const getService = (name) => context.get(name);
+        const open = _.filter(action.subjectProgramEligibilityStatuses, status => _.isNil(dataEntryRefusal({uuid: status.subjectUUID}, getService)));
+        _.forEach(open, status => IndividualRegistrationDetailsActions.saveSubjectProgramEligibility(status, context));
         newState.subjectProgramEligibilityStatuses = IndividualRegistrationDetailsActions.getSubjectProgramEligibilityStatuses(state.individual, context);
         newState.displayIndicator = false;
         return newState;

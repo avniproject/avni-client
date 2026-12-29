@@ -16,10 +16,12 @@ jest.mock("../../../src/reducer", () => ({reducerKeys: {approval: 'approval'}}))
 // navigation targets it is still a real check.
 jest.mock("../../../src/views/approval/ApprovalFormView", () => ({path: () => '/approvalFormView'}));
 
-import {ApprovalStatus, Individual} from 'openchs-models';
+import {ToastAndroid} from "react-native";
+import {ApprovalStatus, ConsentStatus, Individual} from 'openchs-models';
 import ApprovalDetailsView from "../../../src/views/approval/ApprovalDetailsView";
 import ApprovalFormView from "../../../src/views/approval/ApprovalFormView";
 import TypedTransition from "../../../src/framework/routing/TypedTransition";
+import FormMappingService from "../../../src/service/FormMappingService";
 
 /**
  * avniproject/avni-client#2091 - handing the approver from the decision screen to the mapped Approval or
@@ -65,14 +67,30 @@ describe('ApprovalFormNavigation', () => {
             }
         };
         TypedTransition.from = () => chain;
+        jest.spyOn(ToastAndroid, "show").mockImplementation(() => {});
     });
 
     afterEach(() => {
         TypedTransition.from = originalFrom;
+        ToastAndroid.show.mockRestore();
     });
 
-    function navigate(entity, status = ApprovalStatus.statuses.Rejected, titleKey = 'reject') {
-        const view = {};
+    // A screen whose services answer for one person on the phone with the given consent status; no status means
+    // the person is not on the phone, which leaves data entry open.
+    function aView(consentStatus) {
+        const services = new Map([
+            ["consentService", {
+                findByUUID: (uuid) => (consentStatus ? {uuid, nameString: 'Asha Devi'} : null),
+                statusFor: () => ({status: consentStatus, current: {withdrawalDate: new Date("2026-12-20")}}),
+            }],
+            ["messageService", {getI18n: () => ({t: (key) => key})}],
+            [FormMappingService, {findFormForDecision: () => ({uuid: 'form-uuid'})}],
+        ]);
+        const getService = (name) => services.get(name);
+        return Object.assign(Object.create(ApprovalDetailsView.prototype), {context: {getService}, getService});
+    }
+
+    function navigate(entity, status = ApprovalStatus.statuses.Rejected, titleKey = 'reject', view = aView()) {
         const form = {uuid: 'form-uuid'};
         ApprovalDetailsView.prototype.navigateToApprovalForm.call(view, entity, status, titleKey)(form);
         return form;
@@ -104,5 +122,43 @@ describe('ApprovalFormNavigation', () => {
         assert.equal(form, calls.with.form);
         assert.equal(ApprovalStatus.statuses.Approved, calls.with.status);
         assert.equal('approve', calls.with.title);
+    });
+
+    // avni-client#2288: the approval form records answers about the person, so it does not open for a person who
+    // withdrew consent. Approving or rejecting with no form mapped is not asked here.
+    describe('for a person who withdrew consent', () => {
+        const WITHDRAWN = ConsentStatus.statuses.Withdrawn;
+        const GIVEN = ConsentStatus.statuses.Given;
+        const anEntityWithDecision = () => Object.defineProperty(anEntity(), 'latestEntityApprovalStatus', {
+            value: {approvalStatus: {status: ApprovalStatus.statuses.Approved}}
+        });
+
+        it('refuses opening the approval or rejection form, and opens nothing', () => {
+            navigate(anEntity(), ApprovalStatus.statuses.Approved, 'approve', aView(WITHDRAWN));
+
+            assert.isNull(calls.to);
+            expect(ToastAndroid.show).toHaveBeenCalledWith('consentBannerWithdrawn', ToastAndroid.LONG);
+        });
+
+        it('opens the approval form as today for a person whose consent is given', () => {
+            navigate(anEntity(), ApprovalStatus.statuses.Approved, 'approve', aView(GIVEN));
+
+            assert.equal(ApprovalFormView, calls.to.viewClass);
+            expect(ToastAndroid.show).not.toHaveBeenCalled();
+        });
+
+        it('refuses editing the answers of a recorded decision, and opens nothing', () => {
+            ApprovalDetailsView.prototype.editDecisionAnswers.call(aView(WITHDRAWN), anEntityWithDecision());
+
+            assert.isNull(calls.to);
+            expect(ToastAndroid.show).toHaveBeenCalledWith('consentBannerWithdrawn', ToastAndroid.LONG);
+        });
+
+        it('opens a recorded decision\'s answers as today for a person whose consent is given', () => {
+            ApprovalDetailsView.prototype.editDecisionAnswers.call(aView(GIVEN), anEntityWithDecision());
+
+            assert.equal(ApprovalFormView, calls.to.viewClass);
+            expect(ToastAndroid.show).not.toHaveBeenCalled();
+        });
     });
 });

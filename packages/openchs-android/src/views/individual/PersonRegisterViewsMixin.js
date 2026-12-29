@@ -6,6 +6,7 @@ import {BaseEntity, WorkItem} from 'avni-models';
 import CHSNavigator from "../../utility/CHSNavigator";
 import {logTaskDuration} from "../../utility/Analytics";
 import _ from "lodash";
+import {returnsToSource} from "../../utility/ReturnToSource";
 
 class Mixin {
     static getNextProps(view, popVerificationVew) {
@@ -14,6 +15,7 @@ class Mixin {
             completed: (state, decisions, ruleValidationErrors, checklists, nextScheduledVisits) => {
                 const onSaveCallback = ((source) => {
                     const workLists = state.workListState.workLists;
+                    if (returnsToSource(workLists)) return CHSNavigator.navigateBackToSource(source);
                     const workItem = workLists.getCurrentWorkItem();
                     if (_.includes([WorkItem.type.ADD_MEMBER, WorkItem.type.HOUSEHOLD], workItem.type)) {
                         CHSNavigator.onSaveGoToProgramEnrolmentDashboardView(source, workItem.parameters.member.groupSubject.uuid, "newMemberAddedMsg")
@@ -30,7 +32,7 @@ class Mixin {
                     state.individual.observations, Actions.SAVE, onSaveCallback, headerMessage, null,
                     nextScheduledVisits, state.form, state.workListState, null, state.saveDrafts,
                     popVerificationVew, state.individual.isRejectedEntity(), state.individual.latestEntityApprovalStatus,
-                    undefined, state.getAffiliatedGroups());
+                    undefined, state.getAffiliatedGroups(), null, state.consentDraft);
             },
             movedNext: (state) => {
                 if (state.wizard.isFirstFormPage())

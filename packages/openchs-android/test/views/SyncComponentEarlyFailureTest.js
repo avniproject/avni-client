@@ -8,6 +8,7 @@ jest.mock("@react-native-clipboard/clipboard", () => ({}));
 jest.mock("react-native-vision-camera", () => ({}));
 jest.mock("@react-native-documents/picker", () => ({}));
 jest.mock("react-native-background-timer", () => ({}));
+jest.mock("react-native-tcp-socket", () => ({}));
 jest.mock("react-native-geolocation-service", () => ({
     getCurrentPosition: jest.fn(), watchPosition: jest.fn(), clearWatch: jest.fn()
 }));
@@ -49,7 +50,7 @@ describe("SyncComponent.startSync failing before sync() runs", () => {
         let paramsAtFailure;
         const component = {
             state: {isConnected: true, startTime: Date.now()},
-            context: {getService: () => syncService},
+            context: {getService: (name) => name === "clinicSpokeService" ? {isInCamp: async () => false} : syncService},
             _preSync: () => { throw new Error('preSync blew up'); },
             // Capture what _onError would send, at the moment it is called.
             _onError: () => { paramsAtFailure = syncService.syncFailureParams(); },

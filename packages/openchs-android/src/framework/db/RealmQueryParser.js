@@ -72,7 +72,60 @@ class UnsupportedRealmQueryError extends Error {
     }
 }
 
+/**
+ * The query with every quoted literal's contents replaced by spaces, same length, quotes kept.
+ * Keyword and pattern checks run on this, so a value such as "Any congenital malformations" or
+ * "Visit limit(3)" is never read as ANY or limit(N) (#2273). Translation still reads the original.
+ * Follows the tokenizer's rule below: a backslash escapes the next character, the same unescaped
+ * quote closes, and an unclosed quote runs to the end.
+ */
+function maskQuotedLiterals(query) {
+    let out = "";
+    let quote = null;
+    for (let i = 0; i < query.length; i++) {
+        const ch = query[i];
+        if (quote) {
+            if (ch === "\\" && i + 1 < query.length) {
+                out += "  ";
+                i++;
+            } else if (ch === quote) {
+                out += ch;
+                quote = null;
+            } else {
+                out += " ";
+            }
+        } else {
+            if (ch === '"' || ch === "'") quote = ch;
+            out += ch;
+        }
+    }
+    return out;
+}
+
 // ──────────────── Tokenizer ────────────────
+
+function escapeLike(value) {
+    return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function escapeGlob(value) {
+    return value.replace(/[*?[]/g, "[$&]");
+}
+
+function hasStringOp(node) {
+    return node.type === "STRING_OP" || ((node.type === "AND" || node.type === "OR") && (hasStringOp(node.left) || hasStringOp(node.right)));
+}
+
+// Realm 12 folds case only for ASCII and Latin-1 letters (À-Þ to à-þ, not × or ß).
+function realmLowerCase(text) {
+    return text.replace(/[A-Z\u00C0-\u00D6\u00D8-\u00DE]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 32));
+}
+
+// SQLite's LOWER folds only ASCII, so a [c] match also folds each Latin-1 letter of the text it looks for.
+function foldCaseFor(lowerText, sqlExpr) {
+    const letters = _.uniq([...lowerText].filter((ch) => /[\u00E0-\u00F6\u00F8-\u00FE]/.test(ch)));
+    return letters.reduce((expr, ch) => `REPLACE(${expr}, '${String.fromCharCode(ch.charCodeAt(0) - 32)}', '${ch}')`, sqlExpr);
+}
 
 /**
  * Coerce a JS value from the query's args into something SQLite can bind. Realm accepts
@@ -150,8 +203,9 @@ function tokenize(query) {
             let str = "";
             i++; // skip opening quote
             while (i < len && query[i] !== quote) {
+                // Realm keeps the backslash: an escaped quote only stops the value ending there.
                 if (query[i] === "\\" && i + 1 < len) {
-                    str += query[i + 1];
+                    str += query[i] + query[i + 1];
                     i += 2;
                 } else {
                     str += query[i];
@@ -367,6 +421,10 @@ class Parser {
             // field IN {value1, value2, ...}  — Realm IN syntax
             if (opToken?.type === TOKEN_TYPES.IN) {
                 this.consume(); // consume IN
+                // field IN $N — the argument is an array of values
+                if (this.peek()?.type === TOKEN_TYPES.PARAMETER) {
+                    return {type: "IN", field, param: this.consume()};
+                }
                 this.consume(TOKEN_TYPES.LBRACE);
                 const values = [];
                 while (this.peek()?.type !== TOKEN_TYPES.RBRACE) {
@@ -430,7 +488,8 @@ class SqlGenerator {
             case "OR":
                 return `(${this.visitNode(node.left)} OR ${this.visitNode(node.right)})`;
             case "NOT":
-                return `NOT (${this.visitNode(node.expr)})`;
+                // A text match on a null column is NULL in SQL, but Realm counts it as not matching.
+                return hasStringOp(node.expr) ? `NOT COALESCE((${this.visitNode(node.expr)}), 0)` : `NOT (${this.visitNode(node.expr)})`;
             case "COMPARISON":
                 return this.visitComparison(node);
             case "STRING_OP":
@@ -485,10 +544,16 @@ class SqlGenerator {
             const targetSchema = propSchema.objectType;
 
             // Embedded list/object (Observation, Point, etc.) stored as JSON column on parent table.
-            // e.g., "observations.valueJSON" → search within the parent's "observations" JSON text column.
-            // Remaining path parts (e.g., "valueJSON") are ignored since the JSON is searched as text.
+            // A path into a list tests each element's field, as Realm does (see visitComparison / visitStringOp).
             if (targetSchema && EMBEDDED_SCHEMA_NAMES.has(targetSchema)) {
-                return {column: `${currentAlias}."${camelToSnake(propName)}"`, needsJoin: false};
+                const column = `${currentAlias}."${camelToSnake(propName)}"`;
+                if (propSchema.type !== "list") return {column, needsJoin: false};
+                const elementPath = parts.slice(i + 1);
+                if (elementPath[0].startsWith("@")) {
+                    return {column: this._embeddedListSize(fieldPath, column, elementPath), needsJoin: false};
+                }
+                this._assertStoredInElement(fieldPath, targetSchema, elementPath);
+                return {column, needsJoin: false, embeddedList: {column, jsonPath: `$.${elementPath.join(".")}`}};
             }
 
             // A path ending "<link>.uuid" looks like it could skip the JOIN and read the
@@ -549,6 +614,38 @@ class SqlGenerator {
         return camelToSnake(propName);
     }
 
+    _embeddedListSize(fieldPath, column, elementPath) {
+        if (elementPath.length !== 1 || !["@count", "@size"].includes(elementPath[0])) {
+            throw new UnsupportedRealmQueryError(fieldPath, "aggregate on an embedded list");
+        }
+        return `COALESCE(json_array_length(${column}), 0)`;
+    }
+
+    // An embedded element keeps its own fields, nested embedded objects, and only the uuid of a linked
+    // object, so a path past a link's uuid (e.g. concept.keyValues.key) can't match in SQL.
+    _assertStoredInElement(fieldPath, elementSchemaName, elementPath) {
+        let schemaName = elementSchemaName;
+        for (let j = 0; j < elementPath.length; j++) {
+            const properties = this.schemaMap.get(schemaName)?.properties;
+            if (_.isEmpty(properties)) return;
+            const propSchema = properties[elementPath[j]];
+            const rawType = normalizeRealmType(typeof propSchema === "object" ? propSchema.type : propSchema);
+            const type = typeof rawType === "string" && rawType.endsWith("[]") ? "list" : rawType;
+            const isLast = j === elementPath.length - 1;
+            if (propSchema === undefined || type === "list" || (type !== "object" && !isLast)) {
+                throw new UnsupportedRealmQueryError(fieldPath, "path not stored in an embedded list element");
+            }
+            if (type !== "object") return;
+            if (EMBEDDED_SCHEMA_NAMES.has(propSchema.objectType)) {
+                if (isLast) throw new UnsupportedRealmQueryError(fieldPath, "comparison with a whole embedded object");
+                schemaName = propSchema.objectType;
+                continue;
+            }
+            if (j + 2 === elementPath.length && elementPath[j + 1] === "uuid") return;
+            throw new UnsupportedRealmQueryError(fieldPath, "path past a linked object's uuid in an embedded list element");
+        }
+    }
+
     _findChildFkColumn(parentSchemaName, childSchemaName) {
         return childFkColumn(parentSchemaName, childSchemaName, this.schemaMap);
     }
@@ -581,8 +678,9 @@ class SqlGenerator {
     }
 
     visitComparison(node) {
-        const {column} = this.resolveField(node.field);
+        const {column, embeddedList} = this.resolveField(node.field);
         const op = node.op === "<>" ? "!=" : node.op;
+        if (embeddedList) return this._visitEmbeddedListComparison(embeddedList, op, node.value);
 
         if (node.value.type === TOKEN_TYPES.NULL) {
             return op === "=" ? `${column} IS NULL` : `${column} IS NOT NULL`;
@@ -592,54 +690,68 @@ class SqlGenerator {
         return `${column} ${op} ${valuePlaceholder}`;
     }
 
+    // Realm matches a list path when any element matches; comparing the whole JSON column matches nothing.
+    _visitEmbeddedListComparison({column, jsonPath}, op, valueToken) {
+        const element = `json_extract(jobs.value, '${jsonPath}')`;
+        const condition = valueToken.type === TOKEN_TYPES.NULL
+            ? `${element} ${op === "=" ? "IS NULL" : "IS NOT NULL"}`
+            : `${element} ${op} ${this.resolveValue(valueToken)}`;
+        return `EXISTS (SELECT 1 FROM json_each(${column}) AS jobs WHERE ${condition})`;
+    }
+
     visitStringOp(node) {
-        const {column} = this.resolveField(node.field);
-        const valuePlaceholder = this.resolveValue(node.value);
-        const ci = node.caseInsensitive;
-
-        // For case-insensitive, we wrap in LOWER()
-        const col = ci ? `LOWER(${column})` : column;
-        // If case-insensitive, we also need to lowercase the parameter
-        if (ci && this.params.length > 0) {
-            const lastIdx = this.params.length - 1;
-            if (typeof this.params[lastIdx] === "string") {
-                this.params[lastIdx] = this.params[lastIdx].toLowerCase();
-            }
+        const {column, embeddedList} = this.resolveField(node.field);
+        const needle = this._stringOpNeedle(node.value);
+        if (embeddedList) {
+            const preFilter = this._embeddedListTextPreFilter(embeddedList.column, node, needle);
+            const condition = this._visitStringOpOn(`json_extract(jobs.value, '${embeddedList.jsonPath}')`, node, needle);
+            const exists = `EXISTS (SELECT 1 FROM json_each(${embeddedList.column}) AS jobs WHERE ${condition})`;
+            return preFilter ? `(${preFilter} AND ${exists})` : exists;
         }
+        return this._visitStringOpOn(column, node, needle);
+    }
 
+    // Cheap whole-column LIKE so json_each runs only on candidate rows; valid only for text the stored JSON keeps unescaped.
+    _embeddedListTextPreFilter(column, node, needle) {
+        const raw = node.value.type === TOKEN_TYPES.PARAMETER ? this.args[node.value.value] : node.value.value;
+        // The stored JSON spells a boolean or date differently from its bound value, so only text can be pre-filtered.
+        if (node.op === "LIKE" || typeof raw !== "string" || /["\\\u0000-\u001f]/.test(needle)) return null;
+        const text = node.caseInsensitive ? realmLowerCase(needle) : needle;
+        this.params.push(`%${text}%`);
+        return node.caseInsensitive ? `${foldCaseFor(text, `LOWER(${column})`)} LIKE ?` : `${column} LIKE ?`;
+    }
+
+    _stringOpNeedle(valueToken) {
+        let value = valueToken.value;
+        if (valueToken.type === TOKEN_TYPES.PARAMETER) {
+            if (value >= this.args.length) throw new Error(`Parameter $${value} referenced but only ${this.args.length} args provided`);
+            value = toBindValue(this.args[value]);
+        }
+        return _.isNil(value) || valueToken.type === TOKEN_TYPES.NULL ? null : String(value);
+    }
+
+    _visitStringOpOn(column, node, needle) {
+        const ci = node.caseInsensitive;
+        // Realm 12: a null text is contained in, begins and ends every value, null included; LIKE null matches only null.
+        if (needle === null) return node.op === "LIKE" ? `${column} IS NULL` : "1";
+        const value = ci ? realmLowerCase(needle) : needle;
+        const col = ci ? foldCaseFor(value, `LOWER(${column})`) : column;
+        const bind = (sql, param) => {
+            this.params.push(param);
+            return sql;
+        };
+        // SQLite LIKE ignores ASCII case and GLOB does not, so only [c] matches go through LIKE.
+        const like = (pattern) => bind(`${col} LIKE ? ESCAPE '\\'`, pattern);
         switch (node.op) {
             case "CONTAINS":
-                // Replace the last param with a LIKE pattern
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `%${this.params[lastIdx]}%`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`%${escapeLike(value)}%`) : bind(`instr(${col}, ?) > 0`, value);
             case "BEGINSWITH":
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `${this.params[lastIdx]}%`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`${escapeLike(value)}%`) : bind(`${col} GLOB ?`, `${escapeGlob(value)}*`);
             case "ENDSWITH":
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    this.params[lastIdx] = `%${this.params[lastIdx]}`;
-                }
-                return `${col} LIKE ?`;
+                return ci ? like(`%${escapeLike(value)}`) : bind(`${col} GLOB ?`, `*${escapeGlob(value)}`);
             case "LIKE":
-                // Realm LIKE uses * and ? as wildcards; SQL uses % and _
-                if (this.params.length > 0) {
-                    const lastIdx = this.params.length - 1;
-                    if (typeof this.params[lastIdx] === "string") {
-                        this.params[lastIdx] = this.params[lastIdx]
-                            .replace(/%/g, "\\%")
-                            .replace(/_/g, "\\_")
-                            .replace(/\*/g, "%")
-                            .replace(/\?/g, "_");
-                    }
-                }
-                return `${col} LIKE ? ESCAPE '\\'`;
+                // Realm LIKE's * and ? are GLOB's own wildcards; a [c] match spells them % and _.
+                return ci ? like(escapeLike(value).replace(/\*/g, "%").replace(/\?/g, "_")) : bind(`${col} GLOB ?`, value.replace(/\[/g, "[[]"));
             default:
                 throw new Error(`Unknown string operator: ${node.op}`);
         }
@@ -647,11 +759,27 @@ class SqlGenerator {
 
     visitIn(node) {
         const {column} = this.resolveField(node.field);
+        if (node.param) return this._visitInArrayParam(column, node.param.value);
         if (node.values.length === 0) {
             return "1=0"; // empty IN → always false
         }
         const placeholders = node.values.map(v => this.resolveValue(v)).join(", ");
         return `${column} IN (${placeholders})`;
+    }
+
+    // One JSON parameter instead of one per value: a catchment-wide list can exceed SQLite's bound-parameter limit.
+    _visitInArrayParam(column, idx) {
+        const values = this.args[idx];
+        if (!Array.isArray(values)) {
+            throw new Error(`IN $${idx} expects an array argument`);
+        }
+        // SQL IN never matches NULL; Realm does when the array holds one.
+        const present = values.filter(v => !_.isNil(v));
+        const matchesNull = present.length < values.length;
+        if (present.length === 0) return matchesNull ? `${column} IS NULL` : "1=0";
+        this.params.push(JSON.stringify(present.map(toBindValue)));
+        const inList = `${column} IN (SELECT value FROM json_each(?))`;
+        return matchesNull ? `(${inList} OR ${column} IS NULL)` : inList;
     }
 
 }
@@ -678,8 +806,10 @@ const JS_FALLBACK_PATTERNS = [
     // limit(N) is NOT here — it's stripped and handled by parse() directly
 ];
 
+// Tested on the masked text: a value such as "Any congenital malformations" is data, not ANY (#2273).
 function requiresJsFallback(query) {
-    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(query));
+    const masked = maskQuotedLiterals(query);
+    return JS_FALLBACK_PATTERNS.some(pattern => pattern.test(masked));
 }
 
 /**
@@ -824,10 +954,11 @@ class RealmQueryParser {
         // not a filter predicate. Extracted here so the remaining query can be
         // parsed normally (e.g., "hasMigrated = false limit(1)" → parse "hasMigrated = false").
         let limitValue = null;
-        const limitMatch = trimmed.match(/\blimit\s*\(\s*(\d+)\s*\)/i);
+        // Found on the masked text, so a value such as "Visit limit(3)" stays in the query (#2273).
+        const limitMatch = maskQuotedLiterals(trimmed).match(/\blimit\s*\(\s*(\d+)\s*\)/i);
         if (limitMatch) {
             limitValue = parseInt(limitMatch[1], 10);
-            trimmed = trimmed.replace(/\blimit\s*\(\s*\d+\s*\)/i, "").trim();
+            trimmed = (trimmed.slice(0, limitMatch.index) + trimmed.slice(limitMatch.index + limitMatch[0].length)).trim();
             // Clean up trailing/leading AND left after stripping
             trimmed = trimmed.replace(/\bAND\s*$/i, "").replace(/^\s*AND\b/i, "").trim();
         }
@@ -1355,8 +1486,8 @@ class RealmQueryParser {
      *
      * Supported condition patterns within the SUBQUERY:
      *   $obs.concept.uuid = "uuid"       → json_extract(jobs.value, '$.concept.uuid') = ?
-     *   $obs.valueJSON contains "text"    → jobs.value LIKE '%text%'
-     *   $obs.concept.name = "name"        → json_extract(jobs.value, '$.concept.name') = ?
+     *   $obs.valueJSON contains "text"    → json_extract(jobs.value, '$.valueJSON') LIKE '%text%'
+     *   $obs.concept.name = "name"        → json_extract(jobs.value, '$.concept.uuid') IN (SELECT "uuid" FROM concept WHERE "name" = ?)
      *   Combined with AND/OR
      *
      * @returns {{ where: string, params: Array }} | null
@@ -1494,9 +1625,9 @@ class RealmQueryParser {
      *
      * Patterns:
      *   concept.uuid = "uuid"          → json_extract(jobs.value, '$.concept.uuid') = ?
-     *   concept.name = "name"          → json_extract(jobs.value, '$.concept.name') = ?
-     *   valueJSON contains "text"      → jobs.value LIKE ?
-     *   valueJSON CONTAINS[c] "text"   → jobs.value LIKE ?
+     *   concept.name = "name"          → json_extract(jobs.value, '$.concept.uuid') IN (SELECT "uuid" FROM concept WHERE "name" = ?)
+     *   valueJSON contains "text"      → instr(json_extract(jobs.value, '$.valueJSON'), ?) > 0
+     *   valueJSON CONTAINS[c] "text"   → json_extract(jobs.value, '$.valueJSON') LIKE ? ESCAPE '\\'
      */
     static _translateSingleObsCondition(condition, params) {
         const trimmed = condition.trim();
@@ -1508,23 +1639,25 @@ class RealmQueryParser {
             const jsonPath = '$.' + fieldPath;
             const sqlOp = (op === '==' || op === '=') ? '=' : (op === '!=' || op === '<>') ? '!=' : op;
             params.push(value);
+            if (fieldPath === 'concept.name') {
+                return this._observationConceptNameCondition(sqlOp === '=' ? 'IN' : 'NOT IN', '"name" = ?');
+            }
             return `json_extract(jobs.value, '${jsonPath}') ${sqlOp} ?`;
         }
 
         // Pattern: field CONTAINS[c] value or field contains value
-        const containsMatch = trimmed.match(/^([\w.]+)\s+contains(?:\[c\])?\s+(['"])(.*?)\2$/i);
+        const containsMatch = trimmed.match(/^([\w.]+)\s+contains(\[c\])?\s+(['"])(.*?)\3$/i);
         if (containsMatch) {
-            const [, fieldPath, , value] = containsMatch;
-            if (fieldPath.toLowerCase() === 'valuejson') {
-                // valueJSON contains "text" → search in the raw JSON value
-                params.push(`%${value}%`);
-                return `jobs.value LIKE ?`;
-            } else {
-                // Other field contains → json_extract + LIKE
-                const jsonPath = '$.' + fieldPath;
-                params.push(`%${value}%`);
-                return `json_extract(jobs.value, '${jsonPath}') LIKE ?`;
+            const [, matchedPath, caseInsensitive, , value] = containsMatch;
+            const fieldPath = matchedPath.toLowerCase() === 'valuejson' ? 'valueJSON' : matchedPath;
+            const lowerValue = realmLowerCase(value);
+            params.push(caseInsensitive ? `%${escapeLike(lowerValue)}%` : value);
+            const matches = (expr) => caseInsensitive ? `${foldCaseFor(lowerValue, expr)} LIKE ? ESCAPE '\\'` : `instr(${expr}, ?) > 0`;
+            if (fieldPath === 'concept.name') {
+                return this._observationConceptNameCondition('IN', matches('"name"'));
             }
+            // json_extract gives the unescaped string Realm matches; the element's raw text escapes valueJSON's quotes.
+            return matches(`json_extract(jobs.value, '$.${fieldPath}')`);
         }
 
         // Pattern: field = null / field = nil
@@ -1538,6 +1671,11 @@ class RealmQueryParser {
 
         // Unrecognized pattern — bail out
         return null;
+    }
+
+    // A stored answer keeps only its question's uuid, so the question's name is read from the concept table.
+    static _observationConceptNameCondition(membership, conceptWhere) {
+        return `json_extract(jobs.value, '$.concept.uuid') ${membership} (SELECT "uuid" FROM ${schemaNameToTableName("Concept")} WHERE ${conceptWhere})`;
     }
 
     /**
@@ -1621,7 +1759,7 @@ class RealmQueryParser {
         }
         if (requiresJsFallback(clause)) return null;
         // SQL's "col != ?" is false for NULL where Realm and the fallback count it as not equal.
-        if (/(!=|<>)(?!\s*null\b)/i.test(clause)) return null;
+        if (/(!=|<>)(?!\s*null\b)/i.test(maskQuotedLiterals(clause))) return null; // a quoted "a != b" is data (#2273)
         try {
             const generator = new SqlGenerator(schemaMap, rootSchemaName, args);
             generator.aliasCounter = aliasOffset;
@@ -1777,5 +1915,5 @@ class RealmQueryParser {
     }
 }
 
-export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType};
+export {RealmQueryParser, UnsupportedRealmQueryError, camelToSnake, schemaNameToTableName, normalizeRealmType, toBindValue, realmLowerCase, maskQuotedLiterals};
 export default RealmQueryParser;

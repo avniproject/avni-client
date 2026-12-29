@@ -33,6 +33,10 @@ import ValidationErrorMessage from "../form/ValidationErrorMessage";
 import UserInfoService from "../../service/UserInfoService";
 import SingleSelectMediaFormElement from "../form/formElement/SingleSelectMediaFormElement";
 import BackgroundDraftSaver from "../common/BackgroundDraftSaver";
+import {allowsNewRegistration} from "../../service/consent/RegistrationGate";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
+import TypedTransition from "../../framework/routing/TypedTransition";
+import AppFlavour from "../../utility/AppFlavour";
 
 @Path('/SubjectRegisterView')
 class SubjectRegisterView extends AbstractComponent {
@@ -92,6 +96,7 @@ class SubjectRegisterView extends AbstractComponent {
         const identifierAssignmentService = parent.context.getService(IdentifierAssignmentService);
         const entityService = parent.context.getService(EntityService);
         const subjectType = entityService.findByKey('name', subjectTypeName, SubjectType.schema.name);
+        if (!allowsNewRegistration(subjectType, parent.context, parent)) return false;
 
         const formMappingService = parent.context.getService(FormMappingService);
         const form = formMappingService.findRegistrationForm(subjectType);
@@ -117,6 +122,7 @@ class SubjectRegisterView extends AbstractComponent {
             isDraftEntity: params.isDraftEntity,
             pageNumber: params.pageNumber,
             taskUuid: params.taskUuid,
+            consentDraft: params.consentDraft,
             onCompletion: (newState) => {
                 this.dispatchAction(Actions.USE_THIS_STATE, {state: newState});
             }
@@ -131,9 +137,10 @@ class SubjectRegisterView extends AbstractComponent {
             if (this.state.isNewEntity && this.state.registrationStartTime) {
                 logTaskDuration('registration', _.get(this.state, 'subjectType.name'), Date.now() - this.state.registrationStartTime, 'abandoned');
             }
+            discardConsentEvidenceIfUnkept(this, this.state.subject);
             CHSNavigator.navigateToFirstPage(this, [SubjectRegisterView]);
         };
-        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
     }
 
     onHardwareBackPress() {
@@ -180,7 +187,8 @@ class SubjectRegisterView extends AbstractComponent {
                     }}>
                     <AppHeader title={title}
                            func={() => this.onAppHeaderBack(this.state.saveDrafts)}
-                           displayHomePressWarning={!this.state.saveDrafts}/>
+                           displayHomePressWarning={!this.state.saveDrafts}
+                           beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.subject)}/>
 
                         <GeolocationFormElement
                             actionName={Actions.SET_LOCATION}

@@ -9,6 +9,7 @@ import DashboardCacheService from "../../service/DashboardCacheService";
 import {firebaseEvents, logEvent} from "../../utility/Analytics";
 import RealmQueryService from "../../service/query/RealmQueryService";
 import SubjectTypeService from "../../service/SubjectTypeService";
+import AppFlavour from "../../utility/AppFlavour";
 import {DashboardCacheFilter} from "openchs-models";
 
 function getApplicableEncounterTypes(holder) {
@@ -200,6 +201,12 @@ class MyDashboardActions {
             selectedGenders: [],
             loading: false
         };
+    }
+
+    // Counts only: a list the user has open stays as it is while records arrive from another phone.
+    static onRecount(state, action, context) {
+        const {visits} = MyDashboardActions.onLoad(state, action, context);
+        return {...state, visits};
     }
 
     static commonIndividuals = (otherFilteredIndividuals, customFilteredIndividualsUUIDs, isTotal = false) => {
@@ -477,7 +484,8 @@ class MyDashboardActions {
             customFilterResolvedAgainst: newState.customFilterResolvedAgainst
         }, context);
         const updatedState = _.isNil(action.listType) ? dashboardState : MyDashboardActions.onListLoad(dashboardState, action, context);
-        logEvent(firebaseEvents.MY_DASHBOARD_FILTER, {duration_ms: Date.now() - startTime, applied_filters: selectedFilterTypes});
+        const elapsed = Date.now() - startTime;
+        logEvent(firebaseEvents.MY_DASHBOARD_FILTER, {...(AppFlavour.isTanuh() ? {duration_ms: elapsed} : {time_taken: elapsed}), applied_filters: selectedFilterTypes});
         return updatedState;
     }
 
@@ -585,6 +593,7 @@ const MyDashboardPrefix = "MyD";
 
 const MyDashboardActionNames = {
     ON_LOAD: `${MyDashboardPrefix}.ON_LOAD`,
+    ON_RECOUNT: `${MyDashboardPrefix}.ON_RECOUNT`,
     ON_LIST_LOAD: `${MyDashboardPrefix}.ON_LIST_LOAD`,
     RESET_LIST: `${MyDashboardPrefix}.RESET_LIST`,
     ON_DATE: `${MyDashboardPrefix}.ON_DATE`,
@@ -595,6 +604,7 @@ const MyDashboardActionNames = {
 const MyDashboardActionsMap = new Map([
     [MyDashboardActionNames.ON_DATE, MyDashboardActions.onDate],
     [MyDashboardActionNames.ON_LOAD, MyDashboardActions.onLoad],
+    [MyDashboardActionNames.ON_RECOUNT, MyDashboardActions.onRecount],
     [MyDashboardActionNames.ON_LIST_LOAD, MyDashboardActions.onListLoad],
     [MyDashboardActionNames.RESET_LIST, MyDashboardActions.resetList],
     [MyDashboardActionNames.APPLY_FILTERS, MyDashboardActions.assignFilters],

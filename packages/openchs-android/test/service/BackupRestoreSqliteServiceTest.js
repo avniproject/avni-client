@@ -171,6 +171,85 @@ describe('SQLite fast-sync restore commits the backend last (#2120)', () => {
             .toBeLessThan(fs.copyFile.mock.invocationCallOrder[backupCopy]);
     });
 
+    // Closing the counting connection mid-scan would block the JS thread, so the restore waits for it.
+    it('waits for a running observation count before closing and swapping the file, and drops the kept count', async () => {
+        const storage = require('@react-native-async-storage/async-storage');
+        const AsyncStorage = storage.default || storage;
+        const SqliteCounts = require('../../src/service/SqliteCounts').default;
+        const {SQLITE_COUNTS_KEY} = require('../../src/service/SqliteCounts');
+        await AsyncStorage.setItem(SQLITE_COUNTS_KEY, JSON.stringify({username: 'test-user', observations: 9, points: 1}));
+        let finishScan;
+        const scanDone = jest.fn();
+        SqliteCounts.start(() => new Promise(r => finishScan = r).then(() => { scanDone(); return null; }));
+        const close = jest.fn();
+        mockGlobalContext.sqliteDb = {close};
+        const {service, cb} = build();
+
+        const restoring = service.restore(cb);
+        await new Promise(r => setImmediate(r));
+        expect(close).not.toHaveBeenCalled();
+        finishScan();
+        await restoring;
+
+        expect(close).toHaveBeenCalled();
+        expect(scanDone.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+        expect(await AsyncStorage.getItem(SQLITE_COUNTS_KEY)).toBeNull();
+    });
+
+    describe('the kept observation count when the snapshot cannot be put in place', () => {
+        const storage = require('@react-native-async-storage/async-storage');
+        const AsyncStorage = storage.default || storage;
+        const fs = require('react-native-fs').default;
+        const {SQLITE_COUNTS_KEY} = require('../../src/service/SqliteCounts');
+        let copyFile, moveFile;
+
+        beforeEach(async () => {
+            copyFile = fs.copyFile.getMockImplementation();
+            moveFile = fs.moveFile.getMockImplementation();
+            await AsyncStorage.setItem(SQLITE_COUNTS_KEY, JSON.stringify({username: 'test-user', observations: 9, points: 1}));
+            fs.copyFile.mockImplementation(async (from) => {
+                if (from === '/docs/unzipped/snapshot.db') throw new Error('disk full');
+            });
+        });
+        afterEach(() => {
+            fs.copyFile.mockImplementation(copyFile);
+            fs.moveFile.mockImplementation(moveFile);
+        });
+
+        it('is gone while the old file is off the live path', async () => {
+            let keptDuringSwap;
+            fs.copyFile.mockImplementation(async (from) => {
+                if (from === '/docs/unzipped/snapshot.db') {
+                    keptDuringSwap = await AsyncStorage.getItem(SQLITE_COUNTS_KEY);
+                    throw new Error('disk full');
+                }
+            });
+            const {service, cb} = build();
+
+            await service.restore(cb);
+
+            expect(keptDuringSwap).toBeNull();
+        });
+
+        it('comes back with the old database', async () => {
+            const {service, cb} = build();
+
+            await service.restore(cb);
+
+            expect(cb).toHaveBeenLastCalledWith(100, 'restoreFailed', true, expect.anything());
+            expect(JSON.parse(await AsyncStorage.getItem(SQLITE_COUNTS_KEY))).toMatchObject({observations: 9});
+        });
+
+        it('stays gone when the old database cannot be put back', async () => {
+            fs.moveFile.mockImplementation(async () => { throw new Error('disk full'); });
+            const {service, cb} = build();
+
+            await service.restore(cb);
+
+            expect(await AsyncStorage.getItem(SQLITE_COUNTS_KEY)).toBeNull();
+        });
+    });
+
     it('records SQLite as active only after the settings bootstrap succeeds', async () => {
         const {service, settingsService, onRestoreCompleted, cb} = build();
 

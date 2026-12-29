@@ -94,7 +94,9 @@ const pageParts = (renderer) => {
 };
 const headingOf = (renderer) => {
     const {heading} = pageParts(renderer);
-    return heading.type === "Text" ? heading.children.join("") : null;
+    // The heading Text sits in a View that carries its background; with nothing to draw the View is empty.
+    const text = heading.type === "Text" ? heading : _.find(heading.children, (child) => child.type === "Text");
+    return text ? text.children.join("") : null;
 };
 const propsDrawnBy = (renderer, input) =>
     renderer.root.findAllByType(require(`../../../src/views/form/formElement/${input}`).default).map((instance) => instance.props);

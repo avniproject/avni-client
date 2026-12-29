@@ -1,5 +1,6 @@
 import React from "react";
-import {FlatList, InteractionManager, StyleSheet, Text, TextInput, TouchableOpacity, View} from "react-native";
+import {FlatList, InteractionManager, StyleSheet, Text, TextInput, ToastAndroid, TouchableOpacity, View} from "react-native";
+import _ from "lodash";
 import PropTypes from "prop-types";
 import moment from "moment";
 import {AttendanceRecord} from "avni-models";
@@ -66,6 +67,7 @@ class RosterView extends AbstractComponent {
             return;
         }
         const result = freshState && freshState.lastSaveResult;
+        this._showRefusedFollowUps(result);
         // Capture service ref while still mounted; goBack unmounts before InteractionManager fires.
         this._pendingAutoShareWorkItem = (freshState && freshState.pendingAutoShareWorkItem) || null;
         this._pendingShareService = this.getService(SessionShareService);
@@ -76,6 +78,14 @@ class RosterView extends AbstractComponent {
             this._navigateAfterSave();
         }
     };
+
+    // No follow-up visit is created for a member who withdrew consent (#2288). The worker is told why, in one
+    // message naming each of them, and the save carries on as today.
+    _showRefusedFollowUps(result) {
+        const messages = _.uniq(_.map(_.get(result, "refusedFollowUps"), "message"));
+        if (_.isEmpty(messages)) return;
+        ToastAndroid.show(messages.join("\n"), ToastAndroid.LONG);
+    }
 
     // Modal flips invisible before navigating so the native dialog doesn't strand on the prior screen.
     _onDismissConfirmation = () => {

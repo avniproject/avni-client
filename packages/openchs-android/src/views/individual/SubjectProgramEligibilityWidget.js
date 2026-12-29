@@ -16,6 +16,7 @@ import AuthService from "../../service/AuthService";
 import TypedTransition from "../../framework/routing/TypedTransition";
 import ManualProgramEligibilityView from "../program/ManualProgramEligibilityView";
 import {AlertMessage} from "../common/AlertMessage";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 
 class SubjectProgramEligibilityWidget extends AbstractComponent {
 
@@ -32,6 +33,8 @@ class SubjectProgramEligibilityWidget extends AbstractComponent {
     }
 
     async onSubjectProgramEligibility() {
+        // The check saves its answers, so it is refused for a person who withdrew consent (#2288).
+        if (refuseIfWithdrawn(this.props.subject, (name) => this.context.getService(name))) return;
         const programs = this.getService(ProgramService).loadAllNonVoided();
         const authToken = await this.getService(AuthService).getAuthProviderService().getAuthToken();
         await this.props.onDisplayIndicatorToggle(true);
@@ -83,6 +86,7 @@ class SubjectProgramEligibilityWidget extends AbstractComponent {
     }
 
     onManualEligibilityCheck(subject, program) {
+        if (refuseIfWithdrawn(subject, (name) => this.context.getService(name))) return;
         TypedTransition.from(this).with({subject, program}).to(ManualProgramEligibilityView, true)
     }
 

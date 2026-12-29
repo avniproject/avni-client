@@ -7,14 +7,15 @@ import _ from "lodash";
 
 jest.mock("../../../src/framework/bean/Service", () => () => (target) => target);
 
-import {AttendanceRecord, Encounter, ProgramEncounter, Session} from "avni-models";
+import {AttendanceRecord, ConsentStatus, Encounter, ProgramEncounter, Session} from "avni-models";
 import {RosterActions} from "../../../src/action/attendance/RosterActions";
 
 // Minimal context that returns service stubs by class reference.
 function makeContext(stubs) {
-    const map = new Map(stubs.map(([klass, stub]) => [klass.name, stub]));
+    const keyOf = (klass) => (typeof klass === "string" ? klass : klass.name);
+    const map = new Map(stubs.map(([klass, stub]) => [keyOf(klass), stub]));
     return {
-        get: (klass) => map.get(klass.name),
+        get: (klass) => map.get(keyOf(klass)),
     };
 }
 
@@ -66,6 +67,8 @@ describe("RosterActions.onSave — atomic save composition", () => {
     let attendanceRecordService;
     let encounterService;
     let programEncounterService;
+    let consentService;
+    let withdrawnUUIDs;
 
     beforeEach(() => {
         // The new saveOrUpdate returns voidedFollowUps + skippedFollowUps; the
@@ -92,6 +95,15 @@ describe("RosterActions.onSave — atomic save composition", () => {
         // exist purely to satisfy DI when nothing in the test exercises them.
         encounterService = {findByUUID: jest.fn(() => null)};
         programEncounterService = {findByUUID: jest.fn(() => null)};
+        // Consent is read by name. Nobody is withdrawn unless a test says so.
+        withdrawnUUIDs = new Set();
+        consentService = {
+            findByUUID: jest.fn(uuid => ({uuid, nameString: uuid.toUpperCase()})),
+            statusFor: jest.fn(p => ({
+                status: withdrawnUUIDs.has(p.uuid) ? ConsentStatus.statuses.Withdrawn : ConsentStatus.statuses.Given,
+                current: {withdrawalDate: new Date("2026-12-20")},
+            })),
+        };
     });
 
     function buildContext() {
@@ -119,6 +131,8 @@ describe("RosterActions.onSave — atomic save composition", () => {
             [ConceptService, {getConceptByUUID: () => null}],
             [EncounterService, encounterService],
             [ProgramEncounterService, programEncounterService],
+            ["consentService", consentService],
+            ["messageService", {getI18n: () => ({t: (key) => key})}],
         ]);
     }
 
@@ -518,5 +532,33 @@ describe("RosterActions.onSave — atomic save composition", () => {
         assert.equal(newState.lastSaveResult.createdFollowUps[0].encounterTypeName, "Home Visit");
         assert.equal(newState.lastSaveResult.voidedFollowUpCount, 0);
         assert.deepEqual(newState.lastSaveResult.skippedFollowUps, []);
+    });
+
+    // avni-client#2288: a follow-up visit is new data about the member, so none is created for a member who withdrew
+    // consent. The attendance itself and the other members' follow-ups are saved as today.
+    it("creates no follow-up for a withdrawn member who missed the session, and creates the others'", () => {
+        entityService.findByUUID.mockReturnValue({uuid: "et-uuid", name: "Home Visit"});
+        formMappingService.findProgramUUIDForEncounterType.mockReturnValue(null);
+        withdrawnUUIDs.add("w");
+        const state = makeBaseState({followUpEncounterType: "et-uuid"});
+        state.roster = [
+            {subjectUUID: "a", name: "Aarav", status: AttendanceRecord.status.ABSENT, reasonConceptUUID: null, needsFollowUp: true},
+            {subjectUUID: "w", name: "Waheeda", status: AttendanceRecord.status.ABSENT, reasonConceptUUID: null, needsFollowUp: true},
+        ];
+
+        const newState = RosterActions.onSave(state, {}, buildContext());
+
+        const args = saveOrUpdateSpy.mock.calls[0][0];
+        assert.deepEqual(args.followUps.map(f => f.encounter.individual.uuid), ["a"]);
+        assert.equal(args.attendanceRecords.length, 2, "the withdrawn member's attendance is still saved");
+        assert.isNull(args.attendanceRecords.find(r => r.subjectUUID === "w").followUpEncounterUUID);
+        assert.deepEqual(newState.lastSaveResult.refusedFollowUps, [{subjectUUID: "w", message: "consentBannerWithdrawn"}]);
+    });
+
+    it("reports no refused follow-ups when nobody withdrew", () => {
+        entityService.findByUUID.mockReturnValue({uuid: "et-uuid", name: "Home Visit"});
+        const newState = RosterActions.onSave(makeBaseState({followUpEncounterType: "et-uuid"}), {}, buildContext());
+
+        assert.deepEqual(newState.lastSaveResult.refusedFollowUps, []);
     });
 });

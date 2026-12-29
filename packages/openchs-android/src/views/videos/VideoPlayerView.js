@@ -69,7 +69,7 @@ class VideoPlayerView extends AbstractComponent {
         }
         General.logError(this.viewName(), event);
         General.logError(this.viewName(), message);
-        CustomConfirmDialog.showAlert({title: this.I18n.t("UnableToPlayVideoError"), message, okLabel: this.I18n.t('Okay'), onOk: this.goBack});
+        CustomConfirmDialog.showAlert({title: this.I18n.t("UnableToPlayVideoError"), message, okLabel: this.I18n.t('ok'), onOk: this.goBack});
     };
 
     render() {

@@ -42,6 +42,8 @@ import _ from 'lodash'
 import {Actions as IGHActions} from "../../action/individual/IndividualGeneralHistoryActions";
 import {ProgramEnrolmentDashboardActionsNames as PEDActions} from "../../action/program/ProgramEnrolmentDashboardActions";
 import Perf from "../../utility/perf";
+import ConsentSummaryBlock from "../consent/ConsentSummaryBlock";
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 
 @Path('/SystemRecommendationView')
 class SystemRecommendationView extends AbstractComponent {
@@ -63,7 +65,9 @@ class SystemRecommendationView extends AbstractComponent {
         isRejectedEntity: PropTypes.bool,
         entityApprovalStatus: PropTypes.object,
         affiliatedGroups: PropTypes.array,
-        enrolmentUUID: PropTypes.string
+        enrolmentUUID: PropTypes.string,
+        // The consent a new registration carries (#2285), shown folded at the top and saved with the person.
+        consentDraft: PropTypes.object
     };
 
     static defaultProps = {
@@ -134,21 +138,39 @@ class SystemRecommendationView extends AbstractComponent {
             });
         } else if (this.props.isRejectedEntity) {
             this.setState({showApprovalDialog: true});
+        } else if (!_.isNil(this.props.consentDraft)) {
+            // A new person and their consent are saved together (#2278), so the field worker confirms both (#2285).
+            AvniAlert(this.I18n.t('consentSaveTitle'), this.I18n.t('consentSaveMessage'), () => this.dispatchSaveAction(cb), this.I18n, true);
         } else {
             this.dispatchSaveAction(cb);
         }
     }
 
+    // The save's action calls cb, which opens the next screen, while the save is still running. After a tap that is
+    // safe, because the touch batches the render until later. After the consent question's Yes (#2285) nothing batches
+    // it, so the next screen renders and subscribes to the store inside the save, and Redux throws. So cb waits until
+    // the save has returned; a cb called later, from an action's own promise, runs at once.
     dispatchSaveAction(cb, otherParams) {
-        this.dispatchAction(this.props.saveActionName, {
-            decisions: this.props.decisions,
-            checklists: this.props.checklists,
-            nextScheduledVisits: this.props.nextScheduledVisits,
-            message: this.props.message,
-            cb,
-            error: (message) => this.showError(message),
-            ...otherParams
-        });
+        let saving = true;
+        let savedArgs = null;
+        const afterSave = (...args) => {
+            if (saving) savedArgs = args;
+            else cb(...args);
+        };
+        try {
+            this.dispatchAction(this.props.saveActionName, {
+                decisions: this.props.decisions,
+                checklists: this.props.checklists,
+                nextScheduledVisits: this.props.nextScheduledVisits,
+                message: this.props.message,
+                cb: afterSave,
+                error: (messageKey) => this.showError(this.I18n.t(messageKey)),
+                ...otherParams
+            });
+        } finally {
+            saving = false;
+        }
+        if (savedArgs) cb(...savedArgs);
     }
 
     onYesPress(cb) {
@@ -210,6 +232,7 @@ class SystemRecommendationView extends AbstractComponent {
         const wizardViews = [PersonRegisterView, PersonRegisterFormView, SystemRecommendationView, ProgramEncounterView, ProgramEncounterCancelView, ProgramExitView, NewVisitPageView,
             ProgramEnrolmentView, IndividualEncounterView, ChecklistItemView, SubjectRegisterView];
         const onYesPress = () => {
+            this.discardUnkeptConsent();
             // Check if this is a program encounter based on saveActionName
             const isProgramEncounter = this.props.saveActionName.startsWith('PEncA');
 
@@ -225,7 +248,12 @@ class SystemRecommendationView extends AbstractComponent {
 
             CHSNavigator.navigateToFirstPage(this, wizardViews);
         }
-        isSaveDraftOn ? onYesPress() : AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        isSaveDraftOn ? onYesPress() : AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t('backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
+    }
+
+    // A new person's consent leaves with the registration: its files go unless a draft keeps them (#2285).
+    discardUnkeptConsent() {
+        discardConsentEvidenceIfUnkept(this, this.props.individual, this.props.consentDraft);
     }
 
     // avni-client#2086 (C): this view renders four times over ~3.6s after arrival, recomputing decisions
@@ -255,12 +283,14 @@ class SystemRecommendationView extends AbstractComponent {
                     <AppHeader title={this.headerTitleParts.title}
                                subtitle={this.headerTitleParts.subtitle}
                                func={() => this.onAppHeaderBack(this.props.isSaveDraftOn)}
-                               displayHomePressWarning={!this.props.isSaveDraftOn}/>
+                               displayHomePressWarning={!this.props.isSaveDraftOn}
+                               beforeHome={() => this.discardUnkeptConsent()}/>
                     <DecisionMessage I18n={this.I18n} entityApprovalStatus={this.props.entityApprovalStatus}/>
                     <ScrollView ref={this.scrollRef} style={{flex: 1}}>
                         <View style={{flexDirection: 'column', backgroundColor: Styles.greyBackground}}>
                             {!_.isNil(this.props.individual) && this.profile()}
                             <View style={{flexDirection: 'column', marginHorizontal: Distances.ScaledContentDistanceFromEdge}}>
+                                <ConsentSummaryBlock consentDraft={this.props.consentDraft} I18n={this.I18n}/>
                                 {showSystemRecommendationsCard &&
                                     <View style={this.scaleStyle(SystemRecommendationView.styles.summaryCard)}>
                                         {

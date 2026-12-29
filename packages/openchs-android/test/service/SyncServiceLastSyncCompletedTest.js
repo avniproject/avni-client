@@ -25,7 +25,7 @@ jest.mock('../../src/utility/General', () => ({
     __esModule: true,
     default: {logInfo: jest.fn(), logWarn: jest.fn(), logError: jest.fn(), logDebug: jest.fn()},
 }));
-// TANUH: SyncService logs Firebase analytics events (not present upstream); keep them inert here.
+// SyncService logs analytics events; keep them inert here.
 jest.mock('../../src/utility/Analytics', () => ({
     logEvent: jest.fn(),
     firebaseEvents: new Proxy({}, {get: (_target, key) => String(key)})
@@ -49,9 +49,10 @@ const LOCK = 'lock-2141';
 function buildSyncService({lastFullSyncHoursAgo = 1, serverSyncFails = false} = {}) {
     const svc = Object.create(SyncService.prototype);
     svc.syncLock = LOCK;
+    svc.db = {isSqlite: false};
     svc.mediaQueueService = {isMediaUploadRequired: () => false};
     svc.entityQueueService = {getPresentEntities: () => []};
-    svc.metricsService = {getAppInfo: async () => ({})};
+    svc.metricsService = {getAppInfo: async () => ({}), refreshSqliteCounts: jest.fn()};
     svc.dispatchAction = jest.fn();
     svc.getService = jest.fn((name) => name === 'syncTelemetryService'
         ? {getLatestCompletedFullSync: () => ({syncEndTime: moment().subtract(lastFullSyncHoursAgo, 'hours').toDate()})}

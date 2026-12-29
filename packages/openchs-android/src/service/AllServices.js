@@ -85,6 +85,7 @@ import './VideoService';
 import './application/MenuItemService';
 
 // Custom Dashboard services
+import './customDashboard/CustomCardCommandService';
 import './customDashboard/CustomDashboardService';
 import './customDashboard/DashboardSectionCardMappingService';
 import './customDashboard/ReportCardService';
@@ -158,6 +159,15 @@ import './attendance/SessionShareService';
 import './GlificService';
 import './MetricsService';
 import './PhoneVerificationService';
+import './clinicsharing/ClinicRecordService';
+import './clinicsharing/ClinicSpokeService';
+import './clinicsharing/ClinicHubService';
+import './clinicsharing/ClinicHoldBackService';
+import './clinicsharing/ClinicMediaService';
+import './clinicsharing/ClinicParkedRecordService';
+import './consent/PublishedConsentNoticeService';
+import './consent/ConsentService';
+import './AppUpdateService';
 
 // Export empty object to indicate module loaded
 export default {};

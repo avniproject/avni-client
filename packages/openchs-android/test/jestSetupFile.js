@@ -18,7 +18,16 @@ jest.mock('@react-native-community/netinfo', () => ({
   },
 }));
 jest.mock('react-native-device-info', () => mockRNDeviceInfo);
-jest.mock("../src/utility/Analytics", () => {});
+jest.mock("../src/utility/Analytics", () => {
+  const names = ['initAnalytics', 'updateAnalyticsDatabase', 'formatLocalTimestamp', 'logEvent', 'screenRenderStart',
+    'logScreenEvent', 'logTaskDuration', 'logTaskStarted', 'getScreeningDetails', 'logScreeningStarted',
+    'logMedicalDeviceCaptureMethod', 'logMedicalDeviceConnection', 'logMedicalDeviceReading', 'logMedicalDeviceChanged',
+    'logScreeningCompleted', 'logRegistrationCompleted', 'slugify', 'logFormPageDuration', 'logScreenNavigation',
+    'logUiClick', 'logUserAction'];
+  const stubs = Object.fromEntries(names.map((name) => [name, jest.fn()]));
+  const firebaseEvents = new Proxy({}, {get: (target, key) => typeof key === 'string' ? key.toLowerCase() : undefined});
+  return {__esModule: true, ...stubs, firebaseEvents};
+});
 jest.mock("@react-native-cookies/cookies", () => {});
 jest.mock('react-native-autoheight-webview', () => ({}));
 jest.mock('react-native-webview', () => ({}));

@@ -13,7 +13,7 @@ import {
     Individual,
     EntityMetaData,
     SubjectType,
-    Privilege, EntityApprovalStatus
+    Privilege, EntityApprovalStatus, Consent, ConsentWithdrawal
 } from 'avni-models';
 import FormMappingService from "./FormMappingService";
 import EntityService from "./EntityService";
@@ -90,6 +90,43 @@ class PrivilegeService extends BaseService {
         })
     }
 
+    // Only what server sync would send (SyncDetailsService's allow rows); a missing parent counts as not granted.
+    onlyViewableEntities(schemaName, entities) {
+        if (this.hasAllPrivileges()) return entities;
+        const grantedByEntityName = _.memoize((entityName) => {
+            const metaData = EntityMetaData.findByName(entityName);
+            if (_.isNil(metaData)) return [];
+            return this.getEntityTypeUuidListForMetadata(metaData.privilegeEntity, metaData.privilegeName, metaData.privilegeParam, true);
+        });
+        const isGranted = (entity, [entityName, path]) => _.includes(grantedByEntityName(entityName), _.get(entity, path));
+        return entities.filter((entity) => this._privilegeChecksFor(schemaName, entity).every((check) => isGranted(entity, check)));
+    }
+
+    _privilegeChecksFor(schemaName, entity) {
+        const subject = (prefix) => [Individual.schema.name, `${prefix}subjectType.uuid`];
+        const enrolment = (prefix) => [[ProgramEnrolment.schema.name, `${prefix}program.uuid`], subject(`${prefix}individual.`)];
+        switch (schemaName) {
+            case Individual.schema.name:
+                return [subject('')];
+            case Encounter.schema.name:
+                return [[Encounter.schema.name, 'encounterType.uuid'], subject('individual.')];
+            case ProgramEnrolment.schema.name:
+                return enrolment('');
+            case ProgramEncounter.schema.name:
+                return [[ProgramEncounter.schema.name, 'encounterType.uuid'], ...enrolment('programEnrolment.')];
+            case Checklist.schema.name:
+                return [[Checklist.schema.name, 'detail.uuid'], ...enrolment('programEnrolment.')];
+            case ChecklistItem.schema.name:
+                return [[ChecklistItem.schema.name, 'detail.checklistDetail.uuid'], ...enrolment('checklist.programEnrolment.')];
+            case IndividualRelationship.schema.name:
+                return [subject('individualA.')];
+            case EntityApprovalStatus.schema.name:
+                return [[`${entity.entityType}${EntityApprovalStatus.schema.name}`, 'entityTypeUuid']];
+            default:
+                return [];
+        }
+    }
+
     deleteEntity(entityName, filterQuery) {
         this.transactionManager.write(() => {
             const objects = this.getRepository(entityName).findAll()
@@ -107,6 +144,8 @@ class PrivilegeService extends BaseService {
         this.deleteEncounters(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`);
         this.deleteEnrolments(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`);
         this.deleteIndividualRelationship(nonPrivilegedEntityTypeUUIDs, `individualA.${queryParam}`);
+        this.deleteEntity(ConsentWithdrawal.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`));
+        this.deleteEntity(Consent.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, `individual.${queryParam}`));
         this.deleteEntity(Individual.schema.name, this.getRequiredFilterQuery(nonPrivilegedEntityTypeUUIDs, queryParam));
     }
 

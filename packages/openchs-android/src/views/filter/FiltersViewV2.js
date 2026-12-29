@@ -1,5 +1,7 @@
 import React from "react";
+import {subjectLabelWithAddress} from "../../utility/SubjectAddress";
 import {Dimensions, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import HiddenWhileKeyboardOpen from "../common/HiddenWhileKeyboardOpen";
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import Distances from '../primitives/Distances'
 import Colors from "../primitives/Colors";
@@ -59,7 +61,7 @@ class GroupSubjectFilter extends AbstractComponent {
         if (groupSubjects.length === 0) return null;
 
         const namedSelectableEntities = NamedSelectableEntities.create(groupSubjects);
-        const labelValuePairs = groupSubjects.map((x) => new RadioLabelValue(`${x.nameString} (${x.lowestAddressLevel.translatedFieldValue})`, x.uuid));
+        const labelValuePairs = groupSubjects.map((x) => new RadioLabelValue(subjectLabelWithAddress(x), x.uuid));
         const currentLocale = this.getService(UserInfoService).getUserSettings().locale;
 
         return <FilterContainer>
@@ -222,6 +224,8 @@ class FiltersViewV2 extends AbstractComponent {
                                         return <FilterContainerWithLabel filter={filter}>
                                             <FormMetaDataSelect isMulti={true} key={index}
                                                                    formMetaDataSelections={filterValue}
+                                                                   hideSubjectType={!_.isNil(filterConfig.presetSubjectType)}
+                                                                   hideProgram={!_.isNil(filterConfig.presetProgram)}
                                                                    onChange={(x) => this.dispatchFilterUpdate(filter, x)}/>
                                         </FilterContainerWithLabel>;
                                     default:
@@ -236,16 +240,18 @@ class FiltersViewV2 extends AbstractComponent {
                         </View>
                     </View>
                 </ScrollView>
-                <TouchableOpacity activeOpacity={0.5}
-                                  onPress={() => this.onApply()}
-                                  style={FiltersViewV2.styles.floatingButton}>
-                    <Text style={{
-                        fontSize: Styles.normalTextSize,
-                        color: Colors.TextOnPrimaryColor,
-                        fontWeight: '600',
-                        alignSelf: "center"
-                    }}>{this.I18n.t('apply')}</Text>
-                </TouchableOpacity>
+                <HiddenWhileKeyboardOpen>
+                    <TouchableOpacity activeOpacity={0.5}
+                                      onPress={() => this.onApply()}
+                                      style={FiltersViewV2.styles.floatingButton}>
+                        <Text style={{
+                            fontSize: Styles.normalTextSize,
+                            color: Colors.TextOnPrimaryColor,
+                            fontWeight: '600',
+                            alignSelf: "center"
+                        }}>{this.I18n.t('apply')}</Text>
+                    </TouchableOpacity>
+                </HiddenWhileKeyboardOpen>
             </CHSContainer>
         );
     }

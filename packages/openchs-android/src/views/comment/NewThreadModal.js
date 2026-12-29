@@ -1,7 +1,8 @@
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import React from 'react';
 import Reducers from "../../reducer";
-import {Modal, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {KeyboardAvoidingView, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {keyboardAvoidingBehavior} from "../primitives/ModalKeyboard";
 import {CommentActionNames as Actions} from "../../action/comment/CommentActions";
 import Colors from "../primitives/Colors";
 import AvniIcon from "../common/AvniIcon";
@@ -18,7 +19,7 @@ class NewThreadModal extends AbstractComponent {
                       animationType="fade"
                       onShow={() => {this.textInput.focus();}}
                       onDismiss={this.props.onClose}>
-            <View style={styles.modalContainer}>
+            <KeyboardAvoidingView behavior={keyboardAvoidingBehavior} style={styles.modalContainer}>
                 <View style={styles.container}>
                     <View style={styles.titleRow}>
                         <Text style={styles.title}>{this.I18n.t('startNewThread')}</Text>
@@ -43,7 +44,7 @@ class NewThreadModal extends AbstractComponent {
                         </TouchableOpacity>
                     </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     }
 }

@@ -11,6 +11,10 @@ class Colors {
     static TertiaryColor = 'lightgrey';
 
     static ValidationError = '#B91C1C';
+    // Consent status on the profile, always shown with a label and an icon. Each reads at 4.5:1 or more on white.
+    static ConsentGiven = '#2e7d32';
+    static ConsentPending = '#a86400';
+    static ConsentWithdrawn = '#d0011b';
     static AbnormalValueHighlight = '#B91C1C';
     static NegativeActionButtonColor = '#B91C1C';
     static AbnormalSelectedBackground = '#F4DCDC';

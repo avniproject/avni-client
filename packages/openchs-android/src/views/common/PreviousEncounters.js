@@ -24,6 +24,7 @@ import UserInfoService from "../../service/UserInfoService";
 import FormPDFService from "../../service/FormPDFService";
 import FormShareService from "../../service/FormShareService";
 import FormShareActionSheet from "./FormShareActionSheet";
+import {confirmDraftDelete} from "./AvniAlert";
 
 class PreviousEncounters extends AbstractComponent {
     static propTypes = {
@@ -144,7 +145,7 @@ class PreviousEncounters extends AbstractComponent {
     }
 
     deleteDraft(encounter) {
-        return this.props.deleteDraft(encounter.uuid);
+        confirmDraftDelete(this.I18n, () => this.props.deleteDraft(encounter.uuid));
     }
 
     addDeleteDraftAction(encounter, actionName, textColor, actions) {

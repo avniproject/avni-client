@@ -19,6 +19,8 @@ class SubjectRegistrationState extends AbstractDataEntryState {
         this.subjectType = subjectType;
         this.household = new HouseholdState(workLists);
         this.group = group;
+        // The consent taken so far on this registration (#2278); null until the consent step fills it.
+        this.consentDraft = null;
     }
 
     getEntity() {
@@ -113,6 +115,7 @@ class SubjectRegistrationState extends AbstractDataEntryState {
         newState.groupAffiliation = this.groupAffiliation;
         newState.group = this.group;
         newState.registrationStartTime = this.registrationStartTime;
+        newState.consentDraft = this.consentDraft;
         super.clone(newState);
         return newState;
     }
@@ -138,7 +141,7 @@ class SubjectRegistrationState extends AbstractDataEntryState {
 
     get staticFormElementIds() {
         const groupAffiliationFormElements = this.filteredFormElements.filter(({concept}) => concept.dataType === Concept.dataType.GroupAffiliation).map(({uuid}) => uuid);
-        return this.wizard.isFirstPage() ? [..._.keys(Individual.nonIndividualValidationKeys), ..._.keys(HouseholdState.validationKeys), ...groupAffiliationFormElements] : [...groupAffiliationFormElements];
+        return this.wizard.isFirstPage() ? [..._.keys(Individual.nonIndividualValidationKeys), ..._.values(HouseholdState.validationKeys), ...groupAffiliationFormElements] : [...groupAffiliationFormElements];
     }
 
     validateEntity(context) {

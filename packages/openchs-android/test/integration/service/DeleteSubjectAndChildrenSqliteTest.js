@@ -23,7 +23,7 @@ import {open} from "@op-engineering/op-sqlite";
 const SUBJECT_OWNED_TABLES = [
     "individual", "program_enrolment", "program_encounter", "encounter", "checklist", "checklist_item",
     "entity_approval_status", "comment", "comment_thread", "group_subject", "individual_relationship",
-    "draft_subject", "draft_encounter", "draft_enrolment", "draft_program_encounter",
+    "draft_subject", "draft_encounter", "draft_enrolment", "draft_program_encounter", "consent", "consent_withdrawal",
 ];
 
 describe("deleteSubjectAndChildren on SQLite", () => {
@@ -90,6 +90,8 @@ describe("deleteSubjectAndChildren on SQLite", () => {
         create("DraftSubject", {uuid: s, subjectType: {uuid: "st"}, firstName: s, registrationDate: at, observations, updatedOn: at});
         create("DraftEncounter", {uuid: `${s}-de`, encounterType: {uuid: "et"}, individual: {uuid: s}, observations, voided: false, updatedOn: at});
         create("DraftEnrolment", {uuid: `${s}-den`, program: {uuid: "pr"}, individual: {uuid: s}, enrolmentDateTime: at, observations, voided: false, updatedOn: at});
+        create("Consent", {uuid: `${s}-consent`, individual: {uuid: s}, publishedNoticeUuid: "notice", consentDate: at, savedDateTime: at, observations, voided: false});
+        create("ConsentWithdrawal", {uuid: `${s}-withdrawal`, individual: {uuid: s}, consentUuid: `${s}-consent`, withdrawalDate: at, savedDateTime: at, observations, voided: false});
     }
 
     function seedBareSubject(s) {

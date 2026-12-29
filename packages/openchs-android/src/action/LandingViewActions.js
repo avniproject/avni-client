@@ -28,7 +28,9 @@ class LandingViewActions {
             syncRequired: true,
             previouslySelectedSubjectTypeUUID: null,
             secondaryDashboard: null,
-            secondaryDashboardSelected: false
+            secondaryDashboardSelected: false,
+            appUpdateState: 'none',
+            appUpdateProgress: null
         };
     }
 
@@ -116,6 +118,14 @@ class LandingViewActions {
             previouslySelectedSubjectTypeUUID: action.cachedSubjectTypeUUID
         };
     }
+
+    static onAppUpdateStateChange(state, action) {
+        return {
+            ...state,
+            appUpdateState: action.appUpdateState,
+            appUpdateProgress: _.isNil(action.appUpdateProgress) ? null : action.appUpdateProgress
+        };
+    }
 }
 
 const LandingViewActionsNames = {
@@ -126,7 +136,8 @@ const LandingViewActionsNames = {
     ON_REGISTER_CLICK: 'LVA.ON_REGISTER_CLICK',
     ON_MENU_CLICK: 'LVA.ON_MENU_CLICK',
     ON_SECONDARY_DASHBOARD_CLICK: 'LVA.ON_SECONDARY_DASHBOARD_CLICK',
-    ON_CACHED_SUBJECT_TYPE_LOADED: 'LVA.ON_CACHED_SUBJECT_TYPE_LOADED'
+    ON_CACHED_SUBJECT_TYPE_LOADED: 'LVA.ON_CACHED_SUBJECT_TYPE_LOADED',
+    ON_APP_UPDATE_STATE_CHANGE: 'LVA.ON_APP_UPDATE_STATE_CHANGE'
 };
 
 const LandingViewActionsMap = new Map([
@@ -137,7 +148,8 @@ const LandingViewActionsMap = new Map([
     [LandingViewActionsNames.ON_MENU_CLICK, LandingViewActions.onMenuClick],
     [LandingViewActionsNames.ON_DASHBOARD_CLICK, LandingViewActions.onDashboardClick],
     [LandingViewActionsNames.ON_SECONDARY_DASHBOARD_CLICK, LandingViewActions.onSecondaryDashboardClick],
-    [LandingViewActionsNames.ON_CACHED_SUBJECT_TYPE_LOADED, LandingViewActions.onCachedSubjectTypeLoaded]
+    [LandingViewActionsNames.ON_CACHED_SUBJECT_TYPE_LOADED, LandingViewActions.onCachedSubjectTypeLoaded],
+    [LandingViewActionsNames.ON_APP_UPDATE_STATE_CHANGE, LandingViewActions.onAppUpdateStateChange]
 ]);
 
 export {

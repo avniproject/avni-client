@@ -15,10 +15,13 @@ import Styles from "./primitives/Styles";
 import MyDashboardView from "./mydashbaord/MyDashboardView";
 import {Dimensions, StyleSheet, Text, TouchableOpacity, View} from "react-native";
 import EntityService from "../service/EntityService";
+import {resumeClinicCampWhenOpened} from "./clinicsharing/ClinicSharingMessages";
 import {SubjectType} from "avni-models";
 import _ from "lodash";
 import Colors from "./primitives/Colors";
 import RegisterView from "./RegisterView";
+import HiddenWhileKeyboardOpen, {useKeyboardOpen} from "./common/HiddenWhileKeyboardOpen";
+import AppUpdateBanner, {APP_UPDATE_BANNER_HEIGHT, showAppUpdateBanner} from "./AppUpdateBanner";
 import AbstractComponent from "../framework/view/AbstractComponent";
 import MCIIcon from "react-native-vector-icons/MaterialCommunityIcons";
 import EntypoIcon from "react-native-vector-icons/Entypo";
@@ -39,6 +42,7 @@ const WalkthroughableView = walkthroughable(View);
 
 const CopilotStarter = ({shouldStart, onStop}) => {
     const {start, copilotEvents, totalStepsNumber, visible} = useCopilot();
+    const keyboardOpen = useKeyboardOpen();
     const onStopRef = React.useRef(onStop);
     onStopRef.current = onStop;
 
@@ -51,13 +55,14 @@ const CopilotStarter = ({shouldStart, onStop}) => {
         return () => copilotEvents.off('stop', handler);
     }, [copilotEvents]);
 
+    // Not on visible: copilot hides before it emits stop, so a rerun then would start the walkthrough again.
     React.useEffect(() => {
-        if (shouldStart && totalStepsNumber > 0) {
-            start().catch((err) => {
-                General.logDebug('CopilotStarter', `start() failed: ${err}`);
-            });
-        }
-    }, [shouldStart, totalStepsNumber]);
+        // The register step sits in the bottom bar, which is hidden while the keyboard is open, so wait for the user to close it.
+        if (!shouldStart || totalStepsNumber === 0 || visible || keyboardOpen) return;
+        start().catch((err) => {
+            General.logDebug('CopilotStarter', `start() failed: ${err}`);
+        });
+    }, [shouldStart, totalStepsNumber, keyboardOpen]);
 
     return null;
 };
@@ -96,6 +101,17 @@ class LandingView extends AbstractComponent {
     onHardwareBackPress() {
         if (!this.state.home) this.dispatchAction(Actions.ON_HOME_CLICK);
         return true;
+    }
+
+    onViewDidMount() {
+        this.stopResumingCamp = resumeClinicCampWhenOpened(this.context.getService('clinicHubService'), this.I18n);
+        // Not awaited: the check asks Play, and must never hold up the dashboard or a sync.
+        this.context.getService('appUpdateService').check();
+    }
+
+    componentWillUnmount() {
+        if (this.stopResumingCamp) this.stopResumingCamp();
+        super.componentWillUnmount();
     }
 
     componentDidUpdate(prevProps, prevState) {
@@ -312,6 +328,11 @@ class LandingView extends AbstractComponent {
 
     static barIconStyle = {color: Colors.TextPrimaryDark, opacity: 0.8, alignSelf: 'center', fontSize: 22};
 
+    // Room under the last card for the update strip, when it shows.
+    appUpdateBottomInset() {
+        return this.state.appUpdateState && this.state.appUpdateState !== 'none' && !this.state.showRegisterGuide ? APP_UPDATE_BANNER_HEIGHT : 0;
+    }
+
     renderCustomDashboard(startSync) {
         return (
             <CustomDashboardView
@@ -321,8 +342,10 @@ class LandingView extends AbstractComponent {
                 hideBackButton={true}
                 renderSync={true}
                 customDashboardType={CustomDashboardType.Primary}
+                routePath={LandingView.path()}
                 onSearch={() => this.dispatchAction(Actions.ON_SEARCH_CLICK)}
                 showSearch={true}
+                bottomInset={this.appUpdateBottomInset()}
             />
         );
     }
@@ -343,7 +366,7 @@ class LandingView extends AbstractComponent {
 
     render() {
 
-        const {previouslySelectedSubjectTypeUUID, register, search, menu, home, dashboard, secondaryDashboard, secondaryDashboardSelected} = this.state;
+        const {previouslySelectedSubjectTypeUUID, register, search, menu, home, dashboard, secondaryDashboard, secondaryDashboardSelected, appUpdateState, appUpdateProgress} = this.state;
 
         const displayRegister = this.context.getService(PrivilegeService).displayRegisterButton();
         const startSync = _.isNil(this.props.menuProps) ? false : this.props.menuProps.startSync;
@@ -385,25 +408,27 @@ class LandingView extends AbstractComponent {
         const guideMessage = this.I18n.t("registerButtonGuideMessage", {userName});
         General.logDebug('LandingView', `render - showGuide: ${showGuide}, showRegisterGuide: ${this.state.showRegisterGuide}, displayRegister: ${displayRegister}, registerButtonIndex: ${registerButtonIndex}, bottomBarCount: ${bottomBarIcons.length}, secondaryDashboard: ${!_.isNil(secondaryDashboard)}`);
         const bottomBarContent = (
-            <View style={{
-                height: LandingView.layoutConstants.bottomBarHeight,
-                position: 'absolute',
-                bottom: 0,
-                width: '100%',
-                backgroundColor: Colors.bottomBarColor,
-                flexDirection: 'row',
-                justifyContent: 'space-evenly',
-                elevation: 3,
-                alignItems: 'center',
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: Colors.Separator
-            }}>
-                {bottomBarIcons.map(([icon, display, cb, isSelected], idx) =>
-                    showGuide && idx === registerButtonIndex
-                        ? this.renderWalkthroughBBItem(icon, display, cb, isSelected, idx, itemWidth, guideMessage)
-                        : this.renderBottomBarItem(icon, display, cb, isSelected, idx, itemWidth)
-                )}
-            </View>
+            <HiddenWhileKeyboardOpen>
+                <View style={{
+                    height: LandingView.layoutConstants.bottomBarHeight,
+                    position: 'absolute',
+                    bottom: 0,
+                    width: '100%',
+                    backgroundColor: Colors.bottomBarColor,
+                    flexDirection: 'row',
+                    justifyContent: 'space-evenly',
+                    elevation: 3,
+                    alignItems: 'center',
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: Colors.Separator
+                }}>
+                    {bottomBarIcons.map(([icon, display, cb, isSelected], idx) =>
+                        showGuide && idx === registerButtonIndex
+                            ? this.renderWalkthroughBBItem(icon, display, cb, isSelected, idx, itemWidth, guideMessage)
+                            : this.renderBottomBarItem(icon, display, cb, isSelected, idx, itemWidth)
+                    )}
+                </View>
+            </HiddenWhileKeyboardOpen>
         );
 
         return (
@@ -436,7 +461,9 @@ class LandingView extends AbstractComponent {
                         hideBackButton={true}
                         renderSync={true}
                         customDashboardType={CustomDashboardType.Secondary}
+                        routePath={LandingView.path()}
                         onSearch={() => this.dispatchAction(Actions.ON_SEARCH_CLICK)}
+                        bottomInset={this.appUpdateBottomInset()}
                     />;
                 }.bind(this)())}
 
@@ -473,6 +500,17 @@ class LandingView extends AbstractComponent {
                         </CopilotProvider>
                     )}</SafeAreaInsetsContext.Consumer>
                 ) : bottomBarContent}
+                {showAppUpdateBanner({home, secondaryDashboardSelected, appUpdateState, showGuide}) &&
+                    <HiddenWhileKeyboardOpen>
+                        <AppUpdateBanner appUpdateState={appUpdateState}
+                                         appUpdateProgress={appUpdateProgress}
+                                         style={{
+                                             position: 'absolute',
+                                             bottom: LandingView.layoutConstants.bottomBarHeight,
+                                             height: APP_UPDATE_BANNER_HEIGHT,
+                                             width: '100%'
+                                         }}/>
+                    </HiddenWhileKeyboardOpen>}
             </CHSContainer>
         );
     }

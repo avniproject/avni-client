@@ -111,6 +111,9 @@ setup_hosts:
 test-android: setup_hosts as_dev
 	$(call test,android)
 
+bugsnag-device-check: ## on an emulator, check what a debug build reports to Bugsnag (see CLAUDE.md, Diagnosing Native Crashes)
+	scripts/bugsnag_device_check.sh
+
 test: test-android  ## run unit tests
 # </test>
 
@@ -516,8 +519,9 @@ get-token: auth
 auth_live:
 	make get-token server=$(flavor_server_url) port=443 username=admin password=$$$(prod_admin_password_env_var_name)
 
+# @ keeps make from printing the command: CircleCI logs are public and the command carries the token (avni-server#1108)
 upload = \
-	curl -f -X POST $(server):$(port)/$(1) -d $(2)  \
+	@echo "Uploading $(2)"; curl -f -X POST $(server):$(port)/$(1) -d $(2)  \
 		-H "Content-Type: application/json"  \
 		-H "USER-NAME: admin"  \
 		-H "AUTH-TOKEN: $(token)"

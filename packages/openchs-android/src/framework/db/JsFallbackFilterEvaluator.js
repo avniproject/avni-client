@@ -17,7 +17,7 @@
  * parse — throws UnsupportedRealmQueryError rather than silently returning the
  * full or empty set (#1981).
  */
-import {UnsupportedRealmQueryError} from "./RealmQueryParser";
+import {UnsupportedRealmQueryError, toBindValue, realmLowerCase, maskQuotedLiterals} from "./RealmQueryParser";
 import {parseDescriptors, extractTrailingCall, parseSortKeys, parseDistinctFields} from "./SortDistinctGrammar";
 
 class JsFallbackFilterEvaluator {
@@ -40,16 +40,18 @@ class JsFallbackFilterEvaluator {
     static _applyOne(entities, filter, schemaName) {
         const {query, args} = filter;
         let trimmed = query.trim();
+        // Keyword checks read the masked text, so a quoted value is never taken for a keyword (#2273).
+        const masked = maskQuotedLiterals(trimmed);
 
         // TRUEPREDICATE DISTINCT(field, …)
-        if (/TRUEPREDICATE/i.test(trimmed) && parseDescriptors(trimmed).descriptors.some(d => d.keyword === "distinct")) {
+        if (/TRUEPREDICATE/i.test(masked) && parseDescriptors(masked).descriptors.some(d => d.keyword === "distinct")) {
             return this._applyDistinct(entities, trimmed, args, schemaName);
         }
 
         // @links.@count — inverse relationships aren't evaluable client-side. Fail loud like the
         // terminal branch rather than silently returning [] (matching nobody is as wrong as matching
         // everybody). No active caller relies on the empty degradation (#1981).
-        if (/@links/i.test(trimmed)) {
+        if (/@links/i.test(masked)) {
             throw new UnsupportedRealmQueryError(trimmed, `@links (inverse relationship) not evaluable for ${schemaName}`);
         }
 
@@ -78,7 +80,7 @@ class JsFallbackFilterEvaluator {
         }
 
         // SUBQUERY(listProp, $var, conditions).@count OP N
-        if (/SUBQUERY\s*\(/i.test(trimmed)) {
+        if (/SUBQUERY\s*\(/i.test(maskQuotedLiterals(trimmed))) {
             return this._applySubqueryCount(entities, trimmed, args, schemaName);
         }
 
@@ -355,29 +357,14 @@ class JsFallbackFilterEvaluator {
             const listProp = stringOpMatch[1];
             const fieldPath = stringOpMatch[2];
             const op = stringOpMatch[3].toUpperCase();
-            const caseInsensitive = /\[c\]/i.test(query);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(query));
             const rawValue = this._resolveConditionValue(stringOpMatch[4].trim(), args, schemaName);
 
             return entities.filter(entity => {
                 const list = this._resolveFieldValue(entity, listProp);
                 if (!Array.isArray(list) || list.length === 0) return false;
 
-                return list.some(item => {
-                    const fieldValue = this._resolveFieldValue(item, fieldPath);
-                    if (fieldValue == null) return false;
-                    let fv = String(fieldValue);
-                    let rv = String(rawValue);
-                    if (caseInsensitive) {
-                        fv = fv.toLowerCase();
-                        rv = rv.toLowerCase();
-                    }
-                    switch (op) {
-                        case "CONTAINS": return fv.includes(rv);
-                        case "BEGINSWITH": return fv.startsWith(rv);
-                        case "ENDSWITH": return fv.endsWith(rv);
-                        default: return false;
-                    }
-                });
+                return list.some(item => this._matchText(this._resolveFieldValue(item, fieldPath), op, rawValue, caseInsensitive));
             });
         }
 
@@ -507,24 +494,9 @@ class JsFallbackFilterEvaluator {
         const shape = this._atomicConditionShape(condition);
         if (shape && shape.kind === "stringOp") {
             const {fieldPath, op} = shape;
-            const caseInsensitive = /\[c\]/i.test(condition);
+            const caseInsensitive = /\[c\]/i.test(maskQuotedLiterals(condition));
             const rawValue = this._resolveConditionValue(shape.rhs, args, schemaName);
-            const fieldValue = this._resolveItemFieldValue(item, fieldPath, varName);
-
-            if (fieldValue == null) return false;
-            let fv = String(fieldValue);
-            let rv = String(rawValue);
-            if (caseInsensitive) {
-                fv = fv.toLowerCase();
-                rv = rv.toLowerCase();
-            }
-
-            switch (op) {
-                case "CONTAINS": return fv.includes(rv);
-                case "BEGINSWITH": return fv.startsWith(rv);
-                case "ENDSWITH": return fv.endsWith(rv);
-                default: return false;
-            }
+            return this._matchText(this._resolveItemFieldValue(item, fieldPath, varName), op, rawValue, caseInsensitive);
         }
 
         if (shape && shape.kind === "comparison") {
@@ -537,6 +509,17 @@ class JsFallbackFilterEvaluator {
         if (shape && shape.kind === "in") {
             const fieldValue = this._resolveItemFieldValue(item, shape.fieldPath, varName);
             return shape.values.some(raw => this._compare(fieldValue, "==", this._resolveConditionValue(raw, args, schemaName)));
+        }
+
+        // field IN $N — membership in an array argument.
+        if (shape && shape.kind === "inParam") {
+            const values = args ? args[shape.index] : undefined;
+            if (!Array.isArray(values)) {
+                throw new UnsupportedRealmQueryError(condition, `IN $${shape.index} expects an array argument for ${schemaName}`);
+            }
+            // Same coercion as the SQL translation, so both backends match the same rows.
+            const fieldValue = toBindValue(this._resolveItemFieldValue(item, shape.fieldPath, varName));
+            return values.some(value => this._compare(fieldValue, "==", toBindValue(value)));
         }
 
         // Treating an unparseable condition as matching would silently inflate .@count and
@@ -563,6 +546,10 @@ class JsFallbackFilterEvaluator {
             if (values.length > 0 && values.every(v => this._isValueShape(v))) {
                 return {kind: "in", fieldPath: inList[1], values};
             }
+        }
+        const inParam = condition.match(/^([\w$.]+(?:\.[\w]+)*)\s+IN\s+\$(\d+)$/i);
+        if (inParam) {
+            return {kind: "inParam", fieldPath: inParam[1], index: parseInt(inParam[2], 10)};
         }
         const comparison = condition.match(
             /^([\w$.]+(?:\.[\w]+)*)\s*(==|!=|<>|<=|>=|<|>|=)\s*(.+)$/
@@ -602,6 +589,20 @@ class JsFallbackFilterEvaluator {
         return this._resolveFieldValue(item, path);
     }
 
+    // As in Realm: a null or undefined search text matches every value (null too); [c] folds only ASCII and Latin-1.
+    static _matchText(fieldValue, op, rawValue, caseInsensitive) {
+        if (rawValue == null) return true;
+        if (fieldValue == null) return false;
+        const fv = caseInsensitive ? realmLowerCase(String(fieldValue)) : String(fieldValue);
+        const rv = caseInsensitive ? realmLowerCase(String(rawValue)) : String(rawValue);
+        switch (op) {
+            case "CONTAINS": return fv.includes(rv);
+            case "BEGINSWITH": return fv.startsWith(rv);
+            case "ENDSWITH": return fv.endsWith(rv);
+            default: return false;
+        }
+    }
+
     /**
      * Resolve a value from a condition's RHS.
      * Handles: quoted strings, $N parameters, true/false, null, numbers.
@@ -612,6 +613,7 @@ class JsFallbackFilterEvaluator {
         // Quoted string (single or double)
         if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
             (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+            // Realm keeps a backslash as part of the value.
             return trimmed.substring(1, trimmed.length - 1);
         }
 
@@ -619,7 +621,8 @@ class JsFallbackFilterEvaluator {
         const paramMatch = trimmed.match(/^\$(\d+)$/);
         if (paramMatch && args) {
             const idx = parseInt(paramMatch[1], 10);
-            return idx < args.length ? args[idx] : undefined;
+            if (idx >= args.length) throw new UnsupportedRealmQueryError(rawValue, `parameter ${trimmed} has no argument for ${schemaName}`);
+            return args[idx];
         }
 
         // Boolean

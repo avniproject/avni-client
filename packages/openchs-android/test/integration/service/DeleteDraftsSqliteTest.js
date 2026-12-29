@@ -28,6 +28,7 @@ import ErrorHandler from "../../../src/utility/ErrorHandler";
 import DeleteDrafts from "../../../src/task/DeleteDrafts";
 import {open} from "@op-engineering/op-sqlite";
 
+const mockConsentService = {discardDraftEvidence: jest.fn(() => Promise.resolve([]))};
 const DRAFT_SCHEMAS = ["DraftSubject", "DraftEncounter", "DraftEnrolment", "DraftProgramEncounter"];
 
 describe("DeleteDrafts on SQLite", () => {
@@ -49,7 +50,9 @@ describe("DeleteDrafts on SQLite", () => {
             draftEncounterService: new DraftEncounterService(proxy, context),
             draftEnrolmentService: new DraftEnrolmentService(proxy, context),
             draftProgramEncounterService: new DraftProgramEncounterService(proxy, context),
+            consentService: mockConsentService,
         };
+        mockConsentService.discardDraftEvidence.mockClear();
         mockGlobalContext.db = {objects: () => { throw new Error("DeleteDrafts read the Realm handle"); }};
         mockGlobalContext.beanRegistry = {getService: (name) => services[name]};
         ErrorHandler.postScheduledJobError.mockClear();
@@ -82,6 +85,22 @@ describe("DeleteDrafts on SQLite", () => {
         assert.deepEqual(uuidsIn("DraftEncounter"), ["recent-encounter"]);
         assert.deepEqual(uuidsIn("DraftEnrolment"), ["recent-enrolment"]);
         assert.deepEqual(uuidsIn("DraftProgramEncounter"), ["recent-program-encounter"]);
+    });
+
+    it("hands an old draft registration's stored consent over for its files to be deleted (#2285)", async () => {
+        const consent = {publishedNoticeUuid: "n1", observations: [{concept: {uuid: "photo"}, valueJSON: JSON.stringify({answer: "a.jpg"})}]};
+        create("DraftSubject", {uuid: "old-with-consent", subjectType: {uuid: "st"}, firstName: "A", registrationDate: daysAgo(31), observations,
+            registrationLocation: location, updatedOn: daysAgo(31), consentDraft: JSON.stringify(consent)});
+        seedDrafts("old", daysAgo(31));
+
+        await DeleteDrafts.execute();
+
+        assert.deepEqual(ErrorHandler.postScheduledJobError.mock.calls, []);
+        assert.deepEqual(uuidsIn("DraftSubject"), []);
+        assert.lengthOf(mockConsentService.discardDraftEvidence.mock.calls, 1);
+        const [[held]] = mockConsentService.discardDraftEvidence.mock.calls;
+        assert.equal(held.uuid, "old-with-consent");
+        assert.deepEqual(held.getConsentDraft(), consent);
     });
 
     it("keeps the recent drafts' observations intact", async () => {

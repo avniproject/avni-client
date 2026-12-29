@@ -200,7 +200,6 @@ const styles = StyleSheet.create({
         fontStyle: 'normal',
         fontFamily: 'Inter',
         color: '#070707',
-        lineHeight: 16
     },
     subTextStyle: {
         fontSize: Styles.smallTextSize,

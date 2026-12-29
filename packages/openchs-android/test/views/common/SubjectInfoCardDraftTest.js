@@ -15,7 +15,7 @@ describe("SubjectInfoCard age and gender on a draft", () => {
     });
 
     it("shows gender and age when both are filled", () => {
-        expect(shown(person())).toEqual(["Female", "•", "0 days"]); // TANUH: separator between gender and age
+        expect(shown(person())).toEqual(["Female", "•", "0 days"]);
     });
 
     it("shows a draft saved without a gender instead of failing", () => {

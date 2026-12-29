@@ -6,6 +6,8 @@ import EntitySyncStatusService from "./EntitySyncStatusService";
 import SettingsService from "./SettingsService";
 
 import {
+    Consent,
+    ConsentWithdrawal,
     EntityApprovalStatus,
     EntityMetaData,
     EntitySyncStatus,
@@ -24,6 +26,7 @@ import _ from "lodash";
 import RuleService from "./RuleService";
 import PrivilegeService from "./PrivilegeService";
 import {firebaseEvents, logEvent} from "../utility/Analytics";
+import AppFlavour from "../utility/AppFlavour";
 import SyncPhaseTimer, {SyncPhases} from "../utility/SyncPhaseTimer";
 import {
     bandwidthFirebaseParams, computeSyncBandwidth, TransferStats, withoutSpeedSample
@@ -42,6 +45,7 @@ import {post} from "../framework/http/requests";
 import General from "../utility/General";
 import ErrorUtil from "../framework/errorHandling/ErrorUtil";
 import {BACKENDS} from "../framework/BackendTypes";
+import {reloadCachedServices} from "./CachedServices";
 import SubjectMigrationService from "./SubjectMigrationService";
 import AddressLevelService from "./AddressLevelService";
 import ResetSyncService from "./ResetSyncService";
@@ -57,6 +61,9 @@ import {pruneConceptMedia} from "../task/PruneMedia";
 import FileSystem from "../model/FileSystem";
 import {jsonArrayListPropFor} from "../framework/db/SchemaGenerator";
 import LastSyncCompleted from "./LastSyncCompleted";
+import SqliteCounts from "./SqliteCounts";
+import OrganisationConfigService from "./OrganisationConfigService";
+import {SHAREABLE_ENTITIES} from "../framework/clinicsharing/ClinicSharingConstants";
 
 function transformResourceToEntity(entityMetaData, entityResources) {
     return (acc, resource) => {
@@ -74,12 +81,16 @@ function transformResourceToEntity(entityMetaData, entityResources) {
     }
 }
 
+// The server keeps the first copy of these and ignores repeats, so one is sent only once its photos are up.
+const SENT_AFTER_THEIR_MEDIA = [Consent.schema.name, ConsentWithdrawal.schema.name];
+
 @Service("syncService")
 class SyncService extends BaseService {
     static deviceId;
     constructor(db, context) {
         super(db, context);
         this.persistAll = this.persistAll.bind(this);
+        this.releasedHoldBacks = 0;
     }
 
     // Lazily created so they exist before the first sync, e.g. for an offline error.
@@ -152,10 +163,14 @@ class SyncService extends BaseService {
         }
         // First thing, so even a failure before START_SYNC never reports the previous sync's phases.
         this.resetSyncMeasurements();
+        // A phone in a clinic camp shares only through its hub until it leaves the camp.
+        if (await this._inClinicCamp()) {
+            return Promise.reject(new IgnorableSyncError("inCamp", "In a clinic sharing camp"));
+        }
 
         this.deviceId = await DeviceInfo.getAndroidId();
         const progressBarStatus = new ProgressbarStatus(trackProgress,
-            AllSyncableEntityMetaData.getProgressSteps(this.mediaQueueService.isMediaUploadRequired(), allEntitiesMetaData, this.entityQueueService.getPresentEntities()));
+            AllSyncableEntityMetaData.getProgressSteps(this.mediaQueueService.isMediaUploadRequired(), allEntitiesMetaData, _.map(this.entityQueueService.getPresentEntities(), 'entity')));
         const updateProgressSteps = (entityMetadata, entitySyncStatus) => progressBarStatus.updateProgressSteps(entityMetadata, entitySyncStatus);
         const onProgressPerEntity = (entityType, totalNumberOfPages, currentPageNumber) => {
             progressBarStatus.onComplete(entityType, totalNumberOfPages, currentPageNumber);
@@ -166,6 +181,7 @@ class SyncService extends BaseService {
         const updatedSyncSource = this.getUpdatedSyncSource(syncSource);
         const isOnlyUploadRequired = updatedSyncSource === SyncService.syncSources.ONLY_UPLOAD_BACKGROUND_JOB;
         const appInfo = await this.metricsService.getAppInfo();
+        const sqliteAtStart = !!this.db.isSqlite;
         // Down for the duration of this sync. A sync the app never finishes writes no telemetry
         // row at all, so without this the previous sync's "complete" would stand as the newest
         // answer and the catchment upload would read a dead device as healthy (#2141).
@@ -176,10 +192,12 @@ class SyncService extends BaseService {
         if (!isOnlyUploadRequired) await LastSyncCompleted.clear();
         this.dispatchAction(SyncTelemetryActions.START_SYNC, {connectionInfo, syncSource: updatedSyncSource, appInfo});
         logEvent(firebaseEvents.SYNC_START, {trigger: updatedSyncSource});
-        const syncCompleted = () => Promise.resolve(this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, {
-            phases: this.syncPhaseTimer.toTelemetry(),
-            bandwidth: this.syncBandwidth()
-        }))
+        const syncCompleted = () => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => this.dispatchAction(SyncTelemetryActions.SYNC_COMPLETED, {
+                ...(appInfoAtEnd ? {appInfo: appInfoAtEnd} : {}),
+                phases: this.syncPhaseTimer.toTelemetry(),
+                bandwidth: this.syncBandwidth()
+            }))
             .then(() => isOnlyUploadRequired ? Promise.resolve() : LastSyncCompleted.set())
             .then(() => this.telemetrySync(allEntitiesMetaData, onProgressPerEntity))
             .then(() => Promise.resolve(progressBarStatus.onSyncComplete()))
@@ -187,9 +205,20 @@ class SyncService extends BaseService {
             .then(() => this.clearDataIn([RuleFailureTelemetry]))
             .then(() => this.downloadNewsImages())
             .then(() => pruneConceptMedia(this.db, FileSystem.getMetadataDir()))
+            .then(() => this.db.isSqlite && this.db.optimize())
             .then(() => {
                 return updatedSyncSource;
             });
+        // Once the data is in, even if a step after it fails; after optimize when that runs. Not awaited.
+        const countAfterSync = () => {
+            try {
+                if (!isOnlyUploadRequired) this.metricsService.refreshSqliteCounts();
+            } catch (e) {
+                General.logWarn("SyncService", `Could not start the observation count: ${e.message}`);
+            }
+        };
+        const syncCompletedThenCount = () => syncCompleted()
+            .then((result) => { countAfterSync(); return result; }, (e) => { countAfterSync(); throw e; });
 
         // Even blank dataServerSync with no data in or out takes quite a while.
         // Don't do it twice if no image sync required
@@ -202,7 +231,24 @@ class SyncService extends BaseService {
         } else {
             promise = Promise.resolve();
         }
-        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired)).then(syncCompleted);
+        // The caller records a failed sync. A failure during the move goes back to the old database; one after its commit stays on the new one.
+        const handAppInfoToFailure = (e) => this.appInfoIfBackendChanged(sqliteAtStart)
+            .then((appInfoAtEnd) => appInfoAtEnd && this.dispatchAction(SyncTelemetryActions.APP_INFO_REFRESHED, {appInfo: appInfoAtEnd}))
+            .catch((x) => General.logWarn("SyncService", `Could not hand the app info to the failed sync: ${x.message}`))
+            .then(() => { throw e; });
+        return promise.then(() => this.dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired))
+            .then(syncCompletedThenCount, handAppInfoToFailure);
+    }
+
+    // A first sync can move the phone from Realm to SQLite; the app info read at its start then describes the old database.
+    async appInfoIfBackendChanged(sqliteAtStart) {
+        try {
+            if (!!this.db.isSqlite === sqliteAtStart) return null;
+            return await this.metricsService.getAppInfo();
+        } catch (e) {
+            General.logWarn("SyncService", `Could not check or re-read the app info at the end of the sync: ${e.message}`);
+            return null;
+        }
     }
 
     /*
@@ -222,12 +268,12 @@ class SyncService extends BaseService {
 
     logSyncCompleteEvent(syncStartTime, syncSource) {
         const syncTime = Date.now() - syncStartTime;
-        logEvent(firebaseEvents.SYNC_COMPLETE, {
+        logEvent(firebaseEvents.SYNC_COMPLETE, AppFlavour.isTanuh() ? {
             trigger: syncSource,
             duration_ms: syncTime,
             ...this.syncPhaseTimer.toFirebaseParams(),
             ...bandwidthFirebaseParams(this.syncBandwidth())
-        });
+        } : {time_taken: syncTime});
     }
 
     // pull_todo only counts entities the pull has reached, so it is a lower bound on the full pull.
@@ -309,6 +355,14 @@ class SyncService extends BaseService {
         )
     }
 
+    // A reset deletes the upload queue, and after the push it still holds uploads waiting on another phone's records (INV-029).
+    _uploadsStillWaiting() {
+        const waiting = this.entityQueueService.getPendingFieldDataCount();
+        if (waiting === 0) return false;
+        General.logWarn("SyncService", `Deferring reset sync: ${waiting} local changes still awaiting upload (${this.entityQueueService.getPendingFieldDataSummary()})`);
+        return true;
+    }
+
     async confirmUserAndResetSync(userConfirmation) {
         if (userConfirmation) {
             const userResponse = await userConfirmation();
@@ -319,19 +373,29 @@ class SyncService extends BaseService {
         }
     }
 
+    async _inClinicCamp() {
+        try {
+            return await this.getService('clinicSpokeService').isInCamp();
+        } catch (error) {
+            General.logError('SyncService', error);
+            return false;
+        }
+    }
+
     /*
      * If isOnlyUploadRequired = true, then only perform upload of data to Backend server
      */
     async dataServerSync(allEntitiesMetaData, statusMessageCallBack, onProgressPerEntity, onAfterMediaPush, updateProgressSteps, isManualSync, userConfirmation, isOnlyUploadRequired) {
         const allTxEntityMetaData = this.getMetadataByType(allEntitiesMetaData, "tx");
         const resetSyncMetadata = _.filter(allEntitiesMetaData, ({entityName}) => entityName === "ResetSync");
+        this.releasedHoldBacks = 0;
         const uploadData = Promise.resolve(statusMessageCallBack("uploadLocallySavedData"))
             // Push includes reading the queue and popping each record, so it isn't network time either.
             .then(() => this.syncPhaseTimer.time(SyncPhases.PUSH,
                 () => this.pushData(allTxEntityMetaData.slice(), onProgressPerEntity)))
             .then(() => onAfterMediaPush("After_Media", 0));
         if (isOnlyUploadRequired) {
-            return uploadData;
+            return uploadData.then(() => this._reportLongWaitingUploads());
         }
         await uploadData
             // Pull still counts local work (persisting, migration switch, encryption, caches), so isn't network time.
@@ -340,8 +404,13 @@ class SyncService extends BaseService {
             .then(() => this.getResetSyncData(resetSyncMetadata, onProgressPerEntity))
             .then(async () => {
                 const isResetSyncRequired = this.getService(ResetSyncService).isResetSyncRequired();
+                if (!isResetSyncRequired || !isManualSync) return;
+                if (this._uploadsStillWaiting() && !(await this._tryHeldUploads(allTxEntityMetaData))) {
+                    statusMessageCallBack("resetWaitingOnUploads");
+                    return;
+                }
                 // The dialog waits on the user and the reset is a local wipe, so neither counts as pull.
-                return await isResetSyncRequired && isManualSync && this.syncPhaseTimer.whilePaused(SyncPhases.PULL,
+                return await this.syncPhaseTimer.whilePaused(SyncPhases.PULL,
                     () => this.confirmUserAndResetSync(userConfirmation));
             });
 
@@ -436,6 +505,11 @@ class SyncService extends BaseService {
             .then(() => this.getTxData(filteredTxData, onProgressPerEntity, syncDetailsWithPrivileges, endDateTime))
             .then(() => migrationSwitched && this._catchUpTxDataAfterMigration(allEntitiesMetaData, serverTimeAfterUpload))
             .then(() => this.syncPhaseTimer.end(SyncPhases.PULL))
+            .then(() => this._dropParkedClinicRecords())
+            // Progress is not reported: the bar already counted these uploads in the first push.
+            .then(() => this._pushReleasedHoldBacks(allTxEntityMetaData))
+            // After the released uploads, so one that went up in this sync is not reported as stuck.
+            .then(() => this._reportLongWaitingUploads())
             .then(() => this.downloadNewsImages())
             .then(() => this.downloadExtensions())
             .then(() => this.downloadCustomCardHtmlFiles())
@@ -695,6 +769,13 @@ class SyncService extends BaseService {
         }
         entityResources = _.sortBy(entityResources, 'lastModifiedDateTime');
         const loadedSince = _.last(entityResources).lastModifiedDateTime;
+        const shared = this._clinicSharingEnabled() && SHAREABLE_ENTITIES.includes(entityMetaData.schemaName);
+        const releasing = shared
+            ? await this.getService('clinicHoldBackService').receivedAmong(entityResources.map((resource) => resource.uuid))
+            : {release: [], keepLocal: []};
+        // The local copy is a held edit still to upload; the server's older copy must not replace it.
+        if (!_.isEmpty(releasing.keepLocal)) this._adoptServerMediaUrls(entityMetaData, entityResources.filter((resource) => releasing.keepLocal.includes(resource.uuid)));
+        entityResources = entityResources.filter((resource) => !releasing.keepLocal.includes(resource.uuid));
 
         const entities = entityResources.reduce(transformResourceToEntity.call(this, entityMetaData, entityResources), []);
         const initialLength = entityResources.length;
@@ -721,6 +802,7 @@ class SyncService extends BaseService {
         } else {
             this._persistAllSync(entityMetaData, entityResources, entities, loadedSince);
         }
+        if (!_.isEmpty(releasing.release)) this.releasedHoldBacks += await this.getService('clinicHoldBackService').release(releasing.release);
 
         // Taken after the batch path's await, so persistMs covers the write on either backend.
         this.dispatchAction(SyncTelemetryActions.ENTITY_PULL_COMPLETED, {
@@ -731,9 +813,20 @@ class SyncService extends BaseService {
         });
     }
 
-    // FK-on-child relationships need no parent re-save, but JSON-array lists store
-    // the link on the parent row (e.g. concept.answers), so re-save those parents.
     async _persistAllBatch(entityMetaData, entityResources, entities, loadedSince) {
+        await this.applyIncoming(entityMetaData, entityResources, entities);
+
+        const currentEntitySyncStatus = this.entitySyncStatusService.get(entityMetaData.entityName, entityMetaData.syncStatus.entityTypeUuid);
+        const entitySyncStatus = new EntitySyncStatus();
+        entitySyncStatus.entityName = entityMetaData.entityName;
+        entitySyncStatus.entityTypeUuid = entityMetaData.syncStatus.entityTypeUuid;
+        entitySyncStatus.uuid = currentEntitySyncStatus.uuid;
+        entitySyncStatus.loadedSince = new Date(loadedSince);
+        this.bulkSaveOrUpdate(this.getCreateEntityFunctions(EntitySyncStatus.schema.name, [entitySyncStatus]));
+    }
+
+    // JSON-array lists keep the link on the parent row (e.g. concept.answers), so those parents are re-saved.
+    async applyIncoming(entityMetaData, entityResources, entities) {
         await this.db.bulkCreate(entityMetaData.schemaName, entities);
 
         // associateChild also maintains the parent's latestEntityApprovalStatus link;
@@ -750,15 +843,6 @@ class SyncService extends BaseService {
             // Keep the cache in step so a later page doesn't overwrite what this one wrote.
             this._refreshParentCacheForJsonArray(entityMetaData, mergedParents);
         }
-
-        // Update sync status (1 row)
-        const currentEntitySyncStatus = this.entitySyncStatusService.get(entityMetaData.entityName, entityMetaData.syncStatus.entityTypeUuid);
-        const entitySyncStatus = new EntitySyncStatus();
-        entitySyncStatus.entityName = entityMetaData.entityName;
-        entitySyncStatus.entityTypeUuid = entityMetaData.syncStatus.entityTypeUuid;
-        entitySyncStatus.uuid = currentEntitySyncStatus.uuid;
-        entitySyncStatus.loadedSince = new Date(loadedSince);
-        this.bulkSaveOrUpdate(this.getCreateEntityFunctions(EntitySyncStatus.schema.name, [entitySyncStatus]));
     }
 
     // Original sync path for Realm (synchronous)
@@ -790,7 +874,51 @@ class SyncService extends BaseService {
 
     pushData(allTxEntityMetaData, afterEachEntityTypePushed) {
         const readDurations = {};
-        const entitiesToPost = allTxEntityMetaData.reverse()
+        const entitiesToPost = this._queuedParentsFirst(allTxEntityMetaData, readDurations);
+        return this._withoutRecordsAwaitingMedia(entitiesToPost)
+            .then((toPost) => this._withoutHeldUploads(toPost))
+            .then((toPost) => this._postQueued(toPost, readDurations, afterEachEntityTypePushed));
+    }
+
+    // Left in the upload queue, so it still counts as unsent and a reset or backend switch waits for it (INV-014, INV-029).
+    // A photo whose file is gone never uploads, so it does not hold its record back.
+    async _withoutRecordsAwaitingMedia(entitiesToPost) {
+        if (!_.some(entitiesToPost, ({metaData}) => SENT_AFTER_THEIR_MEDIA.includes(metaData.entityName))) return entitiesToPost;
+        const mediaQueueService = this.getService(MediaQueueService);
+        const queuedMedia = _.groupBy(mediaQueueService.findAll().map((item) => item.clone()), "entityUUID");
+        const withMedia = async (uuid) => {
+            const present = await Promise.all(_.map(queuedMedia[uuid], (item) => mediaQueueService.mediaExists(item)));
+            return _.some(present);
+        };
+        const heldConsents = new Set();
+        for (const group of entitiesToPost) {
+            if (group.metaData.entityName !== Consent.schema.name) continue;
+            for (const entity of group.entities) {
+                if (await withMedia(entity.resource.uuid)) heldConsents.add(entity.resource.uuid);
+            }
+        }
+        const awaitingMedia = async ({resource}, entityName) =>
+            await withMedia(resource.uuid) || (entityName === ConsentWithdrawal.schema.name && heldConsents.has(resource.consentUuid));
+        const toPost = [];
+        for (const group of entitiesToPost) {
+            if (!SENT_AFTER_THEIR_MEDIA.includes(group.metaData.entityName)) {
+                toPost.push(group);
+                continue;
+            }
+            const entities = [];
+            for (const entity of group.entities) {
+                if (await awaitingMedia(entity, group.metaData.entityName)) continue;
+                entities.push(entity);
+            }
+            const waiting = group.entities.length - entities.length;
+            if (waiting > 0) General.logInfo("SyncService", `Keeping ${waiting} ${group.metaData.entityName} back until their media is uploaded`);
+            if (!_.isEmpty(entities)) toPost.push({...group, entities});
+        }
+        return toPost;
+    }
+
+    _queuedParentsFirst(allTxEntityMetaData, readDurations = {}) {
+        return allTxEntityMetaData.slice().reverse()
             .map((entityMetaData) => {
                 const readStart = performance.now();
                 const queued = this.entityQueueService.getAllQueuedItems(entityMetaData);
@@ -798,7 +926,77 @@ class SyncService extends BaseService {
                 return queued;
             })
             .filter((entities) => !_.isEmpty(entities.entities));
+    }
 
+    // Tried apart from the main upload, so a refusal leaves the reset waiting instead of failing the sync.
+    async _tryHeldUploads(allTxEntityMetaData) {
+        if (this._clinicSharingEnabled()) {
+            const queued = await this._withoutRecordsAwaitingMedia(this._queuedParentsFirst(allTxEntityMetaData));
+            const toTry = await this.getService('clinicHoldBackService').heldToTry(queued);
+            if (!_.isEmpty(toTry)) {
+                try {
+                    await this._postQueued(toTry, {}, _.noop);
+                } catch (error) {
+                    General.logWarn("SyncService", `The server refused uploads waiting on other phones' records: ${error.message}`);
+                }
+            }
+        }
+        return this.entityQueueService.getPendingFieldDataCount() === 0;
+    }
+
+    _withoutHeldUploads(entitiesToPost) {
+        if (!this._clinicSharingEnabled()) return Promise.resolve(entitiesToPost);
+        const holdBack = this.getService('clinicHoldBackService');
+        return holdBack.withoutHeld(entitiesToPost).then(async ({toPost, held}) => {
+            if (held.length > 0) General.logInfo("SyncService", `Holding back ${held.length} uploads until records from other phones reach the server`);
+            // Only for the 3-day warning and report, so it never fails the upload.
+            await holdBack.noteHeld(held).catch((error) => General.logError("SyncService", error));
+            return toPost;
+        });
+    }
+
+    _clinicSharingEnabled() {
+        return this.db.isSqlite === true && _.get(this.getService(OrganisationConfigService).getSettings(), 'enableClinicSharing') === true;
+    }
+
+    // Reading media values needs each observation's concept, which shallow hydration leaves out.
+    _adoptServerMediaUrls(entityMetaData, serverResources) {
+        this._disableShallowHydrationIfSqlite();
+        try {
+            this.getService('clinicMediaService').adoptServerUrls(entityMetaData.entityName, serverResources);
+        } finally {
+            this._enableShallowHydrationIfSqlite();
+        }
+    }
+
+    // Records still waiting on this phone from a camp are dropped once the server, now the source of truth, has been pulled.
+    async _dropParkedClinicRecords() {
+        if (!this._clinicSharingEnabled()) return;
+        await this.getService('clinicParkedRecordService').afterServerSync();
+    }
+
+    async _reportLongWaitingUploads() {
+        if (!this._clinicSharingEnabled()) return;
+        try {
+            await this.getService('clinicHoldBackService').reportLongWaiting(Date.now());
+        } catch (error) {
+            General.logError("SyncService", error);
+        }
+    }
+
+    // Push runs before pull, so whatever the pull released would otherwise wait for the next sync.
+    async _pushReleasedHoldBacks(allTxEntityMetaData, afterEachEntityTypePushed = _.noop) {
+        if (!this.releasedHoldBacks) return;
+        this.releasedHoldBacks = 0;
+        this._disableShallowHydrationIfSqlite();
+        try {
+            await this.pushData(allTxEntityMetaData.slice(), afterEachEntityTypePushed);
+        } finally {
+            this._enableShallowHydrationIfSqlite();
+        }
+    }
+
+    _postQueued(entitiesToPost, readDurations, afterEachEntityTypePushed) {
         this.dispatchAction(SyncTelemetryActions.RECORD_PUSH_TODO_TELEMETRY, {entitiesToPost, readDurations});
 
         const onCompleteOfIndividualPost = (entityMetadata, entityUUID) => {
@@ -856,6 +1054,10 @@ class SyncService extends BaseService {
         // Kept outside both databases too, so the wipe alone leaves it standing and the next
         // user could publish a never-synced database as the catchment dump (#2141).
         await LastSyncCompleted.clear();
+        await SqliteCounts.forget();
+        // Clinic sharing keeps its own files: a hub cursor, parked records and holds from the previous data.
+        await this.getService('clinicSpokeService').clearState();
+        await this.getService('clinicHubService').clearLedger();
 
         // Reopen first: a wipe through a handle a failed reopen left closed clears nothing.
         await globalContext.openRealmIfMissing();
@@ -879,9 +1081,15 @@ class SyncService extends BaseService {
             }
         }
 
-        this.ruleEvaluationService.init();
-        this.messageService.init();
-        this.ruleService.init();
+        this._reloadCachedServices();
+    }
+
+    // Shared with launch (SqliteMigrationService.openCommittedBackend), so a service added to
+    // the list reloads on both paths. Every one is tried; the first failure still fails the
+    // caller, as it did when they were called one by one.
+    _reloadCachedServices() {
+        const [failure] = reloadCachedServices(name => this[name]);
+        if (failure) throw failure;
     }
 
     resetServicesAfterFullSyncCompletion(updatedSyncSource) {
@@ -1020,6 +1228,11 @@ class SyncService extends BaseService {
             return null;
         }
 
+        // Realm is kept as the fallback, so the phone needs room for both. SQLite data the user left counts towards it.
+        if (desired === BACKENDS.SQLITE && !(await this._roomForSqlite(migrationService))) {
+            return null;
+        }
+
         General.logInfo("SyncService",
             `Mid-sync migration: switching ${state.activeBackend} → ${desired} before transactional data sync`);
         statusMessageCallBack('switchingBackendMessage');
@@ -1037,6 +1250,23 @@ class SyncService extends BaseService {
 
         General.logInfo("SyncService", `Mid-sync migration switch complete — continuing sync on ${desired}`);
         return leg;
+    }
+
+    // A phone whose space cannot be measured is not moved either.
+    async _roomForSqlite(migrationService) {
+        let short;
+        try {
+            short = await migrationService.spaceShortForSqlite();
+        } catch (e) {
+            General.logWarn("SyncService", `Backend migration is due but free space could not be measured: ${e.message}`);
+            await migrationService.recordBlocked("Free space could not be measured; migration deferred");
+            return false;
+        }
+        if (!short) return true;
+        General.logWarn("SyncService",
+            `Backend migration is due but the phone has ${short.freeSpace} bytes free and needs ${short.needed}; syncing on the current backend`);
+        await migrationService.recordBlocked("Not enough free space to keep both databases; migration deferred");
+        return false;
     }
 
     // Nothing else reopens the committed backend after launch fails to, so the user's own sync
@@ -1119,8 +1349,10 @@ class SyncService extends BaseService {
             {schemaName: 'IndividualRelationshipType', depth: 1, skipLists: true},
             {schemaName: 'GroupRole', depth: 1, skipLists: true},
             {schemaName: 'Concept', depth: 2, skipLists: false},
-            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
+            // Form before ChecklistItemDetail: a checklist item's form would otherwise resolve to the previous
+            // build's Form and run its old rules until the next sync.
             {schemaName: 'Form', depth: 3, skipLists: false},
+            {schemaName: 'ChecklistItemDetail', depth: 1, skipLists: false},
         ];
 
         const start = Date.now();
@@ -1130,9 +1362,7 @@ class SyncService extends BaseService {
     }
 
     reset(syncRequired: false) {
-        this.context.getService(RuleEvaluationService).init();
-        this.context.getService(MessageService).init();
-        this.context.getService(RuleService).init();
+        this._reloadCachedServices();
         this.dispatchAction('RESET');
         this.context.getService(PrivilegeService).deleteRevokedEntities(); //Invoking this in MenuView.deleteData as well
 

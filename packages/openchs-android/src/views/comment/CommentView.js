@@ -2,6 +2,7 @@ import Path from "../../framework/routing/Path";
 import AbstractComponent from "../../framework/view/AbstractComponent";
 import React from 'react';
 import {FlatList, StyleSheet, TouchableNativeFeedback, TouchableOpacity, View} from 'react-native';
+import HiddenWhileKeyboardOpen from "../common/HiddenWhileKeyboardOpen";
 import MCIcon from "react-native-vector-icons/MaterialCommunityIcons";
 import Colors from "../primitives/Colors";
 import AppHeader from "../common/AppHeader";
@@ -68,12 +69,14 @@ class CommentView extends AbstractComponent {
                     <FlatList data={this.state.threadComments}
                               keyExtractor={(item) => item.uuid}
                               renderItem={({item}) => this.renderItem(item, this.onThreadPress.bind(this))}/>
-                    <View style={styles.footer}>
-                        <TouchableOpacity style={styles.btnAdd}
-                                          onPress={() => this.dispatchAction(Actions.ON_NEW_THREAD, {showNewThreadModal: true})}>
-                            <MCIcon name={'plus'} size={30} style={styles.iconSend}/>
-                        </TouchableOpacity>
-                    </View>
+                    <HiddenWhileKeyboardOpen>
+                        <View style={styles.footer}>
+                            <TouchableOpacity style={styles.btnAdd}
+                                              onPress={() => this.dispatchAction(Actions.ON_NEW_THREAD, {showNewThreadModal: true})}>
+                                <MCIcon name={'plus'} size={30} style={styles.iconSend}/>
+                            </TouchableOpacity>
+                        </View>
+                    </HiddenWhileKeyboardOpen>
                     <NewThreadModal open={this.state.showNewThreadModal}
                                     onClose={() => this.dispatchAction(Actions.ON_NEW_THREAD, {showNewThreadModal: false})}/>
                 </View>

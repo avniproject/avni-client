@@ -889,6 +889,10 @@ class EntityHydrator {
 
                 const rows = this.executeQuery(`SELECT * FROM ${tableMeta.tableName}`, []);
 
+                // A back reference (a section's form, an answer's concept) would otherwise resolve to the
+                // previous build's entity, so each next()/previous() would step one sync further back in time.
+                delete this.referenceDataCache[schemaName];
+
                 // Batch-preload list properties to avoid N+1 queries
                 // (e.g., 5000 Concepts x 1 query each for answers -> 1 batch query)
                 if (!skipLists && rows.length > 0) {

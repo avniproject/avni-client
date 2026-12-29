@@ -230,7 +230,7 @@ class ProgramEncounterView extends AbstractComponent {
         };
         // With drafts on, leaving saves everything entered as a draft, so there is nothing to confirm.
         if (saveDraftOn) return onYesPress();
-        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
     }
     onStartTimer() {
         this.dispatchAction(Actions.ON_START_TIMER,

@@ -1,5 +1,7 @@
+import moment from "moment";
 import _ from "lodash";
 import {firebaseEvents, formatLocalTimestamp, logEvent} from "../utility/Analytics";
+import AppFlavour from "../utility/AppFlavour";
 
 class SyncActions {
 
@@ -13,13 +15,14 @@ class SyncActions {
             startSync: false,
             backgroundSyncInProgress: false,
             showOkButton: false,
-            contentDownloadWarning: false
+            contentDownloadWarning: false,
+            resetWaitingWarning: false
         };
     }
 
     static preSync(state) {
         const startTime = Date.now();
-        return {...state, syncing: true, syncMessage: "syncingData", startTime, showOkButton: false, contentDownloadWarning: false};
+        return {...state, syncing: true, syncMessage: "syncingData", startTime, showOkButton: false, contentDownloadWarning: false, resetWaitingWarning: false};
     }
 
     static postSync(state) {
@@ -37,19 +40,21 @@ class SyncActions {
     }
 
     static onError(state, action) {
-        const syncStartTime = formatLocalTimestamp(state.startTime);
         const errorTime = Date.now();
         const syncTime = errorTime - state.startTime;
-        const params = {
-            // This reducer is only reached from the manual sync button today (SyncComponent.js);
-            // the background-job sync path (src/task/Sync.js) doesn't dispatch ON_ERROR, so
-            // "manual" is correct for every case this fires in currently — not a hardcoded guess.
+        const dateTimeFormat = "DD MMM YYYY hh:mm:ss a";
+        const params = AppFlavour.isTanuh() ? {
+            // Only the manual sync button dispatches ON_ERROR; background sync does not.
             trigger: 'manual',
             duration_ms: syncTime,
-            sync_start_time: syncStartTime,
-            error_time: formatLocalTimestamp(errorTime)
+            sync_start_time: formatLocalTimestamp(state.startTime),
+            error_time: formatLocalTimestamp(errorTime),
+            ..._.get(action, 'phaseParams')
+        } : {
+            time_taken: syncTime,
+            sync_start_time: moment(state.startTime).format(dateTimeFormat),
+            error_time: moment(errorTime).format(dateTimeFormat)
         };
-        Object.assign(params, _.get(action, 'phaseParams'));
         const errorCode = _.get(action, 'errorCode');
         if (!_.isNil(errorCode) && errorCode !== '') params.error_code = String(errorCode);
         logEvent(firebaseEvents.SYNC_FAILED, params);
@@ -82,7 +87,8 @@ class SyncActions {
             message: action.message,
             // A content-download failure is signalled by this transient status message, which the completion
             // state then overwrites. Latch a flag (reset at preSync) so the "sync complete" modal can surface it.
-            contentDownloadWarning: state.contentDownloadWarning || action.message === "contentNotDownloaded"
+            contentDownloadWarning: state.contentDownloadWarning || action.message === "contentNotDownloaded",
+            resetWaitingWarning: state.resetWaitingWarning || action.message === "resetWaitingOnUploads"
         }
     }
 }

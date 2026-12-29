@@ -27,6 +27,7 @@ import {get, getJSON} from '../framework/http/requests';
 import General from '../utility/General';
 import FileSystem from '../model/FileSystem';
 import SqliteFactory from '../framework/db/SqliteFactory';
+import SqliteCounts from './SqliteCounts';
 import SqliteMigrationService, {BACKENDS} from './SqliteMigrationService';
 import toAvniError from '../framework/errorHandling/toAvniError';
 
@@ -163,7 +164,11 @@ export default class BackupRestoreSqliteService extends BaseService {
      *   cb(100, "restoreNoSqliteDump")             — no snapshot, fall through
      *   cb(100, "restoreFailed", true, error)      — apply failed, surface error
      */
-    async restore(cb) {
+    restore(cb) {
+        return SqliteCounts.withNoCountRunning(() => this._restore(cb));
+    }
+
+    async _restore(cb) {
         const settingsService = this.getService(SettingsService);
         const mediaService = this.getService(MediaService);
         const downloadedZip = `${fs.DocumentDirectoryPath}/${General.randomUUID()}.zip`;
@@ -177,6 +182,7 @@ export default class BackupRestoreSqliteService extends BaseService {
         // overlaying after we flip to SQLite, LandingView reads idpType=null
         // and crashes.
         const authState = this._captureAuthState(settingsService);
+        let keptCounts = null;
 
         try {
             cb(1, 'restoreCheckDb');
@@ -219,6 +225,8 @@ export default class BackupRestoreSqliteService extends BaseService {
             // otherwise run against the swapped-in snapshot's path, and the backup copied
             // below would be missing whatever was still only in the WAL.
             this._closeLiveSqlite();
+            // Before any file moves, so a failure or a kill from here on never leaves the old counts standing.
+            keptCounts = await SqliteCounts.forget();
             if (await fs.exists(liveDbPath)) {
                 await fs.copyFile(liveDbPath, backupPath);
                 await fs.unlink(liveDbPath);
@@ -277,7 +285,7 @@ export default class BackupRestoreSqliteService extends BaseService {
             cb(100, 'restoreComplete');
         } catch (error) {
             General.logErrorAsInfo('BackupRestoreSqliteService', error);
-            await this._restoreBackup(liveDbPath, backupPath);
+            if (await this._restoreBackup(liveDbPath, backupPath)) await SqliteCounts.putBack(keptCounts);
             await this._cleanup(downloadedZip, unzipDir);
             if (this.onRestoreFailure) {
                 // cb must fire whatever happens here, or login waits on the restore forever.
@@ -452,10 +460,12 @@ export default class BackupRestoreSqliteService extends BaseService {
                 if (await fs.exists(liveDbPath)) await fs.unlink(liveDbPath);
                 await this._removeSidecars(liveDbPath);
                 await fs.moveFile(backupPath, liveDbPath);
+                return true;
             }
         } catch (e) {
             General.logError('BackupRestoreSqliteService', `Failed to restore SQLite backup: ${e.message}`);
         }
+        return false;
     }
 
     // Whoever closes it drops the reference: reinitializeDatabase skips its own close when the

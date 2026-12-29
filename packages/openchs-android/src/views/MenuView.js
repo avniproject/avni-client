@@ -130,7 +130,19 @@ class MenuView extends AbstractComponent {
             })
     };
 
-    logout() {
+    // A camp keeps records only the hub and its phones hold until they leave it and sync with the server.
+    async blockedByCamp() {
+        if (!(await this.getService('clinicSpokeService').isInCamp())) return false;
+        CustomConfirmDialog.showAlert({
+            title: this.I18n.t('clinicSharing'),
+            message: this.I18n.t('clinicCampBlocksLogout'),
+            okLabel: this.I18n.t('ok')
+        });
+        return true;
+    }
+
+    async logout() {
+        if (await this.blockedByCamp()) return;
         CustomConfirmDialog.show({
             title: this.I18n.t("logoutConfirmationTitle"),
             message: this.I18n.t("logoutConfirmationMessage"),
@@ -152,7 +164,8 @@ class MenuView extends AbstractComponent {
             .then(() => CHSNavigator.navigateToLoginView(this, false));
     }
 
-    onDelete() {
+    async onDelete() {
+        if (await this.blockedByCamp()) return;
         CustomConfirmDialog.show({
             title: this.I18n.t('deleteSchemaNoticeTitle'),
             message: this.I18n.t('deleteSchemaConfirmationMessage'),
@@ -172,8 +185,15 @@ class MenuView extends AbstractComponent {
         return catchmentUploadBlockers({
             lastSyncCompleted: await LastSyncCompleted.didComplete(),
             hasUnsyncedTxData: this.getService(EntitySyncStatusService).getTotalEntitiesPending() !== 0,
-            hasPendingReset: !_.isEmpty(pendingResets)
+            hasPendingReset: !_.isEmpty(pendingResets),
+            hasRecordsFromOtherPhones: await this.hasRecordsFromOtherPhones()
         });
+    }
+
+    // Unread is not a pass: an error leaves the answer unknown, and the guard then blocks.
+    async hasRecordsFromOtherPhones() {
+        if (!this.getService(SyncService)._clinicSharingEnabled()) return false;
+        return this.getService('clinicHoldBackService').hasRecordsFromOtherPhones().catch(() => undefined);
     }
 
     async uploadCatchmentDatabase() {

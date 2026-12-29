@@ -25,6 +25,7 @@ import UserInfoService from "../../service/UserInfoService";
 import Timer from "../common/Timer";
 import BackgroundTimer from "react-native-background-timer";
 import {WorkItem} from 'avni-models';
+import {discardConsentEvidenceIfUnkept} from "../consent/RegistrationEvidence";
 
 @Path('/SubjectRegisterFormView')
 class SubjectRegisterFormView extends AbstractComponent {
@@ -99,9 +100,10 @@ class SubjectRegisterFormView extends AbstractComponent {
             if (this.state.isNewEntity && this.state.registrationStartTime) {
                 logTaskDuration('registration', _.get(this.state, 'subjectType.name'), Date.now() - this.state.registrationStartTime, 'abandoned');
             }
+            discardConsentEvidenceIfUnkept(this, this.state.subject);
             CHSNavigator.navigateToFirstPage(this, [SubjectRegisterView, SubjectRegisterFormView]);
         };
-        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
     }
 
     shouldComponentUpdate(nextProps, nextState) {
@@ -140,7 +142,8 @@ class SubjectRegisterFormView extends AbstractComponent {
                                 style={{flex: 1}}
                                 keyboardShouldPersistTaps="handled">
                     <AppHeader title={title}
-                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}/>
+                               func={() => this.onAppHeaderBack(this.state.saveDrafts)} displayHomePressWarning={!this.state.saveDrafts}
+                               beforeHome={() => discardConsentEvidenceIfUnkept(this, this.state.subject)}/>
                     {displayTimer ?
                             <Timer timerState={this.state.timerState} onStartTimer={() => this.onStartTimer()} group={this.state.formElementGroup}/> : null}
                         <View style={{flexDirection: 'column', paddingHorizontal: Distances.ScaledContentDistanceFromEdge}}>

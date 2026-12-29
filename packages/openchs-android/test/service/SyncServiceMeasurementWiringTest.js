@@ -16,6 +16,11 @@ jest.mock('../../src/utility/General', () => ({
         logInfo: jest.fn(), logWarn: jest.fn(), logError: jest.fn(), logDebug: jest.fn(), elapsedMs: jest.fn(() => 0)
     },
 }));
+// sync_complete carries step durations and speeds only in the TANUH app.
+jest.mock("react-native-device-info", () => ({
+    ...jest.requireActual("react-native-device-info/jest/react-native-device-info-mock"),
+    getBundleId: () => "org.tanuh.openchsclient"
+}));
 const mockLogEvent = jest.fn();
 jest.mock('../../src/utility/Analytics', () => ({
     logEvent: (...args) => mockLogEvent(...args),
@@ -74,6 +79,8 @@ describe('SyncService measurement wiring', () => {
             svc.getTxData = jest.fn(async () => { clock.t += 1000; });
             svc._switchBackendAndResyncRefDataIfNeeded = jest.fn(async () => null);
             svc.entitySyncStatusService = {updateAsPerSyncDetails: jest.fn()};
+            svc.db = {isSqlite: false};
+            svc.entityQueueService = {getPendingFieldDataCount: () => 0};
             svc.updateAsPerNewPrivilege = jest.fn(() => []);
             ['_disableForeignKeysIfSqlite', '_enableForeignKeysIfSqlite', '_enableShallowHydrationIfSqlite',
                 '_disableShallowHydrationIfSqlite', '_checkForeignKeyIntegrityIfSqlite'].forEach(m => {
@@ -135,6 +142,7 @@ describe('SyncService measurement wiring', () => {
         svc.dispatchAction = jest.fn();
         await svc.persistAll({entityName: 'Individual', syncStatus: {}}, [], {bytes: 200000, transferMs: 1000});
 
+        svc.db = {isSqlite: false};
         svc.entityQueueService = {
             getAllQueuedItems: (metaData) => ({metaData, entities: [{resource: {uuid: 'u-1'}}]}),
             popItem: () => () => {}

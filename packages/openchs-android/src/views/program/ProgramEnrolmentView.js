@@ -104,13 +104,13 @@ class ProgramEnrolmentView extends AbstractComponent {
             }
             CHSNavigator.navigateToFirstPage(this, [ProgramEnrolmentView]);
         };
-        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, {screen: this.viewName()});
+        AvniAlert(this.I18n.t('backPressTitle'), this.I18n.t(saveDraftOn ? 'backPressMessageSinglePage' : 'backPressMessage'), onYesPress, this.I18n, undefined, undefined, {screen: this.viewName()});
     }
 
     renderLoaded() {
         General.logDebug(this.viewName(), 'render');
         this.displayMessage(this.props.message);
-        return <ProgramFormComponent editing={this.state.isNewEntity}
+        return <ProgramFormComponent editing={!this.state.isNewEntity}
                                      state={this.state}
                                      context={ProgramEnrolmentView.usageContext}
                                      backFunction={() => this.onAppHeaderBack(this.state.saveDrafts)}

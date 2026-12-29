@@ -1,17 +1,18 @@
 import _ from "lodash";
-import CustomDashboardService from "../../service/customDashboard/CustomDashboardService";
+import CustomDashboardService, {CustomDashboardType, isDashboardAvailableToUser} from "../../service/customDashboard/CustomDashboardService";
 import DashboardSectionCardMappingService from "../../service/customDashboard/DashboardSectionCardMappingService";
 import EntityService from "../../service/EntityService";
 import {ReportCard, Encounter, ProgramEncounter, ReportCardResult, Individual} from "openchs-models";
 import ReportCardService from "../../service/customDashboard/ReportCardService";
 import General from "../../utility/General";
+import ErrorUtil from "../../framework/errorHandling/ErrorUtil";
 import DashboardFilterService from "../../service/reports/DashboardFilterService";
 import MessageService from "../../service/MessageService";
 import CustomDashboardCacheService from "../../service/CustomDashboardCacheService";
 import UserInfoService from "../../service/UserInfoService";
 import Colors from "../../views/primitives/Colors";
 
-function findScheduledEncounters(enrolmentOrIndividual, encounterType) {
+export function findScheduledEncounters(enrolmentOrIndividual, encounterType) {
     return _.filter(enrolmentOrIndividual.encounters, enc =>
         !enc.voided && enc.encounterType.uuid === encounterType.uuid &&
         !_.isNil(enc.earliestVisitDateTime) && _.isNil(enc.encounterDateTime) && _.isNil(enc.cancelDateTime));
@@ -65,6 +66,40 @@ function getDoVisitFilteredCount(reportCard, result, countResult) {
     return filteredCount;
 }
 
+// A card with the Open dashboard action opens its dashboard whatever its query returns, so its number is tappable
+// unless the result is an error. An error is made untappable here, because the tile built for a query that failed
+// arrives marked tappable. `clickable` is transient, outside the ReportCardResult and NestedReportCardResult
+// schemas, so setting it on a result that is later saved to the cache stores nothing.
+function makeOpenDashboardResultTappable(reportCard, result) {
+    if (reportCard.isActionOpenDashboard() && !_.isNil(result)) result.clickable = !result.hasErrorMsg;
+}
+
+// A saved count comes back from the cache tappable and not an error, so a failed Open dashboard count saved by an
+// earlier build would open the dashboard. It is known by the two lines a failed query's tile carries
+// (RuleEvaluationService.executeDashboardCardRule), in the language they were saved in.
+function isSavedOpenDashboardFailure(reportCard, savedResult, I18n) {
+    return reportCard.isActionOpenDashboard() && !_.isNil(savedResult)
+        && savedResult.primaryValue === I18n.t("Error") && savedResult.secondaryValue === I18n.t("queryExecutionError");
+}
+
+// A failed Open dashboard count is not saved: read back from the cache it would show as tappable. Any error flag counts,
+// as it does for the arrow.
+const isFailedOpenDashboardCount = (reportCard, result) => reportCard.isActionOpenDashboard() && !!_.get(result, "hasErrorMsg");
+
+// The tiles of a card whose count failed outside its query: one error tile, or one per nested card. Not tappable.
+function setCountErrorTiles(cardToCountResultMap, reportCard, I18n) {
+    if (reportCard.nested) {
+        reportCard.createNestedErrorResults(I18n.t("Error"), I18n.t("queryExecutionError")).forEach((result, index) => {
+            result.clickable = false;
+            cardToCountResultMap[reportCard.getCardId(index)] = result;
+        });
+    } else {
+        const result = ReportCardResult.create(I18n.t("Error"), I18n.t("queryExecutionError"), false, true);
+        result.clickable = false;
+        cardToCountResultMap[reportCard.getCardId()] = result;
+    }
+}
+
 function getReportsCards(dashboardUUID, context) {
     return context.get(DashboardSectionCardMappingService).getAllCardsForDashboard(dashboardUUID);
 }
@@ -93,8 +128,10 @@ function loadCurrentDashboardInfo(context, state) {
     return state;
 }
 
-function getViewName(standardReportCardType) {
+function getViewName(standardReportCardType, opensApprovalList) {
     switch (true) {
+        case opensApprovalList :
+            return 'ApprovalListingView';
         case _.isNil(standardReportCardType) :
             return 'IndividualSearchResultPaginatedView';
         case standardReportCardType.isApprovalType() :
@@ -110,6 +147,48 @@ function getViewName(standardReportCardType) {
     }
 }
 
+// Names the screen that the shared dashboard state belongs to: the kind of dashboard it was asked for
+// and, when it was asked for one dashboard on its own, which one. A missing type counts as None.
+export function dashboardOwnerKey(customDashboardType, dashboardUUID) {
+    return `${_.defaultTo(customDashboardType, CustomDashboardType.None)}|${_.defaultTo(dashboardUUID, '')}`;
+}
+
+// Whether a dashboard screen loads its own dashboard again when a route comes into focus: only when the route is its
+// own and another screen has taken the shared dashboard state. A screen that does not know its own route never does.
+// Opened dashboards all share one path, so a screen that shows one dashboard names it, and a route that names
+// another dashboard is not its own. Otherwise two opened dashboards on the stack reload each other for ever.
+export function sceneFocusNeedsReload(focusedRoute, ownRoutePath, currentOwnerKey, ownOwnerKey, ownDashboardUUID) {
+    if (_.isNil(ownRoutePath) || _.get(focusedRoute, 'path') !== ownRoutePath) return false;
+    const focusedDashboardUUID = _.get(focusedRoute, 'queryParams.dashboardUUID');
+    if (!_.isUndefined(ownDashboardUUID) && !_.isUndefined(focusedDashboardUUID) && focusedDashboardUUID !== ownDashboardUUID) return false;
+    return currentOwnerKey !== ownOwnerKey;
+}
+
+// Whether a dashboard screen shows the shared dashboard state: when it is the screen's own, or nobody's yet.
+export function ownsStoreState(storeOwnerKey, ownOwnerKey) {
+    return _.isNil(storeOwnerKey) || storeOwnerKey === ownOwnerKey;
+}
+
+// One chosen dashboard on its own when the screen names one, otherwise the dashboards of its type.
+// A chosen dashboard that is missing or voided loads nothing, and never falls back to the type's list.
+function loadDashboards(dashboardService, action) {
+    if (_.isEmpty(action.dashboardUUID)) {
+        return dashboardService.getDashboards(action.customDashboardType);
+    }
+    const dashboard = dashboardService.findByUUID(action.dashboardUUID);
+    if (_.isNil(dashboard) || dashboard.voided) {
+        General.logDebug('CustomDashboardActions', `onLoad - requested dashboard ${action.dashboardUUID} is ${_.isNil(dashboard) ? 'missing' : 'voided'}, loading nothing`);
+        return [];
+    }
+    return [dashboard];
+}
+
+// The tab to restore when it is in the loaded list, otherwise the first dashboard.
+function chooseActiveDashboardUUID(dashboards, restoreUUID) {
+    const restored = _.isNil(restoreUUID) ? null : _.find(dashboards, dashboard => _.get(dashboard, 'uuid') === restoreUUID);
+    return _.get(restored || _.head(dashboards), 'uuid');
+}
+
 class CustomDashboardActions {
     static getInitialState(context) {
         return {
@@ -120,7 +199,8 @@ class CustomDashboardActions {
             filtersPresent: false,
             hasFiltersSet: false,
             activeDashboardUUID: null,
-            customDashboardFilters: []
+            customDashboardFilters: [],
+            ownerKey: null
         };
     }
 
@@ -129,10 +209,11 @@ class CustomDashboardActions {
         const startTime = new Date();
         General.logDebug('CustomDashboardActions', `onLoad started - customDashboardType: ${action.customDashboardType}, currentActiveDashboard: ${state.activeDashboardUUID}`);
         let newState = {...state};
+        newState.ownerKey = dashboardOwnerKey(action.customDashboardType, action.dashboardUUID);
         const dashboardService = context.get(CustomDashboardService);
-        const dashboards = dashboardService.getDashboards(action.customDashboardType);
+        const dashboards = loadDashboards(dashboardService, action);
         newState.dashboards = dashboards;
-        newState.activeDashboardUUID = _.get(_.head(dashboards), 'uuid');
+        newState.activeDashboardUUID = chooseActiveDashboardUUID(dashboards, action.activeDashboardUUID);
         if (state.dashboardUUID !== newState.activeDashboardUUID) {
             General.logDebug('CustomDashboardActions', `onLoad - Clearing cardToCountResultMap due to dashboard change: ${state.dashboardUUID} -> ${newState.activeDashboardUUID}`);
             newState.cardToCountResultMap = {};
@@ -181,6 +262,24 @@ class CustomDashboardActions {
             const countResult = state.cardToCountResultMap[itemKey];
             const displayName = (countResult && countResult.cardName) || reportCard.name;
             setTimeout(() => action.onFullyCustomCardPress(reportCard, ruleInputArray, displayName), 0);
+        } else if (reportCard.isActionOpenDashboard() && !!_.get(state.cardToCountResultMap, [itemKey, "hasErrorMsg"])) {
+            // A tile whose count failed opens nothing, even if a tap reaches here.
+            General.logDebug('CustomDashboardActions', `onCardPress - Open dashboard card "${reportCard.name}": its count failed, so nothing opens`);
+            setTimeout(() => action.onDismissLoading(), 0);
+        } else if (reportCard.isActionOpenDashboard()) {
+            // Opens another dashboard, so no card result is computed and nothing here reaches the subject dashboard.
+            const targetDashboardUUID = reportCard.actionDetailDashboardUUID;
+            const customDashboardService = context.get(CustomDashboardService);
+            // A card with no target counts as not visible. A nil is checked on its own, so it can never match a dashboard.
+            const targetVisible = isDashboardAvailableToUser(customDashboardService, targetDashboardUUID);
+            if (targetVisible) {
+                General.logDebug('CustomDashboardActions', `onCardPress - Open dashboard card "${reportCard.name}": opening ${targetDashboardUUID} from ${state.activeDashboardUUID}`);
+                customDashboardService.carryFiltersOver(state.activeDashboardUUID, targetDashboardUUID);
+                setTimeout(() => action.onOpenDashboard(targetDashboardUUID), 0);
+            } else {
+                General.logDebug('CustomDashboardActions', `onCardPress - Open dashboard card "${reportCard.name}": target ${targetDashboardUUID} is not available to this user`);
+                setTimeout(() => action.onDashboardNotAvailable(), 0);
+            }
         } else if (reportCard.isStandardTaskType()) {
             General.logDebug('CustomDashboardActions', `onCardPress - Navigating to task lists for ${reportCard.name}, took ${new Date() - cardPressStartTime} ms`);
             action.goToTaskLists(reportCard.standardReportCardType.getTaskTypeType(), ruleInputArray);
@@ -190,7 +289,10 @@ class CustomDashboardActions {
             General.logDebug('CustomDashboardActions', `onCardPress - getReportCardResult for ${reportCard.name} took ${new Date() - resultStartTime} ms`);
 
             const standardReportCardType = reportCard.standardReportCardType;
-            const viewName = getViewName(standardReportCardType);
+            // An Approve or Reject card with no state falls back to the ordinary list.
+            const approvalStatus = reportCard.getApprovalStatusForCard();
+            const opensApprovalList = standardReportCardType ? standardReportCardType.isApprovalType() : !_.isNil(approvalStatus);
+            const viewName = getViewName(standardReportCardType, opensApprovalList);
             const countResult = state.cardToCountResultMap[itemKey];
             const displayName = (countResult && countResult.cardName) || reportCard.name;
             const isArrayLike = isArrayLikeResult(result);
@@ -205,7 +307,12 @@ class CustomDashboardActions {
                     const ind = doVisitResult[0];
                     const enrolmentOrIndividual = getEnrolmentOrIndividual(ind, reportCard);
                     const encounter = findOrCreateEncounter(enrolmentOrIndividual, ind, reportCard.actionDetailEncounterType, reportCard.isScheduledVisitType());
-                    setTimeout(() => action.onDoVisitAction(encounter, enrolmentOrIndividual, onActionCompletion), 0);
+                    if (_.isNil(encounter)) {
+                        General.logDebug('CustomDashboardActions', `onCardPress - DoVisit: no planned visit or no active enrolment for ${ind.uuid}`);
+                        setTimeout(() => action.onNoPlannedVisit(), 0);
+                    } else {
+                        setTimeout(() => action.onDoVisitAction(encounter, enrolmentOrIndividual, onActionCompletion), 0);
+                    }
                 } else if (doVisitResult.length > 0) {
                     General.logDebug('CustomDashboardActions', `onCardPress - Multiple subjects (${doVisitResult.length}) with DoVisit, showing list; onActionCompletion=${onActionCompletion}`);
                     const actionEncounterType = reportCard.actionDetailEncounterType;
@@ -224,11 +331,11 @@ class CustomDashboardActions {
                     } else {
                         General.logDebug('CustomDashboardActions', `onCardPress - DoVisit zero results: navigating to IndividualListView`);
                         setTimeout(() => action.onCustomRecordCardResults(result, status, viewName,
-                            standardReportCardType && standardReportCardType.getApprovalStatusForType(), ruleInputArray, reportCard, displayName), 0);
+                            approvalStatus, ruleInputArray, reportCard, displayName), 0);
                     }
                 }
             } else if (result && (isArrayLike || isChecklistCard)) {
-                const isApprovalCard = standardReportCardType && standardReportCardType.isApprovalType();
+                const isApprovalCard = opensApprovalList;
                 // Deep-link only to something that really is a subject. Rows here can be Comments,
                 // approval entities or org-authored query output that merely carry a uuid, and
                 // SubjectDashboardView crashes on a non-subject uuid. Anything else opens the list.
@@ -241,7 +348,7 @@ class CustomDashboardActions {
                 } else {
                     General.logDebug('CustomDashboardActions', `onCardPress - Setting timeout for navigation to ${viewName}`);
                     setTimeout(() => action.onCustomRecordCardResults(result, status, viewName,
-                        standardReportCardType && standardReportCardType.getApprovalStatusForType(), ruleInputArray, reportCard, displayName), 0);
+                        approvalStatus, ruleInputArray, reportCard, displayName), 0);
                 }
             } else {
                 General.logDebug('CustomDashboardActions', `onCardPress - result not array-like, dismissing loader`);
@@ -302,51 +409,74 @@ class CustomDashboardActions {
         const pendingSingleResults = [];
         const pendingNestedResults = [];
 
-        reportCardSectionMappings.forEach(rcm => {
-            const start = new Date();
-            const {dashboardCache} = customDashboardCacheService.getDashboardCache(state.activeDashboardUUID);
-            if (rcm.card.isFullyCustom()) {
-                newState.cardToCountResultMap[rcm.card.getCardId()] =
-                    reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-            } else if (rcm.card.nested) {
-                let reportCardResults = dashboardCache.getNestedReportCardResults(rcm.card);
-                let hasError = reportCardResults && reportCardResults.length !== rcm.card.countOfCards;
+        try {
+            reportCardSectionMappings.forEach(rcm => {
+                const start = new Date();
+                try {
+                    const {dashboardCache} = customDashboardCacheService.getDashboardCache(state.activeDashboardUUID);
+                    if (rcm.card.isFullyCustom()) {
+                        newState.cardToCountResultMap[rcm.card.getCardId()] =
+                            reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                    } else if (rcm.card.nested) {
+                        let reportCardResults = dashboardCache.getNestedReportCardResults(rcm.card);
+                        let hasError = reportCardResults && reportCardResults.length !== rcm.card.countOfCards;
 
-                if (userSettings.autoRefreshEnabled || _.isEmpty(reportCardResults)) {
-                    reportCardResults = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-                    if (!hasError)
-                        pendingNestedResults.push({card: rcm.card, results: reportCardResults});
-                }
+                        if (userSettings.autoRefreshEnabled || _.isEmpty(reportCardResults)) {
+                            reportCardResults = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                            if (!hasError)
+                                pendingNestedResults.push({card: rcm.card, results: reportCardResults});
+                        }
 
-                if (reportCardResults && reportCardResults.length === rcm.card.countOfCards) {
-                    _.forEach(reportCardResults, (reportCardResult, index) => {
-                        newState.cardToCountResultMap[rcm.card.getCardId(index)] = reportCardResult;
-                    });
-                } else if (hasError) {
-                    rcm.card.createNestedErrorResults(I18n.t("Error"), I18n.t("nestedReportCardsCountMismatch")).forEach((result, index) => {
-                        newState.cardToCountResultMap[rcm.card.getCardId(index)] = result;
-                    });
-                }
-            } else {
-                let reportCardResult = dashboardCache.getReportCardResult(rcm.card);
+                        if (reportCardResults && reportCardResults.length === rcm.card.countOfCards) {
+                            _.forEach(reportCardResults, (reportCardResult, index) => {
+                                makeOpenDashboardResultTappable(rcm.card, reportCardResult);
+                                newState.cardToCountResultMap[rcm.card.getCardId(index)] = reportCardResult;
+                            });
+                        } else if (hasError) {
+                            rcm.card.createNestedErrorResults(I18n.t("Error"), I18n.t("nestedReportCardsCountMismatch")).forEach((result, index) => {
+                                newState.cardToCountResultMap[rcm.card.getCardId(index)] = result;
+                            });
+                        }
+                    } else if (_.has(newState.cardToCountResultMap, rcm.card.getCardId())) {
+                        // The same card in another section, already counted or read in this refresh. Its saved copy is not
+                        // read again: once this refresh has saved the card, that copy is the one the batch save below
+                        // replaces, and on the older database a tile holding a replaced copy fails to draw.
+                    } else {
+                        const savedResult = dashboardCache.getReportCardResult(rcm.card);
+                        let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) ? null : savedResult;
 
-                if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
-                    reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
-                    if (rcm.card.isActionDoVisit()) {
-                        const {result} = reportCardService.getReportCardResult(rcm.card, ruleInputArray);
-                        reportCardResult = getDoVisitFilteredCount(rcm.card, result, reportCardResult);
+                        if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
+                            reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                            if (rcm.card.isActionDoVisit()) {
+                                const {result} = reportCardService.getReportCardResult(rcm.card, ruleInputArray);
+                                reportCardResult = getDoVisitFilteredCount(rcm.card, result, reportCardResult);
+                            }
+                            if (isFailedOpenDashboardCount(rcm.card, reportCardResult)) {
+                                // Only a count that is saved needs dropping; with none, nothing is written.
+                                if (!_.isNil(savedResult)) pendingSingleResults.push({card: rcm.card, result: null});
+                            } else {
+                                customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
+                                pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                            }
+                        }
+                        makeOpenDashboardResultTappable(rcm.card, reportCardResult);
+                        newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;
                     }
-                    customDashboardCacheService.updateReportCardResult(state.activeDashboardUUID, rcm.card, reportCardResult);
-                    pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                } catch (error) {
+                    // A card that fails to count shows the error on its own tile; the other cards keep their counts.
+                    // The error is not saved, so the card is counted again next time.
+                    General.logError('CustomDashboardActions', `Counting report card ${rcm.card.name} (${rcm.card.uuid}) failed`);
+                    General.logError('CustomDashboardActions', error);
+                    ErrorUtil.notifyBugsnag(error, "CustomDashboardActions::refreshCount");
+                    setCountErrorTiles(newState.cardToCountResultMap, rcm.card, I18n);
                 }
-                newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;
+                General.logDebug('CustomDashboardActions', `${rcm.card.name} took ${new Date() - start} ms`);
+            });
+        } finally {
+            // Disable query cache — release hydrated entities
+            if (db && db.isSqlite && db.endQueryCache) {
+                db.endQueryCache();
             }
-            General.logDebug('CustomDashboardActions', `${rcm.card.name} took ${new Date() - start} ms`);
-        });
-
-        // Disable query cache — release hydrated entities
-        if (db && db.isSqlite && db.endQueryCache) {
-            db.endQueryCache();
         }
 
         // Phase 2: Batch-write all cache updates in a single transaction

@@ -201,18 +201,7 @@ class EdgeModelService extends BaseService {
         return {...result, positive: result.label === labels[1]};
     }
 
-    /**
-     * Run inference for a single synced row and log the `model_inference_consolidated` /
-     * `model_inference_individual` analytics event (ported from the pre-model-fetch
-     * EdgeModelService — see firebaseEvents.MODEL_INFERENCE_* in utility/Analytics.js).
-     * `ensembleContentKeys` is set ONLY by runEnsembleInferenceOnImage, to the full list of
-     * fold contentKeys in that ensemble run — never by a caller. When set, this row's own
-     * reading is logged as model_inference_individual (a per-fold diagnostic, carrying
-     * ensemble_models so sibling folds of the same run can be grouped back together) instead
-     * of model_inference_consolidated — the ensemble's own combined verdict is what logs
-     * model_inference_consolidated (see runEnsembleInferenceOnImage), keeping that event at
-     * exactly one row per image scored.
-     */
+    // ensembleContentKeys is set only by runEnsembleInferenceOnImage; a fold logs model_inference_individual.
     async _runInferenceOnImageForRow(row, imagePath, ensembleContentKeys = null) {
         General.logDebug('EdgeModelSvc', `runInferenceOnImage: sha256=${row.sha256} imagePath=${imagePath}`);
         const t0 = Date.now();

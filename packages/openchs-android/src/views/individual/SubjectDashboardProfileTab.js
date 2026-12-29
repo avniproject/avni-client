@@ -47,6 +47,13 @@ import AvniToast from "../common/AvniToast";
 import {SubjectType} from "openchs-models";
 import FormShareService from "../../service/FormShareService";
 import FormShareActionSheetController from "../common/FormShareActionSheetController";
+import ConsentSection from "../consent/ConsentSection";
+import ConsentStatusBanner from "../consent/ConsentStatusBanner";
+import {consentProfileProps} from "../consent/ConsentProfile";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
+import {dataEntryDisabled, registrationEditAction} from "../consent/RegistrationEditAction";
+import {Names as SubjectDashboardActions} from "../../action/program/SubjectDashboardViewActions";
+import {ConsentStatus} from "openchs-models";
 
 class SubjectDashboardProfileTab extends AbstractComponent {
     static propTypes = {
@@ -102,7 +109,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                     CustomConfirmDialog.showAlert({
                         title: this.I18n.t("rolesNotConfigured"),
                         message: this.I18n.t("rolesNotConfiguredDescription"),
-                        okLabel: this.I18n.t('okay'),
+                        okLabel: this.I18n.t('ok'),
                         onOk: _.noop
                     });
                 else
@@ -111,11 +118,19 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         } else return []
     }
 
+    // A membership changes both the group's data and the member's, so either one's withdrawal refuses it (#2288).
+    membershipRefused(groupSubject) {
+        const getService = (name) => this.context.getService(name);
+        return refuseIfWithdrawn(groupSubject.groupSubject, getService) || refuseIfWithdrawn(groupSubject.memberSubject, getService);
+    }
+
     onMemberEdit(groupSubject) {
+        if (this.membershipRefused(groupSubject)) return;
         TypedTransition.from(this).with({groupSubject}).to(AddNewMemberView)
     }
 
     onMemberRemove(groupSubject) {
+        if (this.membershipRefused(groupSubject)) return;
         TypedTransition.from(this).with({groupSubject}).to(RemoveMemberView);
     }
 
@@ -131,6 +146,8 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         });
     }
 
+    // Deleting a relative is allowed for a person who withdrew consent (#2288): it removes a link and records
+    // nothing new about them.
     onRelativeDeletePress(individualRelative) {
         AvniAlert(this.I18n.t('deleteRelativeNoticeTitle'), this.I18n.t('deleteRelativeConfirmationMessage', {
             individualA: individualRelative.individual.name,
@@ -331,8 +348,11 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         const requiredActions = [];
         if (hasVoidPrivilege)
             requiredActions.push(new ContextAction('void', () => this.voidIndividual(), Colors.ValidationError));
-        if (hasEditPrivilege)
-            requiredActions.push(new ContextAction('edit', () => this.editProfile(), Colors.BrandPrimary));
+        if (hasEditPrivilege) {
+            const editAction = registrationEditAction(this.state.individual, (name) => this.context.getService(name), () => this.editProfile());
+            editAction.color = Colors.BrandPrimary;
+            requiredActions.push(editAction);
+        }
         if (hasSharePrivilege)
             requiredActions.push(new ContextAction('share', () => this._shareSheet && this._shareSheet.open()));
         return _.isEmpty(form) ? <View/> :
@@ -383,6 +403,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                                   observations={this.state.individual.observations}
                                   style={{marginVertical: 3}}
                                   quickFormEdit={hasEditPrivilege}
+                                  quickFormEditDisabled={dataEntryDisabled(this.state.individual, (name) => this.context.getService(name))}
                                   onFormElementGroupEdit={(pageNumber) => this.editSubjectByFEG(pageNumber)}
                     />
                 </View> : <View/>}
@@ -417,6 +438,18 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                 </View>
             </View>
         }
+    }
+
+    // The Consent section (#2286), only on a subject type with consent on.
+    renderConsent(consent) {
+        if (consent.statusResult.status === ConsentStatus.statuses.NotApplicable) return null;
+        return (
+            <View style={styles.container}>
+                <ConsentSection {...consent.section} I18n={this.I18n}
+                                openRequest={this.props.params.openConsentRequest}
+                                onOpened={() => this.dispatchAction(SubjectDashboardActions.ON_CONSENT_OPENED)}/>
+            </View>
+        );
     }
 
     renderSummary() {
@@ -459,9 +492,11 @@ class SubjectDashboardProfileTab extends AbstractComponent {
         const {individual, editFormRuleResponse, isRelationshipTypePresent, displayIndicator, subjectProgramEligibilityStatuses} = this.state;
         const relativesFeatureToggle = individual.isPerson() && isRelationshipTypePresent;
         const groupSubjectToggle = individual.subjectType.isGroup();
+        const consent = consentProfileProps(this, individual, this.props.params.consent);
         return (
             <View style={{backgroundColor: Colors.GreyContentBackground, marginTop: 10}}>
                 <View style={{marginHorizontal: 15}}>
+                    <ConsentStatusBanner message={consent.banner}/>
                     <CustomActivityIndicator loading={displayIndicator}/>
                     <SubjectProgramEligibilityWidget
                         subject={individual}
@@ -472,6 +507,7 @@ class SubjectDashboardProfileTab extends AbstractComponent {
                     />
                     {!_.isEmpty(visibleObservations(this.state.subjectSummary, this.getService(ConceptService))) && this.renderSummary()}
                     {this.renderProfileOrVoided(individual)}
+                    {this.renderConsent(consent)}
                     {relativesFeatureToggle ? this.renderRelatives() : <View/>}
                     {groupSubjectToggle ? this.renderAttendance() : <View/>}
                     {groupSubjectToggle ? this.renderMembers() : <View/>}

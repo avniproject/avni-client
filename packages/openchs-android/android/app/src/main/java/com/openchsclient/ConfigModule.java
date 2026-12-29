@@ -29,9 +29,8 @@ public class ConfigModule extends ReactContextBaseJavaModule {
         final Map<String, Object> constants = new HashMap<>();
         constants.put("BUILD_TYPE", BuildConfig.BUILD_TYPE);
         constants.put("IS_PRODUCTION_BUILD", BuildConfig.BUILD_TYPE.equals("release"));
-        // Processor identity for the telemetry `device_details` user property. Build.SOC_* only
-        // exist from API 31 (Android 12); minSdk is 24, so older devices report "" and JS falls
-        // back to Build.HARDWARE (DeviceInfo.getHardwareSync()).
+        constants.put("EDGE_TO_EDGE_ENFORCED", MainActivity.isEdgeToEdgeEnforced(getReactApplicationContext()));
+        // Build.SOC_* exist from API 31 only; older devices report "" and JS falls back to Build.HARDWARE.
         String socManufacturer = "";
         String socModel = "";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

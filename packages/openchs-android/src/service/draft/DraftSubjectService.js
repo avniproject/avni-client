@@ -25,6 +25,15 @@ class DraftSubjectService extends BaseService {
         });
     }
 
+    // Change consent (#2285) on a registration with a draft: only the draft's consent is rewritten. False when there is no draft.
+    updateConsentDraft(subjectUUID, storableConsentDraft) {
+        if (!this.findByUUID(subjectUUID)) return false;
+        this.transactionManager.write(() => {
+            this.repository.create({uuid: subjectUUID, consentDraft: JSON.stringify(storableConsentDraft)}, UpdateMode.Modified);
+        });
+        return true;
+    }
+
     deleteDraftSubjectByUUID(subjectUUID) {
         const draftSubject = this.findByUUID(subjectUUID);
         if (draftSubject) {

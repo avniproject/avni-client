@@ -12,6 +12,7 @@ import Icon from "react-native-vector-icons/MaterialIcons";
 import Colors from '../primitives/Colors';
 import {Actions as TaskListActions} from '../../action/task/TaskListActions';
 import General from "../../utility/General";
+import {refuseIfWithdrawn} from "../../service/consent/ConsentGuard";
 class TaskStatusPicker extends AbstractComponent {
 
     static propTypes = {
@@ -37,10 +38,15 @@ class TaskStatusPicker extends AbstractComponent {
     }
 
     onStatusSelect(value) {
-        const moveToDetailsPage = (taskUUID, statusUUID) => TypedTransition.from(this).with({
-            taskUUID,
-            statusUUID
-        }).bookmark().to(TaskFormView, true);
+        // A task about a person who withdrew consent can still be closed, cancelled or rescheduled. Its form
+        // records answers about the person, so it does not open for them (#2288), and the status stays as it was.
+        const moveToDetailsPage = (taskUUID, statusUUID) => {
+            if (refuseIfWithdrawn(this.props.task.subject, (name) => this.context.getService(name))) return;
+            TypedTransition.from(this).with({
+                taskUUID,
+                statusUUID
+            }).bookmark().to(TaskFormView, true);
+        };
         this.dispatchAction(Actions.ON_STATUS_CHANGE,
             {statusUUID: value, task: this.props.task, moveToDetailsPage});
         this.dispatchAction(TaskListActions.ON_REFRESH);
