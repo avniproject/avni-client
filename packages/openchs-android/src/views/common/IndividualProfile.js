@@ -15,6 +15,7 @@ import ActionSelector from "./ActionSelector";
 import _ from "lodash";
 import {ProgramEnrolment, WorkItem, WorkList, WorkLists, SubjectLocation, Point} from "avni-models";
 import DeviceLocation from "../../utility/DeviceLocation";
+import AppFlavour from "../../utility/AppFlavour";
 import GroupSubjectService from "../../service/GroupSubjectService";
 import TypedTransition from "../../framework/routing/TypedTransition";
 import GenericDashboardView from "../program/GenericDashboardView";
@@ -289,6 +290,8 @@ class IndividualProfile extends AbstractComponent {
     // below instead of being crammed into this subtitle line.
     renderProfileHeader() {
         const isPerson = this.props.individual.subjectType.isPerson();
+        const showLocationIcon = !AppFlavour.isTanuh();
+        const address = this.props.individual.fullAddress(this.I18n);
         return (
             <View style={{flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingTop: 16, paddingBottom: 12}}>
                 <SubjectProfilePicture
@@ -308,7 +311,12 @@ class IndividualProfile extends AbstractComponent {
                     <Text style={{fontSize: Styles.normalTextSize, color: Colors.TextPrimaryDark, marginTop: 2}}>
                         {this.props.individual.userProfileSubtext1(this.I18n)} • {this.props.individual.userProfileSubtext2(this.I18n)}
                     </Text>}
+                    {showLocationIcon && !_.isEmpty(address) &&
+                    <Text style={{fontSize: Styles.normalTextSize, color: Colors.TextPrimaryDark, marginTop: 2}}>
+                        {address}
+                    </Text>}
                 </View>
+                {showLocationIcon && this.renderSubjectLocationIcon()}
             </View>
         );
     }
@@ -327,14 +335,37 @@ class IndividualProfile extends AbstractComponent {
         );
     }
 
-    // Same GPS subjectLocation capture/view dialog that used to be launched from the small
+    hasSubjectLocation() {
+        return !_.isNil(this.displayedIndividual().subjectLocation);
+    }
+
+    onLocationPress() {
+        return this.hasSubjectLocation() ? this.showLocationOptions() : this.captureLocation();
+    }
+
+    // Captures the subject's GPS point. Kept apart from the village name, so it can't be read as "change the village".
+    renderSubjectLocationIcon() {
+        return (
+            <TouchableOpacity style={Styles.iconContainer} onPress={() => this.onLocationPress()}>
+                <View style={Styles.iconCircle}>
+                    <MaterialIcon
+                        name={this.hasSubjectLocation() ? 'location-on' : 'add-location-alt'}
+                        style={{color: Colors.BrandPrimaryDark, fontSize: 36}}
+                    />
+                </View>
+                <Text style={Styles.iconLabel}>{this.I18n.t('location')}</Text>
+            </TouchableOpacity>
+        );
+    }
+
+    // TANUH app only. Same GPS subjectLocation capture/view dialog that used to be launched from the small
     // corner "Location" icon - only the entry point moved to this full-width Figma-style chip.
     renderLocationChip() {
-        const hasLocation = this.props.individual.subjectLocation != null;
+        const hasLocation = this.hasSubjectLocation();
         const addressText = this.props.individual.fullAddress(this.I18n);
         return (
             <TouchableOpacity
-                onPress={hasLocation ? () => this.showLocationOptions() : () => this.captureLocation()}
+                onPress={() => this.onLocationPress()}
                 style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -450,7 +481,7 @@ class IndividualProfile extends AbstractComponent {
                             />
                             {this.renderProfileHeader()}
                             {this.renderOtherIcons()}
-                            {this.renderLocationChip()}
+                            {AppFlavour.isTanuh() && this.renderLocationChip()}
                             <View
                                 style={{
                                     flexDirection: 'row',
