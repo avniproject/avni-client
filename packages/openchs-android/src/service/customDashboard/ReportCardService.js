@@ -13,6 +13,16 @@ import ReportCardQueryBuilder from "./ReportCardQueryBuilder";
 import {ReportCardResult} from "openchs-models";
 import RealmQueryService from "../query/RealmQueryService";
 import {JSONStringify} from "../../utility/JsonStringify";
+import Hashes from "jshashes";
+
+// Names the data rule that a custom design card's count comes from: a new or changed rule gives another key.
+// The prefix tells a count given by a custom design from an ordinary card's, whose uuid is a random one.
+const CUSTOM_CARD_KEY_PREFIX = "custom-card:";
+const customCardRuleKey = ({customCardConfig}) =>
+    CUSTOM_CARD_KEY_PREFIX + new Hashes.MD5().hex(`${customCardConfig.uuid}|${customCardConfig.dataRule || ""}`);
+
+// True for a count that a custom design gave. An ordinary card that had a custom design before must not show it.
+export const isCustomCardCount = (savedResult) => _.startsWith(_.get(savedResult, "uuid"), CUSTOM_CARD_KEY_PREFIX);
 
 function getProgramEncounterCriteria(reportCard, formMetaData) {
     let programEncounterCriteria = ReportCardQueryBuilder.getProgramEncounterCriteriaForReportCard(reportCard);
@@ -218,10 +228,19 @@ class ReportCardService extends BaseService {
         const primaryValue = _.isNil(data.primaryValue) ? "" : data.primaryValue;
         const secondaryValue = _.isNil(data.secondaryValue) ? "" : data.secondaryValue;
         const result = ReportCardResult.create(primaryValue, secondaryValue, true, !!data.hasErrorMsg);
-        if (!_.isNil(data.name)) result.cardName = data.name;
-        if (data.colors && !_.isNil(data.colors.background)) result.cardColor = data.colors.background;
-        if (data.colors && !_.isNil(data.colors.text)) result.textColor = data.colors.text;
+        // Saved with the count, so isSavedCustomCardCountCurrent can tell which rule gave it.
+        result.uuid = customCardRuleKey(reportCard);
+        // Text, as the values above are: the result is saved, and the older database refuses any other type.
+        // An empty value, such as false, is left out, so the tile falls back to the card's own name and colours.
+        if (data.name) result.cardName = _.toString(data.name);
+        if (data.colors && data.colors.background) result.cardColor = _.toString(data.colors.background);
+        if (data.colors && data.colors.text) result.textColor = _.toString(data.colors.text);
         return result;
+    }
+
+    // False for a count saved before the card's data rule changed, or before the card was given a custom design.
+    isSavedCustomCardCountCurrent(reportCard, savedResult) {
+        return !_.isNil(savedResult) && savedResult.uuid === customCardRuleKey(reportCard);
     }
 
     getReportCardCount(reportCard, reportFilters) {

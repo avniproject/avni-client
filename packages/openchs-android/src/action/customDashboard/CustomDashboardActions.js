@@ -3,7 +3,7 @@ import CustomDashboardService, {CustomDashboardType, isDashboardAvailableToUser}
 import DashboardSectionCardMappingService from "../../service/customDashboard/DashboardSectionCardMappingService";
 import EntityService from "../../service/EntityService";
 import {ReportCard, Encounter, ProgramEncounter, ReportCardResult, Individual} from "openchs-models";
-import ReportCardService from "../../service/customDashboard/ReportCardService";
+import ReportCardService, {isCustomCardCount} from "../../service/customDashboard/ReportCardService";
 import General from "../../utility/General";
 import ErrorUtil from "../../framework/errorHandling/ErrorUtil";
 import DashboardFilterService from "../../service/reports/DashboardFilterService";
@@ -415,8 +415,20 @@ class CustomDashboardActions {
                 try {
                     const {dashboardCache} = customDashboardCacheService.getDashboardCache(state.activeDashboardUUID);
                     if (rcm.card.isFullyCustom()) {
-                        newState.cardToCountResultMap[rcm.card.getCardId()] =
-                            reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                        // The same card in another section is counted, or read from the saved counts, only once.
+                        if (_.has(newState.cardToCountResultMap, rcm.card.getCardId())) return;
+                        const savedResult = dashboardCache.getReportCardResult(rcm.card);
+                        let reportCardResult = savedResult;
+                        if (userSettings.autoRefreshEnabled || !reportCardService.isSavedCustomCardCountCurrent(rcm.card, savedResult)) {
+                            reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
+                            if (!reportCardResult.hasErrorMsg) {
+                                pendingSingleResults.push({card: rcm.card, result: reportCardResult});
+                            } else if (!_.isNil(savedResult)) {
+                                // A failed count is not saved, and the count saved before it is dropped, so the next load counts again.
+                                pendingSingleResults.push({card: rcm.card, result: null});
+                            }
+                        }
+                        newState.cardToCountResultMap[rcm.card.getCardId()] = reportCardResult;
                     } else if (rcm.card.nested) {
                         let reportCardResults = dashboardCache.getNestedReportCardResults(rcm.card);
                         let hasError = reportCardResults && reportCardResults.length !== rcm.card.countOfCards;
@@ -443,7 +455,7 @@ class CustomDashboardActions {
                         // replaces, and on the older database a tile holding a replaced copy fails to draw.
                     } else {
                         const savedResult = dashboardCache.getReportCardResult(rcm.card);
-                        let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) ? null : savedResult;
+                        let reportCardResult = isSavedOpenDashboardFailure(rcm.card, savedResult, I18n) || isCustomCardCount(savedResult) ? null : savedResult;
 
                         if (userSettings.autoRefreshEnabled || _.isNil(reportCardResult)) {
                             reportCardResult = reportCardService.getReportCardCount(rcm.card, ruleInputArray);
